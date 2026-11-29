@@ -90,6 +90,13 @@ test('VIEW-3.6 a picture’s local sources load from the asset protocol', async 
     expect(article.querySelector('img')?.getAttribute('src')).toBe('asset://C:\\docs\\light.png');
 });
 
+test('VIEW-3.6 a picture whose image has no address of its own still shows its source', async () => {
+    const html = '<picture><source srcset="dark.png"><img alt="Logo"></picture>';
+    const article = await settle(html, options({ 'C:\\docs\\dark.png': 'allowed' }));
+    expect(article.querySelector('picture img')?.getAttribute('alt')).toBe('Logo');
+    expect(article.querySelector('.arkdo-image-placeholder')).toBeNull();
+});
+
 test('VIEW-5.3 settling the same HTML twice gives the same HTML', async () => {
     const markdown = '![A](a.png) ![B](gone.png) ![C](https://example.com/c.png)';
     const settings = options({ 'C:\\docs\\a.png': 'allowed' });

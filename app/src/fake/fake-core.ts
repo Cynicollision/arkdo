@@ -105,7 +105,7 @@ export function fakeRevealed(): readonly string[] {
     return revealed;
 }
 
-const IMAGE = /\.(apng|avif|bmp|gif|ico|jpe?g|png|svg|tif|webp)$/i;
+const IMAGE = /\.(apng|avif|bmp|gif|ico|jpe?g|png|svg|tiff?|webp)$/i;
 
 /** How many times the file dialog has been opened. */
 export function fakeDialogsOpened(): number {

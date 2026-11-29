@@ -11,8 +11,8 @@ const OPENED_SCHEMES: [&str; 3] = ["http", "https", "mailto"];
 
 /// The extensions of the files an image in a document may load (VIEW-3.6). A document can name any file as an
 /// image, so only these are let through the asset protocol.
-const IMAGE_EXTENSIONS: [&str; 11] = [
-    "apng", "avif", "bmp", "gif", "ico", "jpeg", "jpg", "png", "svg", "tif", "webp",
+const IMAGE_EXTENSIONS: [&str; 12] = [
+    "apng", "avif", "bmp", "gif", "ico", "jpeg", "jpg", "png", "svg", "tif", "tiff", "webp",
 ];
 
 /// A web or mail link, read the way a browser would and written out again, or nothing if it's any other kind. What

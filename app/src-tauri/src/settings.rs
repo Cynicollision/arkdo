@@ -51,7 +51,8 @@ impl Store {
     /// Reads the settings at `path`. Nothing there is the defaults. A file that isn't a settings object is moved
     /// to [`SET_ASIDE`], and one that can't be read is left alone; either way the defaults are used, with a note.
     pub fn load(path: PathBuf) -> Store {
-        let (stored, note) = match fs::read_to_string(&path) {
+        // Read as bytes, so a file that isn't UTF-8 counts as one that isn't settings, and is set aside.
+        let (stored, note) = match fs::read(&path) {
             Err(error) if error.kind() == ErrorKind::NotFound => (Map::new(), None),
             Err(error) => (
                 Map::new(),
@@ -59,7 +60,7 @@ impl Store {
                     "Your settings couldn't be read ({error}), so the defaults are used."
                 )),
             ),
-            Ok(text) => match serde_json::from_str::<Value>(&text) {
+            Ok(bytes) => match serde_json::from_slice::<Value>(&bytes) {
                 Ok(Value::Object(stored)) => (stored, None),
                 _ => (Map::new(), Some(set_aside(&path))),
             },
@@ -168,6 +169,22 @@ mod tests {
             assert_eq!(fs::read_to_string(dir.path().join(SET_ASIDE)).expect("set aside"), text);
             assert!(!file(&dir).exists());
         }
+    }
+
+    #[test]
+    fn pref_3_1_a_file_that_isnt_utf_8_is_set_aside() {
+        let dir = tempfile::tempdir().expect("dir");
+        let bytes = [0xff, 0xfe, b'{', 0, b'}', 0];
+        fs::write(file(&dir), bytes).expect("write");
+        let mut store = Store::load(file(&dir));
+        assert!(store.take_note().expect("a note").contains(SET_ASIDE));
+        assert_eq!(fs::read(dir.path().join(SET_ASIDE)).expect("set aside"), bytes);
+        store
+            .update(SettingsChange {
+                web_images: Some(WebImages::Never),
+            })
+            .expect("written");
+        assert_eq!(fs::read(dir.path().join(SET_ASIDE)).expect("still there"), bytes);
     }
 
     #[test]

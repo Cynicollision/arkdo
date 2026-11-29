@@ -83,7 +83,8 @@ export async function prepareImages(html: string, options: ImageOptions): Promis
         const src = image.getAttribute('src');
         const path = imagePaths[index];
         if (allowed(path)) image.setAttribute('src', options.assetUrl(path));
-        else if (src !== null && image.closest('picture')?.querySelector('source')) image.removeAttribute('src');
+        // A picture with a source left shows that source, so its image stays, without an address of its own.
+        else if (image.closest('picture')?.querySelector('source')) image.removeAttribute('src');
         else replace(image, 'missing', path ?? src ?? '');
     });
 
