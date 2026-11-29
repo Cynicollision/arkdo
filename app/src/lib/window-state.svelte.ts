@@ -59,6 +59,11 @@ export class OpenDocument {
     #text: string | undefined;
     /** The renderer's HTML before its images were settled, so they can be settled again without rendering. */
     #rendered: { html: string; hasWebImages: boolean } | undefined;
+    /**
+     * Counts settlings of the images, so an older one finishing late never replaces a newer one or a newer render.
+     * It's apart from the reads' count, so settling the images again never cancels a reload.
+     */
+    #settling = 0;
     readonly #settings: Settings;
 
     constructor(path: string, settings: Settings = new Settings()) {
@@ -92,13 +97,16 @@ export class OpenDocument {
         await this.settleImages();
     }
 
-    /** Settles the images again, after what may load changed, without rendering again. */
+    /**
+     * Settles the images again, after what may load changed, without rendering again. A read or render still
+     * running settles them itself when it finishes (`#show`).
+     */
     async settleImages(): Promise<void> {
         const rendered = this.#rendered;
         if (!rendered || this.shown?.kind !== 'rendered') return;
-        const version = ++this.#version;
+        const [version, settling] = [this.#version, ++this.#settling];
         const shown = await this.#prepare(rendered);
-        if (version === this.#version) this.shown = shown;
+        if (version === this.#version && settling === this.#settling) this.shown = shown;
     }
 
     /** Reads the file and shows it. With `reload`, a file caught mid-save is read again (VIEW-5.5). */
@@ -143,14 +151,24 @@ export class OpenDocument {
         else if (size > RENDER_LIMIT && !this.renderAnyway) shown = { kind: 'plain', text, reason: 'tooLarge' };
         else {
             try {
-                const { html, hasWebImages } = await renderInWorker(text);
-                this.#rendered = { html, hasWebImages };
-                shown = await this.#prepare(this.#rendered);
+                const rendered = await renderInWorker(text);
+                if (version !== this.#version) return;
+                this.#rendered = { html: rendered.html, hasWebImages: rendered.hasWebImages };
+                // What may load can change while the images are settled (Load Images, say), so they're settled
+                // again until it holds still.
+                let loads: boolean;
+                do {
+                    loads = this.webImagesLoad;
+                    shown = await this.#prepare(this.#rendered);
+                } while (loads !== this.webImagesLoad && version === this.#version);
             } catch (error) {
                 shown = { kind: 'plain', text, reason: 'failed', error: String(error) };
             }
         }
-        if (version === this.#version) this.shown = shown;
+        if (version !== this.#version) return;
+        // A settling of the previous HTML that's still running is outdated by this.
+        this.#settling++;
+        this.shown = shown;
     }
 
     async #prepare({ html, hasWebImages }: { html: string; hasWebImages: boolean }): Promise<Shown> {
@@ -236,7 +254,10 @@ export class WindowState {
             return;
         }
         if (target.kind !== 'local') return;
+        // An open started meanwhile, by another link or a drop, wins over this one.
+        const opening = ++this.#opening;
         const [inspected] = await inspectPaths([target.path]);
+        if (opening !== this.#opening) return;
         switch (inspected?.kind) {
             case 'document':
                 this.notice = undefined;

@@ -184,6 +184,34 @@ test('PREF-1.2 a setting that can’t be stored still holds, and says so', async
     expect(state.notice).toContain('the disk is full');
 });
 
+test('VIEW-4.3 Load Images during a reload doesn’t cancel the reload, and its images load', async () => {
+    installFakeCore({ files: { [path]: withImages } });
+    const state = new WindowState();
+    await state.openDocument(path);
+    await setFakeFile(path, `${withImages}\n\nSaved.`);
+    setFakeDelay('read_document', 200);
+    const reloading = state.changed({ path, exists: true });
+    await state.document?.showWebImages();
+    await reloading;
+    const shown = state.document?.shown;
+    expect(shown?.kind === 'rendered' && shown.html).toContain('Saved.');
+    expect(images(state).srcs).toContain('https://example.com/b.png');
+});
+
+test('VIEW-3.1 a link followed while another open is under way doesn’t replace what opened later', async () => {
+    const slow = 'C:\\docs\\slow.md';
+    const fast = 'C:\\docs\\fast.md';
+    installFakeCore({ files: { [path]: '# Notes', [slow]: '# Slow', [fast]: '# Fast' } });
+    const state = new WindowState();
+    await state.openDocument(path);
+    setFakeDelay('inspect_paths', 200);
+    const following = state.follow({ kind: 'local', path: slow, heading: undefined });
+    setFakeDelay('inspect_paths', 0);
+    await state.open([fast]);
+    await following;
+    expect(state.document?.path).toBe(fast);
+});
+
 test('PREF-3.1 the note about settings that couldn’t be read is given once', async () => {
     installFakeCore({ settingsNote: 'Your settings couldn’t be read.' });
     expect(await new Settings().load()).toBe('Your settings couldn’t be read.');
