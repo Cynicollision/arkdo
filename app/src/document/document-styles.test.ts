@@ -1,7 +1,7 @@
 import { render } from '@arkdo/render';
 import '@arkdo/render/document.css';
 import { afterEach, expect, test } from 'vitest';
-import './theme.css';
+import '../theme.css';
 
 let host: HTMLElement | undefined;
 

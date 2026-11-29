@@ -2,7 +2,7 @@ import { createHighlighterCore } from 'shiki/core';
 import { bundledLanguages } from 'shiki/langs';
 import { createJavaScriptRegexEngine } from 'shiki/engine/javascript';
 import { describe, expect, test } from 'vitest';
-import { TOKEN_CLASSES } from './code.ts';
+import { TOKEN_CLASSES, TOKENIZE_TIME_LIMIT } from './code.ts';
 import { render } from './index.ts';
 
 // Each class's color in GitHub's dark theme. A token gets its class from its light color, so this checks that the
@@ -45,6 +45,7 @@ describe('VIEW-1.4 code highlighting', () => {
             const lines = shiki.codeToTokensWithThemes(code, {
                 lang,
                 themes: { light: 'github-light-default', dark: 'github-dark-default' },
+                tokenizeTimeLimit: TOKENIZE_TIME_LIMIT,
             });
             for (const token of lines.flat()) {
                 const light = token.variants.light?.color?.toLowerCase() ?? '';

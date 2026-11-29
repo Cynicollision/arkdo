@@ -1,0 +1,70 @@
+/**
+ * The reader's place in a document, kept across a reload (VIEW-5.2).
+ *
+ * The place is the deepest block (an element with `data-line`) at the top of the scrolling area, and how far its top
+ * is from the area's top. After the reload, the same block is found again by its tag and text, nearest its old line,
+ * so text added or removed above it doesn't move it. If it's gone (its text was edited, say), the block nearest its
+ * old line takes its place.
+ */
+
+export interface Place {
+    line: number;
+    tag: string;
+    text: string;
+    /** From the area's top to the block's top, in pixels: negative when the block starts above the area. */
+    offset: number;
+}
+
+function blocks(article: HTMLElement): HTMLElement[] {
+    return [...article.querySelectorAll<HTMLElement>('[data-line]')];
+}
+
+function lineOf(block: HTMLElement): number {
+    return Number(block.dataset.line);
+}
+
+/** The place at the top of `scroller`, or nothing when it's scrolled to the very top, where it stays. */
+export function capturePlace(scroller: HTMLElement, article: HTMLElement): Place | undefined {
+    if (scroller.scrollTop <= 0) return undefined;
+    const top = scroller.getBoundingClientRect().top;
+    let anchor: { block: HTMLElement; rect: DOMRect } | undefined;
+    // In document order an outer block comes before the blocks inside it, so the last one holding the top is the
+    // deepest. When the top is in a gap, the first block below it is the place, even inside a block holding the top
+    // (a gap between a list's items), since the outer block's text changes whenever any item does.
+    for (const block of blocks(article)) {
+        const rect = block.getBoundingClientRect();
+        if (rect.bottom <= top) continue;
+        if (rect.top <= top) {
+            anchor = { block, rect };
+            continue;
+        }
+        if (!anchor || anchor.block.contains(block)) anchor = { block, rect };
+        break;
+    }
+    if (!anchor) return undefined;
+    return {
+        line: lineOf(anchor.block),
+        tag: anchor.block.tagName,
+        text: anchor.block.textContent,
+        offset: anchor.rect.top - top,
+    };
+}
+
+/** Scrolls `scroller` so the place's block is back where it was. */
+export function restorePlace(scroller: HTMLElement, article: HTMLElement, place: Place): void {
+    const all = blocks(article);
+    const same = all.filter((block) => block.tagName === place.tag && block.textContent === place.text);
+    const block = nearest(same, place.line) ?? nearest(all, place.line);
+    if (!block) return;
+    const top = scroller.getBoundingClientRect().top;
+    scroller.scrollTop += block.getBoundingClientRect().top - top - place.offset;
+}
+
+/** The block whose line is nearest, the later (deeper) one on a tie. */
+function nearest(candidates: HTMLElement[], line: number): HTMLElement | undefined {
+    let best: HTMLElement | undefined;
+    for (const block of candidates) {
+        if (!best || Math.abs(lineOf(block) - line) <= Math.abs(lineOf(best) - line)) best = block;
+    }
+    return best;
+}
