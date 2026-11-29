@@ -36,11 +36,16 @@ function toAlert(quote: Blockquote): void {
     const kind = match?.[1] && KINDS[match[1].toLowerCase()];
     if (!match?.[1] || !kind) return;
     const rest = text.value.slice(match[0].length);
+    // The marker must be alone on its line: what follows it in the paragraph is either the rest of this text after
+    // a line break, or a hard line break, or nothing. Formatting on the marker's line (`[!NOTE] *text*`) isn't.
+    const next = first.children[1];
+    if (rest === '' && next !== undefined && next.type !== 'break') return;
+    const consumed = rest === '' ? (next?.type === 'break' ? 2 : 1) : 0;
     // A marker with nothing after it is a plain blockquote, as on GitHub.
-    if (rest === '' && first.children.length === 1 && quote.children.length === 1) return;
+    if (first.children.length === consumed && quote.children.length === 1) return;
 
     text.value = rest;
-    if (rest === '') first.children.shift();
+    first.children.splice(0, consumed);
     if (first.children.length === 0) quote.children.shift();
 
     const name = match[1].toLowerCase();

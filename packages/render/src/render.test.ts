@@ -50,6 +50,13 @@ describe('render', () => {
         expect(html).toContain('<h2 id="user-content-raw"');
     });
 
+    test("VIEW-1.3 a heading's inline HTML counts only for its text, and repeats are numbered in document order", () => {
+        const { html } = render('## H<sub>2</sub>O\n\n<h2>Intro</h2>\n\n## Intro');
+        expect(html).toContain('<h2 id="user-content-h2o"');
+        expect(html).toMatch(/<h2 id="user-content-intro"[^>]*>Intro<\/h2>\n<h2 id="user-content-intro-1"/);
+        expect(html).not.toContain('data-heading-text');
+    });
+
     test('VIEW-1.2 an alert becomes a titled block with its icon', () => {
         const { html } = render('> [!WARNING]\n> Careful.');
         expect(html).toContain('<div class="markdown-alert markdown-alert-warning"');
@@ -59,9 +66,30 @@ describe('render', () => {
         expect(html).toContain('Careful.');
     });
 
+    test('VIEW-1.2 the marker must be alone on its line, and a hard break after it is not kept', () => {
+        expect(render('> [!NOTE] *same line*').html).toMatch(/^<blockquote/);
+        expect(render('> [!NOTE]  \n').html).toMatch(/^<blockquote/);
+        const { html } = render('> [!NOTE]  \n> Body');
+        expect(html).toMatch(/^<div class="markdown-alert markdown-alert-note"/);
+        expect(html).toContain('<p data-line="1">Body</p>');
+    });
+
     test('VIEW-1.6 front matter shows as a table, or as code when it is not valid YAML', () => {
         expect(render('---\ntitle: T\n---\n\nText').html).toMatch(/^<table data-line="1"><thead><tr><th>title<\/th>/);
         expect(render('---\ntitle: [x\n---\n\nText').html).toMatch(/^<pre data-line="1"><code class="language-yaml">/);
+    });
+
+    test('VIEW-1.6 front matter that refers to itself or expands too many aliases shows as code', () => {
+        const aliases = ['a: &a [x, x, x, x, x, x, x, x, x, x]'];
+        for (const name of ['b', 'c', 'd']) {
+            const previous = aliases.at(-1)?.[0] ?? 'a';
+            aliases.push(`${name}: &${name} [${Array(10).fill(`*${previous}`).join(', ')}]`);
+        }
+        for (const yaml of ['a: &a\n  b: *a', aliases.join('\n')]) {
+            expect(render(`---\n${yaml}\n---\n\nText`).html).toMatch(
+                /^<pre data-line="1"><code class="language-yaml">/,
+            );
+        }
     });
 
     test('VIEW-1.7 emoji shortcodes become emoji', () => {
@@ -78,6 +106,32 @@ describe('render', () => {
         const local = render('![a](a.png)');
         expect(local.html).toContain('src="a.png"');
         expect(local.hasWebImages).toBe(false);
+    });
+
+    test('VIEW-4.2 an address a browser would read as another host is held back however it is written', () => {
+        const addresses = [
+            'https:example.com/a.png',
+            String.raw`https:\\example.com/a.png`,
+            ' //example.com/a.png',
+            String.raw`/\example.com/a.png`,
+            String.raw`\/example.com/a.png`,
+            String.raw`\\example.com\a.png`,
+            '/\t/example.com/a.png',
+            '\u0001//example.com/a.png',
+        ];
+        for (const address of addresses) {
+            const { html, hasWebImages } = render(`<img src="${address}">`);
+            expect(html, address).not.toMatch(/\ssrc=/);
+            expect(hasWebImages, address).toBe(true);
+        }
+    });
+
+    test('VIEW-4.6 an image at a file URL with a host loses its address, so nothing reaches that server', () => {
+        const { html, hasWebImages } = render(
+            '<img src="file://server/share/a.png"><picture><source srcset="file://server/b.png"><img></picture>',
+        );
+        expect(html).not.toContain('server');
+        expect(hasWebImages).toBe(false);
     });
 
     test("VIEW-4.2 a picture's web sources are held back too", () => {
