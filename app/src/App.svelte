@@ -3,14 +3,35 @@
     import DocumentView from './document/DocumentView.svelte';
     import Bar from './lib/Bar.svelte';
     import { onDocumentChanged, onDrop, onMenu, pickDocuments, setWindowTitle, startupPaths } from './lib/core.ts';
+    import { shortcutFor, type Action } from './lib/shortcuts.ts';
     import { WindowState } from './lib/window-state.svelte.ts';
 
     const windowState = new WindowState();
     /** Why the window couldn't start, if it couldn't. */
     let failed = $state<string>();
 
+    /** The file dialog is open, so asking again (the menu and its shortcut both, say) opens no second one. */
+    let picking = false;
+
     async function openFile(): Promise<void> {
-        await windowState.open(await pickDocuments());
+        if (picking) return;
+        picking = true;
+        try {
+            await windowState.open(await pickDocuments());
+        } finally {
+            picking = false;
+        }
+    }
+
+    function run(action: Action): void {
+        if (action === 'open-file') void openFile();
+    }
+
+    function keydown(event: KeyboardEvent): void {
+        const action = shortcutFor(event);
+        if (!action) return;
+        event.preventDefault();
+        run(action);
     }
 
     onMount(() => {
@@ -18,9 +39,7 @@
         let stops: (() => void)[] = [];
         Promise.all([
             onDocumentChanged((change) => void windowState.changed(change)),
-            onMenu((item) => {
-                if (item === 'open-file') void openFile();
-            }),
+            onMenu(run),
             onDrop((paths) => void windowState.open(paths)),
         ])
             .then((unlisten) => {
@@ -39,6 +58,8 @@
         void setWindowTitle(windowState.title).catch(() => undefined);
     });
 </script>
+
+<svelte:window onkeydown={keydown} />
 
 <div class="window">
     {#if failed !== undefined}

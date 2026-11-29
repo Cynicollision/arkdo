@@ -99,7 +99,7 @@ The front end keeps the window's state (folder, tabs, tree) in one Svelte store 
 | File opened from Explorer or Finder | Path arrives as a command-line argument. A second launch is caught by `tauri-plugin-single-instance` and its arguments are forwarded to the running app. | Path arrives as an Apple Event, Tauri's `RunEvent::Opened`, both at launch and while running. |
 | File associations | `bundle.fileAssociations`. The installer registers Arkdo for Open With. Windows itself asks the user to choose a default. | The same config becomes `CFBundleDocumentTypes` in `Info.plist`. |
 | Menus | The system's menu bar in the window, under its title bar (APP-3.5), built by the core (`menu.rs`), which sends the chosen item to the front end as a `menu` event | The system menu bar, with an app menu (About, Settings, Quit) |
-| Shortcuts | Ctrl | ⌘, through Tauri's `CmdOrCtrl` accelerators and one shortcut table in the front end |
+| Shortcuts | Ctrl | ⌘. The front end handles every shortcut from one table (`app/src/lib/shortcuts.ts`), since on Windows the webview takes key presses while it has focus and the menu's accelerators never see them. The menus show the same keys as `CmdOrCtrl` accelerators |
 | No windows open | The app quits | The app stays running, as Mac apps do |
 
 ## Testing

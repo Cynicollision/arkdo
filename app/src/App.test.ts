@@ -5,12 +5,14 @@ import { cleanup, render } from 'vitest-browser-svelte';
 import App from './App.svelte';
 import {
     deleteFakeFile,
+    fakeDialogsOpened,
     fakeTitle,
     fakeWatched,
     installFakeCore,
     setFakeFile,
     setFakeUnreadable,
 } from './fake/fake-core.ts';
+import { isMac } from './lib/shortcuts.ts';
 
 // The app stops listening to the core as it's unmounted, so it goes before the fake core does.
 afterEach(() => {
@@ -48,6 +50,23 @@ test('FILE-2.1 the File menu’s Open File… opens the dialog too', async () =>
     await expect.element(screen.getByRole('button', { name: 'Open File…' })).toBeVisible();
     await emit('menu', 'open-file');
     await expect.element(screen.getByRole('heading', { name: 'From the menu' })).toBeVisible();
+});
+
+test('APP-3.1 Ctrl+O opens the dialog while a document has the focus, and the menu firing too opens no second one', async () => {
+    const other = 'C:\\docs\\other.md';
+    const screen = await start({
+        files: { [path]: '# Notes', [other]: '# Other' },
+        startupPaths: [path],
+        picks: [other],
+    });
+    await expect.element(screen.getByRole('heading', { name: 'Notes' })).toBeVisible();
+    const command = isMac() ? { metaKey: true } : { ctrlKey: true };
+    const press = new KeyboardEvent('keydown', { key: 'o', bubbles: true, cancelable: true, ...command });
+    document.querySelector('article')?.dispatchEvent(press);
+    await emit('menu', 'open-file');
+    expect(press.defaultPrevented).toBe(true);
+    await expect.element(screen.getByRole('heading', { name: 'Other' })).toBeVisible();
+    expect(fakeDialogsOpened()).toBe(1);
 });
 
 test('FILE-3.1 dropping a document on the window opens it', async () => {

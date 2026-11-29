@@ -33,6 +33,7 @@ let files = new Map<string, FakeFile>();
 let watched = new Set<string>();
 let startup: string[] = [];
 let picks: string[] = [];
+let dialogs = 0;
 let title = '';
 let unreadable = new Map<string, string>();
 let delays = new Map<string, number>();
@@ -56,11 +57,17 @@ export function installFakeCore(options: FakeCoreOptions = {}): void {
     watched = new Set();
     startup = options.startupPaths ?? [];
     picks = options.picks ?? [];
+    dialogs = 0;
     title = '';
     unreadable = new Map();
     delays = new Map();
     mockWindows('main');
     mockIPC(answerLater, { shouldMockEvents: true });
+}
+
+/** How many times the file dialog has been opened. */
+export function fakeDialogsOpened(): number {
+    return dialogs;
 }
 
 /** Writes a file on the fake disk, as an editor saving it would. */
@@ -128,6 +135,7 @@ function answer(command: string, args: unknown): unknown {
         case 'startup_paths':
             return startup;
         case 'pick_documents':
+            dialogs++;
             return picks;
         case 'inspect_paths':
             return (paths ?? []).map((path) => ({ path, kind: kindOf(path) }));
