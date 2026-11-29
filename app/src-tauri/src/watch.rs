@@ -70,8 +70,10 @@ mod tests {
             let _ = sender.send(exists);
         })
         .expect("watch");
-        // Some watchers take a moment to start reporting.
+        // Some watchers take a moment to start reporting, and FSEvents on the Mac also reports changes made just
+        // before the watching began, such as writing the test's file. Those are let through and dropped first.
         thread::sleep(Duration::from_millis(200));
+        while receiver.recv_timeout(Duration::from_millis(500)).is_ok() {}
         (watcher, receiver)
     }
 
