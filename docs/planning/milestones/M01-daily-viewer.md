@@ -11,12 +11,12 @@ Can Arkdo be the owner's default Markdown viewer on Windows?
 "Yes" means that for at least a week of normal work, all of the following held:
 
 - Double-clicking a `.md` file opened it in Arkdo, installed from a GitHub Release.
-- The owner read the Markdown documents they work with in Arkdo, rather than opening VS Code just to read them.
-- Live reload kept up with edits made in VS Code and by Claude, and diagrams redrew when they changed.
+- The owner read the Markdown documents they work with in Arkdo, rather than opening an editor just to read them.
+- Live reload kept up with edits made in an editor and by AI tools, and diagrams redrew when they changed.
 - No document in the owner's folders rendered differently from GitHub without the difference being listed and either fixed or accepted.
 - Arkdo never froze, crashed, showed a blank page or lost the owner's place.
 
-Anything the owner still had to open VS Code for, within this milestone's scope, is listed in the Outcome. "Not yet" is an answer too, if the Outcome says what was missing.
+Anything the owner still had to open an editor for, within this milestone's scope, is listed in the Outcome. "Not yet" is an answer too, if the Outcome says what was missing.
 
 ## Scope
 
@@ -24,7 +24,7 @@ In:
 
 - The repository as in [02-architecture.md](../../02-architecture.md): the app, its Rust core and the `@arkdo/render` package, CI building Windows and the Mac, and the docs that describe them (`03-conventions.md`, `04-development.md`, `05-testing.md`, `06-releasing.md`).
 - Requirements: FILE, TREE, TAB, VIEW, DIAG and HOME; PREF-3; and APP except the Mac (APP-3.4, APP-8.2), About and credits (APP-6) and updates (APP-7.4). The settings these use (width, theme, web images, reopening the last session) are changed where they're used (the View menu, the web images bar, Home) and stored. The Preferences window comes in M02.
-- A release, v0.1.0, with a Windows installer on GitHub Releases, installed on the owner's laptop as the default app for `.md` and `.markdown`.
+- A release, v0.1.0, with a Windows installer on GitHub Releases, installed on the owner's computer as the default app for `.md` and `.markdown`.
 - The trial (the Question), and the fixes it leads to.
 
 Out (and where it goes instead):
@@ -37,17 +37,17 @@ Out (and where it goes instead):
 
 From the planning session of 2026-11-29. Each is cheap to change before its task starts.
 
-1. **Documents.** As in the owner's other projects. The vision says why and what not, the requirements say what the app does, `02-architecture.md` says how it's built, and this file says what to build in what order and how it went.
+1. **Documents.** The vision says why and what not, the requirements say what the app does, `02-architecture.md` says how it's built, and this file says what to build in what order and how it went.
 2. **Milestones and releases.** Version 1 is built in two milestones, each answering its own question and ending in a release: M01 is v0.1.0 and M02 is v1.0.0, the public release. The Mac follows as M03 (v1.1.0). Only releases are tagged, and a tag builds the installer.
 3. **Stack** as in `02-architecture.md`: Tauri 2 with a Rust core, Svelte 5 with strict TypeScript and Vite (not SvelteKit), unified (remark and rehype) with GitHub's sanitize schema, Shiki, KaTeX and Mermaid, `notify` and `ignore`, Vitest, Playwright and `cargo test`. Tauri over Electron for its start time, size and memory (vision principle 2). On Windows both render with Chromium.
 4. **The renderer is a package of its own.** `@arkdo/render` has no DOM, Svelte or Tauri in it, so it's tested on its own and a later Android viewer can use it in a WebView.
 5. **GitHub is the reference** for rendering (vision principle 3). The renderer's fixtures are compared with GitHub's rendering of the same files (VIEW-1.9).
 6. **A viewer only.** No command in the Rust core writes, moves or deletes the user's files (APP-5.4).
-7. **Repository.** Public on GitHub, under the MIT licence, like the owner's other projects. Every third-party library, font or image that ships is credited in `CREDITS.md` from the PR that brings it in, with any notice its licence asks for, ready for M02's **Credits and Licences** (APP-6.2).
-8. **The Mac is built from the start and released in M03** (owner, 2026-11-29). CI builds the Mac app on every PR and runs the renderer's browser tests in WebKit, the engine behind the Mac's webview. Shortcuts, menus, paths and file-open events go through cross-platform code from the first task. The Mac build isn't released until the owner has tested it on a Mac (M03). This costs nothing on a public repository, and it catches Windows-only assumptions while they're cheap to fix.
+7. **Repository.** Public on GitHub, under the MIT licence. Every third-party library, font or image that ships is credited in `CREDITS.md` from the PR that brings it in, with any notice its licence asks for, ready for M02's **Credits and Licences** (APP-6.2).
+8. **The Mac is built from the start and released in M03** (owner, 2026-11-29). CI builds the Mac app on every PR and runs the renderer's browser tests in WebKit, the engine behind the Mac's webview. Shortcuts, menus, paths and file-open events go through cross-platform code from the first task. The Mac build isn't released until it has been tested on a Mac (M03). This costs nothing on a public repository, and it catches Windows-only assumptions while they're cheap to fix.
 9. **Unsigned installers** until someone besides the owner uses them. The README explains the SmartScreen warning (APP-7.5). Signing is parked in the backlog.
 10. **One window, one folder** (FILE-4.1). Window state lives in a per-window store, so one window per folder (parked) stays a small step.
-11. **Tooling.** npm workspaces (`app/`, `packages/render/`) and a Rust crate in `app/src-tauri/`. Node 24. Prettier with the owner's usual settings (4 spaces, 120 columns, single quotes), ESLint with the Svelte plugin, `rustfmt` and `clippy`. GitHub Actions runs every check on each PR.
+11. **Tooling.** npm workspaces (`app/`, `packages/render/`) and a Rust crate in `app/src-tauri/`. Node 24. Prettier (4 spaces, 120 columns, single quotes), ESLint with the Svelte plugin, `rustfmt` and `clippy`. GitHub Actions runs every check on each PR.
 12. **Open questions have defaults.** A requirement's open question is built as its default unless the owner decides otherwise, at the latest when the task that needs it starts.
 13. **Line numbers from the source are dropped** from v1 (owner, 2026-11-29), and **respecting `.gitignore`** is parked. Both are in the backlog.
 
@@ -62,15 +62,15 @@ From the planning session of 2026-11-29. Each is cheap to change before its task
 
 ## Tasks
 
-- [ ] **T1 — Repository and CI.** Decisions 3, 4, 7, 8 and 11. The npm workspaces, the Tauri 2 app with a Svelte 5 front end, the `@arkdo/render` package, the fake back end for running the front end in a browser, Prettier, ESLint, `rustfmt`, `clippy`, Vitest, Playwright and `cargo test`, and a GitHub Actions workflow that runs every check and builds the app on Windows and the Mac. Add `LICENSE` and `CREDITS.md`. Write `03-conventions.md`, `04-development.md` and `05-testing.md`, and link them from `CLAUDE.md`. *Done when:* a PR's CI runs lint, type check, format, a unit test in the renderer (in Node, and in Chromium and WebKit), a Rust test and both builds, and passes; and the dev build opens an empty window on the owner's laptop.
+- [ ] **T1 — Repository and CI.** Decisions 3, 4, 7, 8 and 11. The npm workspaces, the Tauri 2 app with a Svelte 5 front end, the `@arkdo/render` package, the fake back end for running the front end in a browser, Prettier, ESLint, `rustfmt`, `clippy`, Vitest, Playwright and `cargo test`, and a GitHub Actions workflow that runs every check and builds the app on Windows and the Mac. Add `LICENSE` and `CREDITS.md`. Write `03-conventions.md`, `04-development.md` and `05-testing.md`, and link them from `CLAUDE.md`. *Done when:* a PR's CI runs lint, type check, format, a unit test in the renderer (in Node, and in Chromium and WebKit), a Rust test and both builds, and passes; and the dev build opens an empty window on the owner's computer.
 - [ ] **T2 — Design pass.** APP-1.2, APP-1.4, APP-9.1, VIEW-2.1 to VIEW-2.3, and APP-Q1, APP-Q2 and VIEW-Q1 decided. Static mockups of the window in light and dark: the menus, the pinned and unpinned tab rows, the sidebar and tree, the status bar, Home, the bars and banners (web images, deleted file), and real documents set in the chosen typography at each width. Also the icon. *Done when:* the owner has approved the mockups and decided the three questions.
 - [ ] **T3 — Renderer.** VIEW-1 (all but diagrams), VIEW-2.4, and VIEW-Q2 decided. `@arkdo/render` with GFM, alerts, anchors, highlighted code with Copy, math, front matter, emoji and GitHub's HTML sanitization, every block carrying its source line, and a fixture set compared with GitHub (VIEW-1.9). Check architecture's **To confirm** about running in a worker. *Done when:* the fixtures pass in Node, Chromium and WebKit, and the owner has compared three of their own documents with GitHub side by side.
-- [ ] **T4 — One document, live.** FILE-1.3, FILE-1.5, FILE-2.1, FILE-3.1, FILE-6.1, FILE-6.3 and FILE-7.1; VIEW-2 to VIEW-7; APP-1.3, APP-2, APP-4.1 to APP-4.3 and APP-5. The Rust core's reading, decoding and per-file watching; the document view with scroll anchoring, links, local images and the web images bar; zoom, width and theme in the View menu; the title and the status bar. Check architecture's **To confirm** about the asset protocol's scope. *Done when:* `arkdo some.md` shows it; a save from VS Code is on screen within 500 ms without moving the text being read; and deleting the file and putting it back shows the banner and then the document again.
+- [ ] **T4 — One document, live.** FILE-1.3, FILE-1.5, FILE-2.1, FILE-3.1, FILE-6.1, FILE-6.3 and FILE-7.1; VIEW-2 to VIEW-7; APP-1.3, APP-2, APP-4.1 to APP-4.3 and APP-5. The Rust core's reading, decoding and per-file watching; the document view with scroll anchoring, links, local images and the web images bar; zoom, width and theme in the View menu; the title and the status bar. Check architecture's **To confirm** about the asset protocol's scope. *Done when:* `arkdo some.md` shows it; a save from an editor is on screen within 500 ms without moving the text being read; and deleting the file and putting it back shows the banner and then the document again.
 - [ ] **T5 — Mermaid.** DIAG. Diagrams in the document view, with errors in place, the cache that redraws only changed diagrams, theme switching, the expanded view and **Copy Source**. *Done when:* the fixture set's diagrams match GitHub's, and editing one diagram in a document with five redraws only that one, without moving the text being read.
 - [ ] **T6 — Tabs.** TAB and FILE-1.4. Both rows, pinning, dragging between rows, the tab menu, the keyboard, reopening closed tabs and each tab's history. *Done when:* every item in TAB-3 does what its row says with pinned and unpinned tabs mixed, and Back and Forward return to the place left.
 - [ ] **T7 — The folder and its tree.** FILE-2.2, FILE-2.3, FILE-3.2 to FILE-3.5, FILE-4, FILE-5, FILE-6.2 and FILE-6.4 to FILE-6.6; TREE; and FILE-Q1 and FILE-Q2 decided. The background walk with Stop and the limit, the folder watcher, the tree and its keyboard, following the active tab, and replacing the folder. *Done when:* the owner's biggest real repository opens without the window freezing; `C:\` asks first; and a new document saved into a subfolder appears in the tree within a second.
 - [ ] **T8 — Home, recents and sessions.** HOME, FILE-1.2, APP-4.4, APP-4.5, PREF-3 and **Open Recent**. Home, the recents, saving and restoring the session and each folder's own session, single instance with its forwarded paths, and **Reload Window**. *Done when:* quitting and starting again brings back the folder, tabs, pins and places; with the setting off, Home shows the last session; and double-clicking a document while Arkdo runs opens it in the same window.
-- [ ] **T9 — Installer and default viewer.** APP-1.1, APP-1.4 to APP-1.6, APP-3.1 to APP-3.3 for M01's items, APP-7.1 to APP-7.3, APP-7.5, APP-8.1, APP-9.2, APP-9.3 and FILE-1.1. The Windows installer with file associations, the release workflow on a version tag, the window's remembered size and place, native context menus checked throughout, a pass at 100%, 150% and mixed-scale monitors, and a keyboard and screen-reader pass. Write `06-releasing.md`, and a README section on installing. *Done when:* a pre-release tag puts an installer on GitHub Releases; it installs on the owner's laptop without admin rights; the owner sets Arkdo as the default for `.md`; and double-clicking a document shows it within a second.
+- [ ] **T9 — Installer and default viewer.** APP-1.1, APP-1.4 to APP-1.6, APP-3.1 to APP-3.3 for M01's items, APP-7.1 to APP-7.3, APP-7.5, APP-8.1, APP-9.2, APP-9.3 and FILE-1.1. The Windows installer with file associations, the release workflow on a version tag, the window's remembered size and place, native context menus checked throughout, a pass at 100%, 150% and mixed-scale monitors, and a keyboard and screen-reader pass. Write `06-releasing.md`, and a README section on installing. *Done when:* a pre-release tag puts an installer on GitHub Releases; it installs on the owner's computer without admin rights; the owner sets Arkdo as the default for `.md`; and double-clicking a document shows it within a second.
 - [ ] **T10 — Trial.** The Question. The owner uses Arkdo as their default viewer for a week of normal work and notes what's missing, wrong or slow. Fixes in scope are made as their own PRs, and the rest go to the backlog. *Done when:* the week is over and its findings are in the Outcome.
 
 ## Definition of done
@@ -80,7 +80,7 @@ From the planning session of 2026-11-29. Each is cheap to change before its task
 - [ ] CI passes on `main`, including the Mac build.
 - [ ] The trial (the Question) ran for at least a week of normal work, and its findings are in the Outcome.
 - [ ] `02-architecture.md`, `03-conventions.md`, `04-development.md`, `05-testing.md` and `06-releasing.md` describe the app as built.
-- [ ] v0.1.0 is tagged, its installer is on GitHub Releases and installed on the owner's laptop, the Outcome is filled in, the roadmap says released, and M02's file is written.
+- [ ] v0.1.0 is tagged, its installer is on GitHub Releases and installed on the owner's computer, the Outcome is filled in, the roadmap says released, and M02's file is written.
 
 # Outcome
 

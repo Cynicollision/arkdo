@@ -27,7 +27,7 @@ Nothing yet.
 - **The Preferences window.** PREF-1 and PREF-2, gathering the settings M01 stores, plus the serif document font (PREF-2.4). (planning, 2026-11-29)
 - **About and credits.** APP-6, generated from `CREDITS.md` and the npm and Rust dependencies at build time. (planning, 2026-11-29)
 - **Updates.** APP-7.4: the updater plugin, its signing key kept as a repository secret, and the release workflow publishing its manifest. (planning, 2026-11-29)
-- **The public release.** A README written for strangers, with screenshots and install steps (including SmartScreen), release notes, and a page on the owner's site linking to GitHub Releases. (planning, 2026-11-29)
+- **The public release.** A README written for strangers, with screenshots and install steps (including SmartScreen), release notes, and a project page linking to GitHub Releases. (planning, 2026-11-29)
 
 ---
 

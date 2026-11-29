@@ -34,4 +34,4 @@ The Home screen, the lists of recent folders and files, and how the window's ses
 
 ## Notes
 
-- **Why Home can always come first.** The owner's work version reopened sessions only through Home, after an accidentally opened too-big folder locked it up at every start. Here the scan can't lock the window (FILE-5), and **Reopen last session at startup** can be turned off for anyone who'd rather always see Home.
+- **Why Home can always come first.** If reopening the last session were the only way to start, a far-too-big folder opened by accident could lock the app up at every start. Here the scan can't lock the window (FILE-5), and **Reopen last session at startup** can be turned off for anyone who'd rather always see Home.

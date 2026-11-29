@@ -2,7 +2,7 @@
 
 Arkdo is a desktop viewer for Markdown, and only a viewer. You double-click a `.md` file and see it rendered, the way GitHub would show it, Mermaid diagrams included. It updates the moment the file changes on disk. Open a folder to get a tree of its Markdown files and a tab for each document you're reading.
 
-Windows can't render Markdown on its own, and neither can the Mac: Quick Look and TextEdit show the raw text. Today the owner reads Markdown in VS Code, which is an editor first and a viewer only so-so, and which is slow to reach for when all you want is to read the doc you or Claude just wrote. Arkdo fills that gap. It's built for one person first, the owner, and published as open source (MIT) on GitHub for anyone who wants it.
+Windows can't render Markdown on its own, and neither can the Mac: Quick Look and TextEdit show the raw text. The usual fallback is a code editor's preview, which is an editor first and a viewer second, and slow to reach for when all you want is to read a document that was just written. Arkdo fills that gap. It's built for one person first, the owner, and published as open source (MIT) on GitHub for anyone who wants it.
 
 ## Who it's for
 
@@ -14,7 +14,7 @@ Someone who works with folders full of Markdown documents (specs, plans, READMEs
 2. **Always current.** A document on screen re-renders when its file is saved, diagrams included, without losing your place. A watched folder's tree shows new Markdown files as they appear.
 3. **A folder at a glance.** A tree of the folder's Markdown files, tabs for the documents being read, pinned tabs for the ones you keep coming back to, and search across the whole folder.
 4. **Renders like GitHub.** What GitHub shows for a document is what Arkdo shows, including Mermaid diagrams, alerts, math and tables.
-5. **Cross-platform.** Windows first, the Mac next (the owner is moving to one), from one codebase.
+5. **Cross-platform.** Windows first, then the Mac, from one codebase.
 6. **Open source and properly credited.** An About window, the MIT licence, and the credits and licence text of everything that ships.
 
 ## Non-goals
@@ -41,7 +41,7 @@ Every requirement and design decision is checked against these. When two pull ag
 
 Everything in [requirements/](requirements/README.md) that's marked for v1: opening, watching, the tree, tabs and pinning, rendering with Mermaid, Home and recents, search across the folder, preferences, About and credits, and a Windows installer that updates itself. It's installed as the owner's default Markdown viewer on Windows and published on GitHub Releases.
 
-It's built in two milestones, each one released and used along the way: the owner's daily viewer first ([M01](planning/milestones/M01-daily-viewer.md), v0.1.0), then search, preferences and the public release (M02, v1.0.0). The Mac follows (M03, v1.1.0), once the owner has one to test on.
+It's built in two milestones, each one released and used along the way: the owner's daily viewer first ([M01](planning/milestones/M01-daily-viewer.md), v0.1.0), then search, preferences and the public release (M02, v1.0.0). Mac support follows (M03, v1.1.0).
 
 ## Later, not never
 

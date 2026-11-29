@@ -6,7 +6,7 @@ The milestones, one line each. Each milestone ends in a release (M01 is v0.1.0),
 |---|---|---|---|
 | [M01 Daily viewer](milestones/M01-daily-viewer.md) | v0.1.0 | The repository and CI; the renderer and Mermaid; one document, live; tabs and pinning; the folder and its tree; Home, recents and sessions; the Windows installer and file association; a week as the owner's default viewer | Planned |
 | M02 Version one | v1.0.0 | Find, folder search and Quick Open; the Preferences window; About and credits; updates; the public release | Not planned yet |
-| M03 The Mac | v1.1.0 | The Mac's menus, shortcuts and file-open events, checked on the owner's Mac, and the Mac build released | Not planned yet |
+| M03 The Mac | v1.1.0 | The Mac's menus, shortcuts and file-open events, checked on a Mac, and the Mac build released | Not planned yet |
 
 Each milestone being built has a file in [milestones/](milestones/), numbered in order (`M01-daily-viewer.md`) and named by milestone, not version. It holds the plan, the tasks and what was learned building it. The next milestone's file is written in a planning session, at the latest when the one before it closes. Until then, anything known about it is a section in [backlog.md](backlog.md).
 

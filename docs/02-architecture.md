@@ -42,7 +42,7 @@ The front end is plain Svelte with Vite, not SvelteKit. A single window has no r
 |---|---|---|
 | Shell | Tauri 2 | Small installer (about 10 MB), fast start and low memory, which suit a double-click viewer (vision principle 2). File associations, single instance, dialogs, updater and window state are official plugins or built in. |
 | Webview | WebView2 (Chromium) on Windows, WKWebView (Safari's engine) on the Mac | Provided by the system, so nothing to ship. On the Mac the page renders in a different engine, so the renderer's tests also run in WebKit. |
-| Front end | Svelte 5, strict TypeScript, Vite | The same as Fretdex. |
+| Front end | Svelte 5, strict TypeScript, Vite | Compiles to small, fast code with no framework runtime to load, which keeps start-up quick. |
 | Markdown | unified: `remark-parse`, `remark-gfm`, `remark-frontmatter`, `remark-math`, an alerts plugin, `remark-rehype`, `rehype-raw`, `rehype-sanitize`, `rehype-slug`, `rehype-katex` | `rehype-sanitize`'s default schema is GitHub's sanitization, which matches principle 3. Every node keeps its source position, for scroll anchoring now and line numbers later. |
 | Code highlighting | Shiki | VS Code's grammars and themes, with light and dark. |
 | Math | KaTeX | Same syntax as GitHub (`$…$`, `$$…$$`, ```` ```math ````). |
