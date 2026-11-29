@@ -311,3 +311,29 @@ test('VIEW-6.1 Copy puts the selection on the clipboard as plain and formatted t
     expect(await (await item?.getType('text/plain'))?.text()).toBe('Some bold text.');
     expect(await (await item?.getType('text/html'))?.text()).toContain('<strong>bold</strong>');
 });
+
+test('VIEW-6.1 Copy keeps the formatting of text selected inside one element', async () => {
+    const write = vi.spyOn(navigator.clipboard, 'write').mockResolvedValue(undefined);
+    await opened('# Notes\n\nSome **bold** and a [link](https://example.com/).');
+    const select = (element: Element | null | undefined) => {
+        const text = element?.firstChild;
+        if (!text) throw new Error('nothing to select');
+        const range = document.createRange();
+        range.setStart(text, 1);
+        range.setEnd(text, 3);
+        window.getSelection()?.removeAllRanges();
+        window.getSelection()?.addRange(range);
+    };
+    const html = async () => {
+        const [item] = write.mock.calls.at(-1)?.[0] ?? [];
+        return (await item?.getType('text/html'))?.text();
+    };
+    select(document.querySelector('article strong'));
+    await chooseFakeMenuItem('copy');
+    await expect.poll(() => write.mock.calls.length).toBe(1);
+    expect(await html()).toBe('<p><strong>ol</strong></p>');
+    select(document.querySelector('article a'));
+    await chooseFakeMenuItem('copy');
+    await expect.poll(() => write.mock.calls.length).toBe(2);
+    expect(await html()).toBe('<p><a href="https://example.com/">in</a></p>');
+});

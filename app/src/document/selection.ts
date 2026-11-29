@@ -31,11 +31,29 @@ export function selectionContents(): { text: string; html: string } | undefined 
     if (!selection || selection.isCollapsed) return undefined;
     const holder = document.createElement('div');
     for (let index = 0; index < selection.rangeCount; index++) {
-        holder.append(selection.getRangeAt(index).cloneContents());
+        holder.append(withFormatting(selection.getRangeAt(index)));
     }
-    // A code block's Copy button is the app's, not the document's.
+    // A code block's Copy button and the blocks' source lines are the app's, not the document's.
     holder.querySelectorAll('.arkdo-copy').forEach((button) => button.remove());
+    holder.querySelectorAll('[data-line]').forEach((block) => block.removeAttribute('data-line'));
     return { text: selection.toString(), html: holder.innerHTML };
+}
+
+/**
+ * A range's contents in the elements around it, up to the document. A range's own contents leave out the element
+ * it's all inside, so text selected within `<strong>` or a link would lose its bold or its address.
+ */
+function withFormatting(range: Range): Node {
+    let contents: Node = range.cloneContents();
+    const start = range.commonAncestorContainer;
+    let element = start instanceof Element ? start : start.parentElement;
+    while (element && !element.matches('article.arkdo-document') && element.closest('article.arkdo-document')) {
+        const shell = element.cloneNode(false);
+        shell.appendChild(contents);
+        contents = shell;
+        element = element.parentElement;
+    }
+    return contents;
 }
 
 /** Puts the selection on the clipboard as plain and formatted text. Resolves to whether there was one. */
