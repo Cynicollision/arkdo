@@ -1,0 +1,17 @@
+:root {
+    color-scheme: light dark;
+    font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+    font-size: 14px;
+    color: light-dark(#1f2328, #e6edf3);
+    background: light-dark(#ffffff, #0d1117);
+}
+
+html,
+body {
+    margin: 0;
+    height: 100%;
+}
+
+#app {
+    height: 100%;
+}

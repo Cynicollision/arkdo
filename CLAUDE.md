@@ -1,15 +1,19 @@
 # Arkdo
 
-A desktop Markdown viewer, and only a viewer: double-click a `.md` file and see it rendered as GitHub would, with Mermaid, live reload, tabs with pinning, and a tree of the open folder. It's a Tauri 2 app with a Rust core, a Svelte 5 front end, and a framework-free renderer package (`@arkdo/render`). Windows first, the Mac in M03. Nothing is built yet. M01 is planned, and its first task sets up the repository.
+A desktop Markdown viewer, and only a viewer: double-click a `.md` file and see it rendered as GitHub would, with Mermaid, live reload, tabs with pinning, and a tree of the open folder. It's a Tauri 2 app with a Rust core, a Svelte 5 front end, and a framework-free renderer package (`@arkdo/render`). Windows first, the Mac in M03. M01 is being built: the repository, its checks and CI are set up, and the window is still empty.
 
 Read the doc that fits the task before starting. The top-level docs are numbered in reading order:
 
 - [docs/01-vision.md](docs/01-vision.md): what Arkdo is and isn't, and the design principles every decision is checked against
 - [docs/02-architecture.md](docs/02-architecture.md): layers, repository layout, tech stack, how a document is shown and reloaded, watching, security, storage, platforms
+- [docs/03-conventions.md](docs/03-conventions.md): how code is written, beyond what the formatter and linters check
+- [docs/04-development.md](docs/04-development.md): setup, running the app and the front end, the checks, and gotchas
+- [docs/05-testing.md](docs/05-testing.md): what's tested where, the fake core, and how tests are named
 - [docs/requirements/](docs/requirements/README.md): requirements by domain, with stable IDs and each domain's open questions
 - [docs/planning/](docs/planning/roadmap.md): the roadmap (one line per milestone), the backlog, and one file per milestone in `milestones/`. The current one is [M01](docs/planning/milestones/M01-daily-viewer.md)
+- [CREDITS.md](CREDITS.md): everything third-party that ships, with its licence notices
 
-M01's T1 adds `03-conventions.md`, `04-development.md`, `05-testing.md`, `LICENSE` and `CREDITS.md`, and T9 adds `06-releasing.md`. Link each here when it's written.
+M01's T9 adds `06-releasing.md`. Link it here when it's written.
 
 ## Workflow
 
@@ -18,9 +22,9 @@ Where the workflow's pieces live:
 - **Backlog**: [docs/planning/backlog.md](docs/planning/backlog.md). Its introduction says what each section is for and how an item is written
 - **Milestones**: [docs/planning/milestones/](docs/planning/milestones/). The current one is the earliest that [the roadmap](docs/planning/roadmap.md) marks in progress, or else planned. The roadmap says how a milestone file works
 - **Specs**: [docs/requirements/](docs/requirements/README.md), with each domain's open questions, checked against [docs/01-vision.md](docs/01-vision.md)'s principles
-- **Checks**: none until M01 T1, which writes them into `04-development.md`: format, lint, type check, renderer tests (Node, Chromium, WebKit), `cargo fmt`, `clippy` and `cargo test`, all from the root. CI runs the same and builds Windows and the Mac
+- **Checks**: `npm run check` from the root, which runs every check in [04-development.md](docs/04-development.md), Checks: format, lint, type check, tests in Node, Chromium and WebKit, `cargo fmt`, `clippy` and `cargo test`. CI runs the same and builds the app on Windows and the Mac
 - **Upkeep**: none yet
-- **Try it**: none until M01 T1, which writes it into `04-development.md`: the app's dev build on Windows, and the front end in a browser against the fake back end
+- **Try it**: [04-development.md](docs/04-development.md), Try it: `npm run dev` for the app's dev build on Windows, and `npm run dev:web` for the front end in a browser against the fake core
 - **Second review**: anything that decides what a document may load or run (the renderer's sanitizing, the Content Security Policy, the asset protocol's scope, link handling, Mermaid's security level); the Rust core's file reading, folder walk and watcher; anything that stores or migrates settings, recents or sessions; the updater and its signing; and `.github/workflows/`
 
 Rules for every change:

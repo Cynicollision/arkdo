@@ -1,0 +1,27 @@
+{
+    "name": "arkdo",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "license": "MIT",
+    "scripts": {
+        "dev": "tauri dev",
+        "dev:web": "vite --mode web",
+        "build": "tauri build",
+        "vite": "vite",
+        "vite:build": "vite build",
+        "tauri": "tauri",
+        "typecheck": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings"
+    },
+    "dependencies": {
+        "@arkdo/render": "*",
+        "@tauri-apps/api": "^2.13.0",
+        "svelte": "^5.59.2"
+    },
+    "devDependencies": {
+        "@tauri-apps/cli": "^2.13.0",
+        "svelte-check": "^4.7.8",
+        "vite": "^8.4.0",
+        "vitest-browser-svelte": "^3.1.0"
+    }
+}

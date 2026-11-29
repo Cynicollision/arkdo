@@ -1,0 +1,14 @@
+{
+    "name": "@arkdo/render",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "license": "MIT",
+    "description": "Markdown to sanitized HTML, as GitHub renders it. No DOM, Svelte or Tauri.",
+    "exports": {
+        ".": "./src/index.ts"
+    },
+    "scripts": {
+        "typecheck": "tsc --noEmit -p tsconfig.json"
+    }
+}

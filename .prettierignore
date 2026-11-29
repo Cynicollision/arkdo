@@ -1,0 +1,6 @@
+*.md
+package-lock.json
+dist/
+target/
+app/src-tauri/gen/
+app/src-tauri/icons/

@@ -1,0 +1,44 @@
+{
+    "name": "arkdo-workspace",
+    "private": true,
+    "type": "module",
+    "workspaces": [
+        "packages/render",
+        "app"
+    ],
+    "engines": {
+        "node": ">=24"
+    },
+    "scripts": {
+        "dev": "npm run dev -w app",
+        "dev:web": "npm run dev:web -w app",
+        "build": "npm run build -w app",
+        "build:web": "npm run vite:build -w app",
+        "format": "prettier --write .",
+        "format:check": "prettier --check .",
+        "lint": "eslint .",
+        "typecheck": "npm run typecheck --workspaces",
+        "test": "vitest run",
+        "test:node": "vitest run --project render-node",
+        "rust:fmt": "cargo fmt --all --check",
+        "rust:lint": "cargo clippy --all-targets --locked -- -D warnings",
+        "rust:test": "cargo test --locked",
+        "check": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run rust:fmt && npm run rust:lint && npm run rust:test"
+    },
+    "devDependencies": {
+        "@eslint/js": "^10.0.1",
+        "@sveltejs/vite-plugin-svelte": "^7.3.2",
+        "@types/node": "^26.6.11",
+        "@vitest/browser": "^5.1.2",
+        "@vitest/browser-playwright": "^5.1.2",
+        "eslint": "^10.16.0",
+        "eslint-plugin-svelte": "^3.24.1",
+        "globals": "^17.14.0",
+        "playwright": "^1.65.1",
+        "prettier": "^3.10.1",
+        "prettier-plugin-svelte": "^4.2.0",
+        "typescript": "~6.0.3",
+        "typescript-eslint": "^8.74.0",
+        "vitest": "^5.1.2"
+    }
+}
