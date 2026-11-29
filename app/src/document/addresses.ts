@@ -100,6 +100,10 @@ function localPath(url: URL, documentPath: string): string | undefined {
     const windows = /^[a-z]:[\\/]/i.test(documentPath) || /^[\\/]{2}/.test(documentPath);
     if (!windows) return path;
     if (url.host !== '') return `\\\\${url.host}${path.replace(/\//g, '\\')}`;
-    // `/C:/docs/a.md`, without its first slash.
-    return path.replace(/^\/(?=[a-z]:)/i, '').replace(/\//g, '\\');
+    // `/C:/docs/a.md`, without its first slash. A path from the root (`/abs/a.md`) is on the document's drive. The
+    // URL standard keeps the drive itself, but not every engine does: Chromium outside Windows drops it.
+    const local = path.replace(/^\/(?=[a-z]:)/i, '').replace(/\//g, '\\');
+    if (/^[a-z]:/i.test(local)) return local;
+    const drive = /^[a-z]:/i.exec(documentPath)?.[0];
+    return drive === undefined ? undefined : `${drive}${local}`;
 }
