@@ -40,9 +40,10 @@ mod commands {
     use crate::watch::{FileWatcher, watch_file};
     use serde::Serialize;
     use std::collections::HashMap;
+    use std::collections::hash_map::Entry;
     use std::path::PathBuf;
-    use std::sync::Mutex;
-    use tauri::{AppHandle, Emitter, State};
+    use std::sync::{Mutex, MutexGuard};
+    use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
     use tauri_plugin_dialog::DialogExt;
 
     /// The paths the app was started with (FILE-1.3).
@@ -87,43 +88,72 @@ mod commands {
             })
     }
 
+    /// Starts watching a document. Setting a watcher up, and stopping one, can wait on the file system (a network
+    /// share, say), so both happen off the main thread and outside the watchers' lock (APP-4.1).
     #[tauri::command]
-    pub fn watch_document(app: AppHandle, watchers: State<'_, Watchers>, path: String) -> Result<(), String> {
-        let mut watchers = watchers.0.lock().expect("the watchers' lock isn't poisoned");
-        if watchers.contains_key(&path) {
-            return Ok(());
-        }
-        let key = path.clone();
-        let watcher = watch_file(&PathBuf::from(&path), move |exists| {
-            let _ = app.emit(
-                super::events::DOCUMENT_CHANGED,
-                DocumentChanged {
-                    path: key.clone(),
-                    exists,
-                },
-            );
+    pub async fn watch_document(app: AppHandle, path: String) -> Result<(), String> {
+        tauri::async_runtime::spawn_blocking(move || {
+            if lock(&app).contains_key(&path) {
+                return Ok(());
+            }
+            let emitter = app.clone();
+            let key = path.clone();
+            let watcher = watch_file(&PathBuf::from(&path), move |exists| {
+                let _ = emitter.emit(
+                    super::events::DOCUMENT_CHANGED,
+                    DocumentChanged {
+                        path: key.clone(),
+                        exists,
+                    },
+                );
+            })
+            .map_err(|error| error.to_string())?;
+            // If another call watched it meanwhile, this watcher isn't needed. It's dropped once the lock is free.
+            let unneeded = match lock(&app).entry(path) {
+                Entry::Vacant(slot) => {
+                    slot.insert(watcher);
+                    None
+                }
+                Entry::Occupied(_) => Some(watcher),
+            };
+            drop(unneeded);
+            Ok(())
         })
-        .map_err(|error| error.to_string())?;
-        watchers.insert(path, watcher);
-        Ok(())
+        .await
+        .map_err(|error| error.to_string())?
     }
 
     #[tauri::command]
-    pub fn unwatch_document(watchers: State<'_, Watchers>, path: String) {
-        watchers
+    pub async fn unwatch_document(app: AppHandle, path: String) {
+        let _ = tauri::async_runtime::spawn_blocking(move || {
+            let removed = lock(&app).remove(&path);
+            drop(removed);
+        })
+        .await;
+    }
+
+    fn lock(app: &AppHandle) -> MutexGuard<'_, HashMap<String, FileWatcher>> {
+        app.state::<Watchers>()
+            .inner()
             .0
             .lock()
             .expect("the watchers' lock isn't poisoned")
-            .remove(&path);
     }
 
     /// The system's file dialog, filtered to Markdown, for **Open File…** (FILE-2.1). Nothing chosen is an empty list.
+    /// It belongs to the window, so the window waits while it's open, and it waits on a thread of its own rather than
+    /// one of the async runtime's.
     #[tauri::command]
-    pub async fn pick_documents(app: AppHandle) -> Vec<PathBuf> {
-        app.dialog()
+    pub async fn pick_documents(window: WebviewWindow) -> Vec<PathBuf> {
+        let dialog = window
+            .dialog()
             .file()
-            .add_filter("Markdown", &["md", "markdown"])
-            .blocking_pick_files()
+            .set_parent(&window)
+            .add_filter("Markdown", &["md", "markdown"]);
+        tauri::async_runtime::spawn_blocking(move || dialog.blocking_pick_files())
+            .await
+            .ok()
+            .flatten()
             .unwrap_or_default()
             .into_iter()
             .filter_map(|path| path.into_path().ok())

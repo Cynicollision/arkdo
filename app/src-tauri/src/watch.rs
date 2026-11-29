@@ -6,7 +6,7 @@
 //! takes several steps arrives as one change, and each change reports only whether the file is there now: a delete
 //! followed by a create is a change, and a delete on its own is a delete.
 
-use notify::RecursiveMode;
+use notify::{EventKind, RecursiveMode};
 use notify_debouncer_full::{DebounceEventResult, Debouncer, RecommendedCache, new_debouncer};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -34,16 +34,27 @@ pub fn watch_file(path: &Path, on_change: impl Fn(bool) + Send + 'static) -> Res
     let target: PathBuf = path.to_path_buf();
     let mut debouncer = new_debouncer(DEBOUNCE, None, move |result: DebounceEventResult| {
         let Ok(events) = result else { return };
+        // Some systems report reading a file as access, which isn't a change, and every reload would cause another.
         let touched = events
             .iter()
+            .filter(|event| !matches!(event.kind, EventKind::Access(_)))
             .flat_map(|event| event.paths.iter())
             .any(|changed| changed.file_name().is_some_and(|changed| same_name(changed, &name)));
         if touched {
-            on_change(target.is_file());
+            on_change(exists(&target));
         }
     })?;
     debouncer.watch(&folder, RecursiveMode::NonRecursive)?;
     Ok(FileWatcher { _debouncer: debouncer })
+}
+
+/// Whether the document is there. One that can't be looked at just now (locked, say) counts as there, so the read
+/// that follows retries it and says why it can't be read (VIEW-7.5), rather than calling it deleted.
+fn exists(path: &Path) -> bool {
+    match path.metadata() {
+        Ok(meta) => meta.is_file(),
+        Err(error) => error.kind() != std::io::ErrorKind::NotFound,
+    }
 }
 
 /// File names are compared without case on Windows and the Mac, whose file systems ignore it by default.

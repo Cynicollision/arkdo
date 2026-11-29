@@ -82,31 +82,44 @@ fn read_once(path: &Path) -> Result<Document, ReadError> {
     Ok(Document { text, size, not_utf8 })
 }
 
-/// Decodes a file's bytes: UTF-8 with or without a byte-order mark, or UTF-16 with one (VIEW-7.1). Anything else is
-/// read as UTF-8 with the bytes that aren't valid replaced, and says so (VIEW-7.2).
+/// Decodes a file's bytes: UTF-8 with or without a byte-order mark, or UTF-16 with one (VIEW-7.1). Bytes that aren't
+/// valid in the encoding are replaced, and the result says so (VIEW-7.2). A file without a byte-order mark that isn't
+/// UTF-8 is read as UTF-8 that way.
 pub fn decode(bytes: &[u8]) -> (String, bool) {
     if let Some(rest) = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
-        return (String::from_utf8_lossy(rest).into_owned(), false);
+        return decode_utf8(rest);
     }
     if let Some(rest) = bytes.strip_prefix(&[0xFF, 0xFE]) {
-        return (decode_utf16(rest, u16::from_le_bytes), false);
+        return decode_utf16(rest, u16::from_le_bytes);
     }
     if let Some(rest) = bytes.strip_prefix(&[0xFE, 0xFF]) {
-        return (decode_utf16(rest, u16::from_be_bytes), false);
+        return decode_utf16(rest, u16::from_be_bytes);
     }
+    decode_utf8(bytes)
+}
+
+fn decode_utf8(bytes: &[u8]) -> (String, bool) {
     match std::str::from_utf8(bytes) {
         Ok(text) => (text.to_owned(), false),
         Err(_) => (String::from_utf8_lossy(bytes).into_owned(), true),
     }
 }
 
-fn decode_utf16(bytes: &[u8], unit: fn([u8; 2]) -> u16) -> String {
-    let units: Vec<u16> = bytes.as_chunks::<2>().0.iter().map(|pair| unit(*pair)).collect();
-    let mut text = String::from_utf16_lossy(&units);
-    if bytes.len() % 2 == 1 {
+fn decode_utf16(bytes: &[u8], unit: fn([u8; 2]) -> u16) -> (String, bool) {
+    let (pairs, odd) = bytes.as_chunks::<2>();
+    let mut replaced = !odd.is_empty();
+    let mut text: String = char::decode_utf16(pairs.iter().map(|pair| unit(*pair)))
+        .map(|decoded| {
+            decoded.unwrap_or_else(|_| {
+                replaced = true;
+                char::REPLACEMENT_CHARACTER
+            })
+        })
+        .collect();
+    if !odd.is_empty() {
         text.push(char::REPLACEMENT_CHARACTER);
     }
-    text
+    (text, replaced)
 }
 
 #[cfg(test)]
@@ -158,8 +171,19 @@ mod tests {
 
     #[test]
     fn view_7_2_replaces_bytes_that_arent_valid_and_says_so() {
-        // "Café" in Windows-1252.
+        // "Café" in Windows-1252, with and without a UTF-8 byte-order mark before it.
         assert_eq!(decode(b"Caf\xE9"), ("Caf\u{FFFD}".to_owned(), true));
+        assert_eq!(decode(b"\xEF\xBB\xBFCaf\xE9"), ("Caf\u{FFFD}".to_owned(), true));
+    }
+
+    #[test]
+    fn view_7_2_says_so_for_utf16_that_isnt_valid() {
+        // A lone high surrogate, then a stray byte at the end.
+        assert_eq!(
+            decode(&[0xFF, 0xFE, 0x00, 0xD8, 0x41, 0x00]),
+            ("\u{FFFD}A".to_owned(), true)
+        );
+        assert_eq!(decode(&[0xFF, 0xFE, 0x41, 0x00, 0x42]), ("A\u{FFFD}".to_owned(), true));
     }
 
     #[test]
