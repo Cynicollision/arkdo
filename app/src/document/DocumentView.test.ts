@@ -288,3 +288,33 @@ test('VIEW-6.4 right-clicking says whether it was on a link and whether text is 
         { link: undefined, selection: true },
     ]);
 });
+
+test('VIEW-6.3 a block partway read keeps the same share of it read when the zoom changes', async () => {
+    const long = `Start of the long one. ${'More words in the same paragraph. '.repeat(200)}`;
+    const { scroller, view } = await show(`${paragraphs(1, 3)}\n\n${long}\n\n${paragraphs(4, 8)}`, undefined, {
+        zoom: 200,
+    });
+    const block = () => {
+        const found = [...scroller.querySelectorAll('p')].find((p) => p.textContent.startsWith('Start of the long'));
+        if (!found) throw new Error('no long paragraph');
+        return found.getBoundingClientRect();
+    };
+    const share = () => (scroller.getBoundingClientRect().top - block().top) / block().height;
+    scroller.scrollTop += block().top - scroller.getBoundingClientRect().top + block().height * 0.6;
+    const before = share();
+    expect(before).toBeCloseTo(0.6, 1);
+    await view({ zoom: 100 });
+    expect(share()).toBeCloseTo(before, 1);
+    await view({ width: 'full' });
+    expect(share()).toBeCloseTo(before, 1);
+});
+
+test('VIEW-6.4 right-clicking the margin beside or below a short document opens the document’s menu', async () => {
+    const { container, scroller, menus } = await show('A short document.');
+    container.style.width = '1600px';
+    await tick();
+    const margin = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    scroller.dispatchEvent(margin);
+    expect(margin.defaultPrevented).toBe(true);
+    expect(menus).toEqual([{ link: undefined, selection: false }]);
+});

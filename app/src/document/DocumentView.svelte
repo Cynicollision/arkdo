@@ -131,13 +131,15 @@
         onhover(link ? linkAddress(link.getAttribute('href') ?? '', open.path) : undefined);
     }
 
+    /** A right-click anywhere in the document area, its margins included, opens the document's menu (VIEW-6.4). */
     function contextmenu(event: MouseEvent): void {
         event.preventDefault();
-        if (!article) return;
+        const shown = scroller?.querySelector<HTMLElement>('article');
+        if (!shown) return;
         const link = (event.target as Element | null)?.closest('a[href]');
         oncontextmenu({
             link: link ? linkAddress(link.getAttribute('href') ?? '', open.path) : undefined,
-            selection: hasSelection(article),
+            selection: hasSelection(shown),
         });
     }
 
@@ -183,7 +185,8 @@
         />
     {/if}
 
-    <div class="scroller" bind:this={scroller}>
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div class="scroller" bind:this={scroller} oncontextmenu={contextmenu}>
         <!-- The column takes its share of the area, and the document in it is zoomed (VIEW-2.2, VIEW-6.3). -->
         <div class="column" class:full={width === 'full'} style:--share="{width}%" style:--zoom={zoom / 100}>
             {#if open.shown?.kind === 'rendered'}
@@ -196,10 +199,9 @@
                     onauxclick={auxclick}
                     onpointerover={pointerover}
                     onpointerleave={() => onhover(undefined)}
-                    oncontextmenu={contextmenu}
                 ></article>
             {:else if open.shown?.kind === 'plain'}
-                <article class="arkdo-document" bind:this={article} oncontextmenu={contextmenu}>
+                <article class="arkdo-document" bind:this={article}>
                     <pre class="plain">{open.shown.text}</pre>
                 </article>
             {:else if open.shown?.kind === 'empty'}

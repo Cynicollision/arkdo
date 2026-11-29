@@ -13,6 +13,8 @@ export interface Place {
     text: string;
     /** From the area's top to the block's top, in pixels: negative when the block starts above the area. */
     offset: number;
+    /** The block's height, so a block partway read keeps the same share of it read when a zoom or width changes it. */
+    height: number;
 }
 
 function blocks(article: HTMLElement): HTMLElement[] {
@@ -47,6 +49,7 @@ export function capturePlace(scroller: HTMLElement, article: HTMLElement): Place
         tag: anchor.block.tagName,
         text: anchor.block.textContent,
         offset: anchor.rect.top - top,
+        height: anchor.rect.height,
     };
 }
 
@@ -57,7 +60,10 @@ export function restorePlace(scroller: HTMLElement, article: HTMLElement, place:
     const block = nearest(same, place.line) ?? nearest(all, place.line);
     if (!block) return;
     const top = scroller.getBoundingClientRect().top;
-    scroller.scrollTop += block.getBoundingClientRect().top - top - place.offset;
+    const rect = block.getBoundingClientRect();
+    // Above the area, the part already read grows or shrinks with the block. A reload leaves it the same height.
+    const offset = place.offset < 0 && place.height > 0 ? (place.offset * rect.height) / place.height : place.offset;
+    scroller.scrollTop += rect.top - top - offset;
 }
 
 /** The block whose line is nearest, the later (deeper) one on a tie. */
