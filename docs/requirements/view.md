@@ -9,8 +9,8 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 | VIEW-1.1 | The app shall render CommonMark with GitHub Flavored Markdown: tables (with column alignment), task lists (as checkboxes that can't be ticked), strikethrough, autolinks and footnotes. | Partial |
 | VIEW-1.2 | The app shall render GitHub's alerts (`> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]`) with their icons and colors. | Partial |
 | VIEW-1.3 | Headings shall get the same anchor IDs GitHub gives them, so `#heading` links written for GitHub work. | Partial |
-| VIEW-1.4 | Fenced code blocks shall be highlighted by their language in the current theme, plain when the language is unknown or missing, with a **Copy** button that copies the code. | Planned |
-| VIEW-1.5 | Math shall render as GitHub renders it: inline `$…$` and `` $`…`$ ``, display `$$…$$`, and ```` ```math ```` blocks. An expression that fails to render shows its source, marked as an error. | Planned |
+| VIEW-1.4 | Fenced code blocks shall be highlighted by their language in the current theme, plain when the language is unknown or missing, with a **Copy** button that copies the code. | Partial |
+| VIEW-1.5 | Math shall render as GitHub renders it: inline `$…$` and `` $`…`$ ``, display `$$…$$`, and ```` ```math ```` blocks. An expression that fails to render shows its source, marked as an error. | Partial |
 | VIEW-1.6 | YAML front matter shall show as a table at the top of the document, as GitHub shows it. Front matter that isn't valid YAML shows as a code block. | Partial |
 | VIEW-1.7 | Emoji shortcodes (`:tada:`) shall render as emoji, as on GitHub. | Partial |
 | VIEW-1.8 | HTML in a document shall render as GitHub allows it: `<details>` and `<summary>`, `<kbd>`, `<sup>`, `<sub>`, `<br>`, `<img>` with `width`, `height` and `align`, and the rest of GitHub's allowed set. Everything else is removed, and nothing can run (APP-5.3). | Partial |
@@ -73,12 +73,12 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 | VIEW-7.1 | The app shall read UTF-8 with or without a byte-order mark, and UTF-16 with one, with either kind of line ending. | Planned |
 | VIEW-7.2 | A file in any other encoding shall still be shown, with bytes that aren't valid replaced, and a bar saying **This file isn't UTF-8, so some characters may be wrong.** | Planned |
 | VIEW-7.3 | An empty file shall show **This file is empty.** | Planned |
-| VIEW-7.4 | A file over 10 MB (VIEW-Q2) shall be shown as plain text, with a bar saying it's too large to render quickly and a **Render Anyway** button. | Planned |
+| VIEW-7.4 | A file over 1 MB (owner, 2026-11-29, was VIEW-Q2) shall be shown as plain text, with a bar saying it's too large to render quickly and a **Render Anyway** button. | Planned |
 | VIEW-7.5 | A file that can't be read (no permission, locked) shall say why and offer **Retry**, keeping any content already shown. | Planned |
 
 ## Known gaps
 
-- **Not in the app yet.** VIEW-1.1 to VIEW-1.3, VIEW-1.6 to VIEW-1.8 and VIEW-2.4 are built in the renderer and can be seen in its preview (04-development.md, Try it). The app shows documents from M01 T4. Code highlighting (VIEW-1.4) and math (VIEW-1.5) come in M01 T3b, with their fixtures.
+- **Not in the app yet.** VIEW-1.1 to VIEW-1.8 and VIEW-2.4 are built in the renderer and can be seen in its preview (04-development.md, Try it). The app shows documents from M01 T4, which also makes a code block's **Copy** button copy.
 - **Differences from GitHub, kept on purpose** (VIEW-1.9):
   - A heading has no link icon beside it on hover. GitHub's is for copying a link to the heading, which a viewer of local files has less use for.
   - An image isn't a link to itself. On GitHub, clicking one opens it in a new tab.
@@ -88,12 +88,17 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
   - An image at a protocol-relative address (`//example.com/a.png`) is a web image (VIEW-4). GitHub drops it.
   - GitHub's own emoji that aren't Unicode (`:octocat:`, `:shipit:`) stay as their shortcodes.
   - Front matter that isn't valid YAML shows as code, without GitHub's error message above it.
+  - Math is drawn by KaTeX, where GitHub uses MathJax. The few commands only MathJax knows show as errors, and the spacing differs slightly.
+  - Code is highlighted with VS Code's grammars, where GitHub uses its own. A language either one doesn't know is plain, and the colors of some tokens differ.
+  - Comments in code are the darker grey of github.com's own pages, `#59636e`, rather than the editor theme's `#6e7781`, which is under WCAG AA on a code block (APP-9.1).
 
 ## Open questions
 
-- **VIEW-Q2 How large a file renders as plain text.** **Default:** over 10 MB (VIEW-7.4). To be tuned in the renderer task against a large real document.
+None.
 
 ## Notes
+
+- **Why 1 MB** (VIEW-7.4). Measured on real files in M01 T3b, rendering takes about 2 ms per KB up to a few hundred KB. Above that it grows faster than the file, for documents made mostly of lists or quotes: about 4 s at 1 MB, 10 s at 2 MB and 40 s at 5 MB. The cause is in the Markdown parser, micromark, which does more work for each list item or quote the longer the document is, and in its footnote extension. Documents this large are rare, mostly generated changelogs and licence bundles, and **Render Anyway** is one click.
 
 - **What "as GitHub does" means.** GitHub's rendering on github.com, for `.md` files viewed in a repository, is the reference. Where GitHub and the CommonMark spec differ, GitHub wins. What GitHub doesn't render (wiki links, MDX, Obsidian callouts) isn't supported.
 - **Line numbers from the source**, shown beside the rendered blocks to match an editor, were dropped from v1 (owner, 2026-11-29). They're in the backlog's Ideas. The renderer keeps each block's source line anyway, for VIEW-5.2.

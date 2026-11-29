@@ -4,8 +4,9 @@
  * It has no DOM, Svelte or Tauri in it, so it runs the same in Node, in a browser and in a worker.
  * The pipeline is unified's: Markdown is parsed with GitHub's extensions, turned into HTML with the document's own
  * HTML parsed in (rehype-raw), and then sanitized with GitHub's rules, so nothing in a document can run (APP-5.3).
- * Only Arkdo's own marks are added after sanitizing: alert icons, source lines, Mermaid placeholders and
- * held-back web images. Each step is in a file of its own, which says what it does and why.
+ * Only Arkdo's own output is added after sanitizing: alert icons, source lines, Mermaid placeholders, math,
+ * highlighted code with its Copy button, and held-back web images. Each step is in a file of its own, which says
+ * what it does and why.
  */
 import rehypeRaw from 'rehype-raw';
 import rehypeSanitize from 'rehype-sanitize';
@@ -13,14 +14,17 @@ import rehypeStringify from 'rehype-stringify';
 import remarkFrontmatter from 'remark-frontmatter';
 import remarkGemoji from 'remark-gemoji';
 import remarkGfm from 'remark-gfm';
+import remarkMath from 'remark-math';
 import remarkParse from 'remark-parse';
 import remarkRehype from 'remark-rehype';
 import { unified } from 'unified';
 import { rehypeLocalPaths, rehypeWebImages } from './addresses.ts';
 import { rehypeAlertIcons, remarkAlerts } from './alerts.ts';
 import { rehypeMermaidPlaceholders, rehypeSourceLines } from './blocks.ts';
+import { rehypeCode } from './code.ts';
 import { remarkFrontMatterTable } from './front-matter.ts';
 import { rehypeHeadingIds, remarkHeadingIds } from './headings.ts';
+import { rehypeMath, remarkGithubInlineMath } from './math.ts';
 import { rehypeDropInputs, remarkTagFilter } from './raw-html.ts';
 import { schema } from './schema.ts';
 
@@ -35,6 +39,8 @@ export interface RenderResult {
 const processor = unified()
     .use(remarkParse)
     .use(remarkGfm)
+    .use(remarkMath)
+    .use(remarkGithubInlineMath)
     .use(remarkFrontmatter, ['yaml'])
     .use(remarkFrontMatterTable)
     .use(remarkHeadingIds)
@@ -52,13 +58,18 @@ const processor = unified()
     .use(rehypeAlertIcons)
     .use(rehypeSourceLines)
     .use(rehypeMermaidPlaceholders)
+    .use(rehypeMath)
+    .use(rehypeCode)
     .use(rehypeWebImages)
     .use(rehypeStringify)
     .freeze();
 
-/** Renders a document's Markdown as HTML. */
-export function render(source: string): RenderResult {
-    const file = processor.processSync(source);
+/**
+ * Renders a document's Markdown as HTML. It's asynchronous because a code block's language is loaded the first time a
+ * document uses it.
+ */
+export async function render(source: string): Promise<RenderResult> {
+    const file = await processor.process(source);
     return { html: String(file), hasWebImages: file.data.hasWebImages ?? false };
 }
 

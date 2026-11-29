@@ -20,7 +20,7 @@ describe('VIEW-1.9 fixtures', () => {
         const name = path.replace(/^.*\//, '');
         test(`${name} renders as expected`, async () => {
             // Fixtures are checked out with LF endings (.gitattributes), so the output is the same everywhere.
-            await expect(render(source).html + '\n').toMatchFileSnapshot(path.replace(/\.md$/, '.html'));
+            await expect((await render(source)).html + '\n').toMatchFileSnapshot(path.replace(/\.md$/, '.html'));
         });
     }
 });

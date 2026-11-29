@@ -30,6 +30,13 @@ The libraries below are the ones Arkdo uses directly. Each brings in libraries o
 | vfile | 6.0.3 | MIT | https://github.com/vfile/vfile | Carries a document through the pipeline |
 | github-slugger | 2.0.0 | ISC | https://github.com/Flet/github-slugger | Headings' anchor ids, as GitHub makes them |
 | yaml | 2.9.1 | ISC | https://github.com/eemeli/yaml | Reads front matter, to show it as a table |
+| Shiki (`shiki`, with `@shikijs/core`, `@shikijs/themes`, `@shikijs/langs` and `@shikijs/engine-javascript`) | 4.6.0 | MIT | https://github.com/shikijs/shiki | Highlights code blocks, with VS Code's grammars and GitHub's themes. Each grammar keeps its own licence, listed in Shiki's package |
+| oniguruma-to-es | 4.3.6 | MIT | https://github.com/slevithan/oniguruma-to-es | Runs the grammars' regular expressions in JavaScript, for Shiki |
+| KaTeX, with its fonts | 0.19.1 | MIT | https://github.com/KaTeX/KaTeX | Renders math |
+| remark-math | 6.0.0 | MIT | https://github.com/remarkjs/remark-math | Finds math in Markdown |
+| mdast-util-math | 3.0.0 | MIT | https://github.com/syntax-tree/mdast-util-math | Math's place in the document's tree |
+| hast-util-from-html | 2.1.0 | MIT | https://github.com/syntax-tree/hast-util-from-html | Reads KaTeX's output without a DOM |
+| decode-named-character-reference | 1.3.0 | MIT | https://github.com/wooorm/decode-named-character-reference | Decodes HTML entities in Markdown, without a DOM |
 | Octicons | 19.43.0 | MIT | https://github.com/primer/octicons | Icons: the alerts' icons in documents, and the interface's from M01 T4 |
 
 The app's icon was drawn for Arkdo, and is under Arkdo's MIT licence.
@@ -38,14 +45,18 @@ The app's icon was drawn for Arkdo, and is under Arkdo's MIT licence.
 
 ### MIT
 
-Tauri, wry, `@tauri-apps/api`, Svelte, serde, Octicons, and unified with the remark, rehype and syntax-tree libraries above, are used under the MIT licence, with these copyright notices:
+Tauri, wry, `@tauri-apps/api`, Svelte, serde, Octicons, Shiki, oniguruma-to-es, KaTeX, and unified with the remark, rehype and syntax-tree libraries above, are used under the MIT licence, with these copyright notices:
 
 - Tauri and `@tauri-apps/api`: Copyright (c) 2017 - Present Tauri Apps Contributors
 - wry: Copyright (c) 2020-2023 Ngo Iok Ui & Tauri Programme within The Commons Conservancy
 - Svelte: Copyright (c) 2016-2026 Svelte Contributors
 - serde: the serde authors (its licence file names no holder)
 - Octicons: Copyright (c) 2026 GitHub Inc.
-- unified, remark-parse, remark-gfm, remark-frontmatter, remark-gemoji (and gemoji), remark-rehype, rehype-raw, rehype-sanitize, hast-util-sanitize, rehype-stringify, unist-util-visit, mdast-util-to-string, hast-util-to-string and vfile: Copyright (c) Titus Wormer
+- Shiki and its packages: Copyright (c) 2021 Pine Wu, Copyright (c) 2023 Anthony Fu
+- oniguruma-to-es: Copyright (c) 2024-2026 Steven Levithan
+- KaTeX and its fonts: Copyright (c) 2013-2020 Khan Academy and other contributors
+- remark-math: Junyoung Choi (its package names no copyright line)
+- unified, remark-parse, remark-gfm, remark-frontmatter, remark-gemoji (and gemoji), remark-rehype, rehype-raw, rehype-sanitize, hast-util-sanitize, rehype-stringify, unist-util-visit, mdast-util-to-string, hast-util-to-string, vfile, mdast-util-math, hast-util-from-html and decode-named-character-reference: Copyright (c) Titus Wormer
 
 The licence's text, the same for each:
 

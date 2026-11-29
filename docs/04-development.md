@@ -77,7 +77,8 @@ The folders are in [02-architecture.md](02-architecture.md), Repository layout. 
 | `app/src-tauri/icons/` | The app's icons, made from `icon.svg` with `npx tauri icon src-tauri/icons/icon.svg` (run in `app/`). It also writes Android, iOS and Windows Store icons, which aren't kept: keep only the files `bundle.icon` in `tauri.conf.json` lists |
 | `app/src/theme.css` | The design tokens: colors for light and dark, fonts and sizes ([M01-design.md](planning/milestones/M01-design.md)) |
 | `app/preview.html`, `app/src/preview/` | The renderer's preview page (Try it) |
-| `packages/render/src/document.css` | How a rendered document looks, using the design tokens |
+| `packages/render/src/document.css` | How a rendered document looks, using the design tokens, with KaTeX's styles |
+| `packages/render/vite.ts` | `renderAliases`, which every Vite build that bundles the renderer uses, so it runs in a worker |
 | `packages/render/fixtures/` | The renderer's fixtures ([05-testing.md](05-testing.md)) |
 
 ## Gotchas
@@ -85,5 +86,7 @@ The folders are in [02-architecture.md](02-architecture.md), Repository layout. 
 - **TypeScript is held at 6.0.** typescript-eslint and svelte-check don't support TypeScript 7 yet.
 - **Vitest's `toHaveTextContent` checks the whole text.** Use `toMatchTextContent` for part of it or a pattern.
 - **A dev server left running holds port 5173**, and the next `npm run dev` fails with "Port 5173 is already in use". Stop the old one.
+- **A Vite build that bundles `@arkdo/render` needs `renderAliases`** from `@arkdo/render/vite` (`app/vite.config.ts` and `vitest.config.ts` have it). Without it, the renderer fails in a Web Worker with "document is not defined".
+- **The root `package.json` overrides KaTeX** to the version the renderer ships, since remark-math's tokenizer asks for an older one it never uses in Arkdo. Move both together.
 - **Prettier leaves the renderer's fixtures alone** (`.prettierignore`), since their expected HTML is the renderer's exact output.
 - **The version is in three places:** `app/package.json` (Tauri reads it from there), `app/src-tauri/Cargo.toml` and `Cargo.lock`. A Rust test fails if the first two differ.
