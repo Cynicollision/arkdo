@@ -1,0 +1,87 @@
+# The Document (`VIEW`)
+
+How a document is rendered and read: Markdown as GitHub renders it, typography and width, links and local images, web images, live reload, selecting and copying, zoom, and files that aren't quite what they should be. Mermaid diagrams have their own domain, [DIAG](diagrams.md).
+
+## VIEW-1 It renders Markdown as GitHub does
+
+| ID | Requirement | Status |
+|---|---|---|
+| VIEW-1.1 | The app shall render CommonMark with GitHub Flavored Markdown: tables (with column alignment), task lists (as checkboxes that can't be ticked), strikethrough, autolinks and footnotes. | Planned |
+| VIEW-1.2 | The app shall render GitHub's alerts (`> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]`) with their icons and colors. | Planned |
+| VIEW-1.3 | Headings shall get the same anchor IDs GitHub gives them, so `#heading` links written for GitHub work. | Planned |
+| VIEW-1.4 | Fenced code blocks shall be highlighted by their language in the current theme, plain when the language is unknown or missing, with a **Copy** button that copies the code. | Planned |
+| VIEW-1.5 | Math shall render as GitHub renders it: inline `$…$` and `` $`…`$ ``, display `$$…$$`, and ```` ```math ```` blocks. An expression that fails to render shows its source, marked as an error. | Planned |
+| VIEW-1.6 | YAML front matter shall show as a table at the top of the document, as GitHub shows it. Front matter that isn't valid YAML shows as a code block. | Planned |
+| VIEW-1.7 | Emoji shortcodes (`:tada:`) shall render as emoji, as on GitHub. | Planned |
+| VIEW-1.8 | HTML in a document shall render as GitHub allows it: `<details>` and `<summary>`, `<kbd>`, `<sup>`, `<sub>`, `<br>`, `<img>` with `width`, `height` and `align`, and the rest of GitHub's allowed set. Everything else is removed, and nothing can run (APP-5.3). | Planned |
+| VIEW-1.9 | A set of test documents covering VIEW-1 and DIAG shall be compared with GitHub's rendering of the same files. Each difference is fixed or listed under Known gaps. | Planned |
+
+## VIEW-2 It's comfortable to read
+
+| ID | Requirement | Status |
+|---|---|---|
+| VIEW-2.1 | Documents shall be set in GitHub's style of typography using the system's fonts: Segoe UI Variable and Cascadia Mono on Windows, SF Pro and SF Mono on the Mac. Preferences can switch the body text to a serif (PREF-2.4). | Planned |
+| VIEW-2.2 | **View → Width** (and Preferences, PREF-2.2) shall offer **Full**, which uses the whole width of the document area, or **Document** at 50%, 60%, 70%, 80% or 90% of it, centered. The default is Document at 80% (VIEW-Q1). | Planned |
+| VIEW-2.3 | Light and dark (APP-1.3) shall apply to the document, its code highlighting, math and diagrams. | Planned |
+| VIEW-2.4 | A table, code block or diagram wider than the document shall scroll sideways within itself. The document itself never scrolls sideways. | Planned |
+
+## VIEW-3 Links and local images work
+
+| ID | Requirement | Status |
+|---|---|---|
+| VIEW-3.1 | A link to another document, relative to this one or absolute, shall open it as TAB-5.1 says, scrolled to its `#heading` if the link names one. | Planned |
+| VIEW-3.2 | A `#heading` link shall scroll to that heading in the document. | Planned |
+| VIEW-3.3 | Web links (`http:`, `https:`) and `mailto:` links shall open in the system's default browser or mail app. | Planned |
+| VIEW-3.4 | A link to any other local file or folder shall reveal it in the file manager (FILE-7) rather than open it, so a link can never launch a program. | Planned |
+| VIEW-3.5 | A link to a file that doesn't exist shall say **File not found:** and the path, and go nowhere. | Planned |
+| VIEW-3.6 | Images on disk, relative to the document or absolute, shall show. One that's missing shows its alt text, marked as missing. | Planned |
+
+## VIEW-4 Web images load only when allowed
+
+| ID | Requirement | Status |
+|---|---|---|
+| VIEW-4.1 | The **Web images** setting shall be **Ask** (the default), **Always load** or **Never load** (PREF-2.5). | Planned |
+| VIEW-4.2 | With **Ask**, a document's web images shall be held back and shown as placeholders with their alt text. A bar above the document says **This document has images from the web.** with **Load Images**, **Always Load** and **Don't Ask Again**. | Planned |
+| VIEW-4.3 | **Load Images** shall load that document's web images for as long as its tab is open, reloads included. | Planned |
+| VIEW-4.4 | **Always Load** shall set the setting to **Always load**, and **Don't Ask Again** shall set it to **Never load**. Both can be changed back in Preferences. | Planned |
+| VIEW-4.5 | With **Never load**, web images shall show as placeholders and no bar shall appear. | Planned |
+| VIEW-4.6 | No other content shall come from the web, whatever the setting: no fonts, styles, scripts or frames. | Planned |
+
+## VIEW-5 It's always current
+
+| ID | Requirement | Status |
+|---|---|---|
+| VIEW-5.1 | A change saved to an open document shall be on screen within 500 ms. | Planned |
+| VIEW-5.2 | A reload shall keep the reader's place. The text at the top of the window stays there, even when content above it grew or shrank. If that text was removed, the nearest remaining part of the document takes its place. | Planned |
+| VIEW-5.3 | A reload shall redraw only what changed, with no flash of a blank or unstyled page. | Planned |
+| VIEW-5.4 | A document whose tab isn't active shall be brought up to date when its tab is shown, at its place. | Planned |
+| VIEW-5.5 | A file caught mid-save (briefly empty, locked or half-written) shall not replace what's on screen: the read is retried for up to a second before the result is shown. | Planned |
+
+## VIEW-6 Text can be selected, copied and zoomed
+
+| ID | Requirement | Status |
+|---|---|---|
+| VIEW-6.1 | The user can select any text in the document and copy it (Ctrl+C), as plain text and as formatted text for pasting into rich editors. | Planned |
+| VIEW-6.2 | Ctrl+A shall select the whole document and nothing outside it. | Planned |
+| VIEW-6.3 | **Zoom In**, **Zoom Out** and **Actual Size** (APP-3.1, and Ctrl + mouse wheel) shall zoom the document from 50% to 300% in 10% steps. The zoom shall apply to the document only, not the tabs, tree or status bar, be the same for every document, and be remembered between sessions. | Planned |
+| VIEW-6.4 | Right-clicking the document shall offer **Copy** (with a selection), **Select All**, and **Copy Link** on a link. | Planned |
+
+## VIEW-7 Odd files are handled gracefully
+
+| ID | Requirement | Status |
+|---|---|---|
+| VIEW-7.1 | The app shall read UTF-8 with or without a byte-order mark, and UTF-16 with one, with either kind of line ending. | Planned |
+| VIEW-7.2 | A file in any other encoding shall still be shown, with bytes that aren't valid replaced, and a bar saying **This file isn't UTF-8, so some characters may be wrong.** | Planned |
+| VIEW-7.3 | An empty file shall show **This file is empty.** | Planned |
+| VIEW-7.4 | A file over 10 MB (VIEW-Q2) shall be shown as plain text, with a bar saying it's too large to render quickly and a **Render Anyway** button. | Planned |
+| VIEW-7.5 | A file that can't be read (no permission, locked) shall say why and offer **Retry**, keeping any content already shown. | Planned |
+
+## Open questions
+
+- **VIEW-Q1 The default width.** **Default:** Document at 80%. Settled in the design pass (M01 T2) against real documents on the owner's screen.
+- **VIEW-Q2 How large a file renders as plain text.** **Default:** over 10 MB (VIEW-7.4). To be tuned in the renderer task against a large real document.
+
+## Notes
+
+- **What "as GitHub does" means.** GitHub's rendering on github.com, for `.md` files viewed in a repository, is the reference. Where GitHub and the CommonMark spec differ, GitHub wins. What GitHub doesn't render (wiki links, MDX, Obsidian callouts) isn't supported.
+- **Line numbers from the source**, shown beside the rendered blocks to match an editor, were dropped from v1 (owner, 2026-11-29). They're in the backlog's Ideas. The renderer keeps each block's source line anyway, for VIEW-5.2.

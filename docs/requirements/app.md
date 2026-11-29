@@ -1,0 +1,91 @@
+# The App (`APP`)
+
+Behavior that applies to the whole app: how it fits in on the system, what the window shows around the document, menus and keys, staying responsive, privacy and safety, About and credits, installing and updating, platforms and accessibility.
+
+## APP-1 It feels like part of the system
+
+| ID | Requirement | Status |
+|---|---|---|
+| APP-1.1 | Double-clicking a document while Arkdo isn't running shall show it rendered within 1 second on the owner's laptop. Opening one while Arkdo is running shall take under 300 ms. | Planned |
+| APP-1.2 | The app's own interface (menus, tabs, tree, status bar, dialogs) shall use the system's UI font: Segoe UI Variable on Windows, SF Pro on the Mac. | Planned |
+| APP-1.3 | The app shall follow the system's light or dark mode, switching live when the system does, unless **View → Theme** (or Preferences, PREF-2.3) sets Light or Dark. | Planned |
+| APP-1.4 | The window shall have the system's own title bar and window controls, including Snap layouts on Windows. It shall reopen at its last size, position and maximized state, and on a visible screen if that monitor is gone. | Planned |
+| APP-1.5 | Dialogs (open file, open folder) shall be the system's own, and context menus shall be native menus. | Planned |
+| APP-1.6 | Text and icons shall be sharp at every display scale, and the window shall adjust when moved between monitors with different scales. | Planned |
+
+## APP-2 The window says where you are
+
+| ID | Requirement | Status |
+|---|---|---|
+| APP-2.1 | The window title shall be `file.md — folder — Arkdo` when the active document is inside the open folder, `file.md — Arkdo` when it's outside or no folder is open, `folder — Arkdo` when a folder is open with no tab, and `Arkdo` on Home. | Planned |
+| APP-2.2 | A status bar at the bottom shall show the active document's full path. Clicking the path shall copy it and briefly show **Copied**. | Planned |
+| APP-2.3 | Right-clicking the path shall offer **Copy Path**, **Copy Relative Path** (when the file is inside the folder) and **Reveal in File Explorer** (FILE-7). | Planned |
+| APP-2.4 | While a link in the document is hovered, the status bar shall show where it goes, as a browser does. | Planned |
+| APP-2.5 | When the zoom isn't 100%, the status bar shall show it (`110%`). Clicking it shall reset to 100%. | Planned |
+
+## APP-3 Everything is in the menus and on the keyboard
+
+| ID | Requirement | Status |
+|---|---|---|
+| APP-3.1 | The menus shall be:<br>**File**: **Open File…** (Ctrl+O), **Open Folder…** (Ctrl+Shift+O), **Open Recent ▸**, **Close Tab** (Ctrl+W), **Close Folder**, **Reveal in File Explorer**, **Preferences…** (Ctrl+,), **Exit**.<br>**View**: **Zoom In** (Ctrl+=), **Zoom Out** (Ctrl+−), **Actual Size** (Ctrl+0), **Width ▸**, **Theme ▸**, **Show Sidebar** (Ctrl+B), **Expand All**, **Collapse All**.<br>**Go**: **Back** (Alt+←), **Forward** (Alt+→), **Quick Open…** (Ctrl+P), **Next Tab** (Ctrl+Tab), **Previous Tab** (Ctrl+Shift+Tab), **Reopen Closed Tab** (Ctrl+Shift+T).<br>**Find**: **Find…** (Ctrl+F), **Find Next** (F3), **Find Previous** (Shift+F3), **Search Folder…** (Ctrl+Shift+F).<br>**Help**: **About Arkdo**, **Credits and Licences**, **Check for Updates…**, **Arkdo on GitHub**.<br>An item appears once the milestone that builds its feature does, and is greyed out when it can't apply. | Planned |
+| APP-3.2 | Every action shall be reachable from the keyboard. The tabs, the tree, Home, the find bar, the search results and dialogs shall all be usable without a mouse. | Planned |
+| APP-3.3 | Ctrl + mouse wheel shall zoom the document, and the mouse's back and forward buttons shall go back and forward in the tab (TAB-5). | Planned |
+| APP-3.4 | On the Mac, shortcuts shall use ⌘ in place of Ctrl, **Preferences…** shall be **Settings…** (⌘,) in the app menu with **About Arkdo** and **Quit**, and Back and Forward shall be ⌘[ and ⌘]. | Planned |
+
+## APP-4 It never freezes or goes blank
+
+| ID | Requirement | Status |
+|---|---|---|
+| APP-4.1 | No file work (reading, scanning a folder, watching, searching) shall block the window. While it runs, the user can still scroll, switch tabs, use the menus and close the window. | Planned |
+| APP-4.2 | A document that fails to render shall show its source as plain text, with the error above it, never an empty page. | Planned |
+| APP-4.3 | A 1 MB document shall be on screen and scrollable within 1 second of opening it. | Planned |
+| APP-4.4 | If the window's interface hits an unexpected error, it shall say so and offer **Reload Window**, which brings back the session as it was (HOME-3). | Planned |
+| APP-4.5 | The session shall be saved as it changes, so a crash or forced quit loses at most the last couple of seconds of it. | Planned |
+
+## APP-5 It's private and safe
+
+| ID | Requirement | Status |
+|---|---|---|
+| APP-5.1 | The app shall have no telemetry, analytics, crash reporting or accounts. | Planned |
+| APP-5.2 | The app shall make no network request except the update check (APP-7.4, which can be turned off) and web images the user has allowed (VIEW-4). | Planned |
+| APP-5.3 | Nothing in a document shall run code: scripts, event handlers, embedded styles, iframes, objects and forms are removed before it's shown, and Mermaid runs in its strict mode (DIAG-1.4). | Planned |
+| APP-5.4 | The app shall never write, move, rename or delete the user's files. It writes only its own settings, recents and session. | Planned |
+| APP-5.5 | Nothing in a document shall navigate the app's window away from the app. Web links open in the default browser (VIEW-3.3). | Planned |
+
+## APP-6 It says what it is and credits what it uses
+
+| ID | Requirement | Status |
+|---|---|---|
+| APP-6.1 | **About Arkdo** shall show the icon, the name, the version, one line on what Arkdo is, that it's open source under the MIT licence, and a link to its repository on GitHub. It names no one. | Planned |
+| APP-6.2 | **Credits and Licences** shall list every third-party library, font and image that ships in the app, with its version, its source and its licence, and the full licence text of each one whose licence asks for its notice to travel with it. It's generated from the project's dependencies when the app is built, and a check fails the build if anything that ships is missing. | Planned |
+
+## APP-7 It installs and keeps itself up to date
+
+| ID | Requirement | Status |
+|---|---|---|
+| APP-7.1 | A Windows installer shall install Arkdo for the current user, without needing admin rights, and add it to the Start menu. Uninstalling shall remove the app, and offer to remove its settings too. | Planned |
+| APP-7.2 | The installer shall register `.md` and `.markdown` so Arkdo appears in **Open with** and can be chosen as their default app. Windows asks the user to choose. Arkdo doesn't take the default by itself. | Planned |
+| APP-7.3 | On a Windows without the WebView2 runtime (some Windows 10 installs), the installer shall install it. | Planned |
+| APP-7.4 | At launch, at most once a day, the app shall check GitHub Releases for a newer version. If there is one, it shall say so without interrupting and offer **Install and Restart** or **Later**. Installing checks the update's signature, restarts Arkdo and brings the session back. **Check for Updates…** works whether or not automatic checks are on (PREF-2.6). | Planned |
+| APP-7.5 | Installers are built and attached to a GitHub Release for every version tag. Until they're code-signed (see the backlog), the README explains the SmartScreen warning and how to get past it. | Planned |
+
+## APP-8 It runs where the owner works
+
+| ID | Requirement | Status |
+|---|---|---|
+| APP-8.1 | Arkdo shall be supported on Windows 11, and work on Windows 10 as a convenience: fixed when found broken, not tested for each release. | Planned |
+| APP-8.2 | From M03, Arkdo shall be supported on the current and previous macOS release on Apple silicon, with the Mac's conventions (APP-3.4) and its file-open events (FILE-1.1). | Planned |
+| APP-8.3 | Linux isn't a target, but nothing in the design shall rule it out. | Planned |
+
+## APP-9 It's accessible
+
+| ID | Requirement | Status |
+|---|---|---|
+| APP-9.1 | Text shall meet WCAG AA contrast in both light and dark, in the interface and in documents, code highlighting included. | Planned |
+| APP-9.2 | Every control shall have a visible focus ring and a name a screen reader can read. The tree and the tabs shall expose their roles (tree, tab list). | Planned |
+| APP-9.3 | The app shall respect the system's reduced-motion setting and Windows' text size setting. | Planned |
+
+## Open questions
+
+- **APP-Q1 Menus on Windows.** A classic menu bar (**File View Go Find Help**) under the system title bar, or a custom title bar with the menus folded into a button, as in Windows Terminal or Notepad. **Default:** the classic menu bar under the system title bar, which is the simplest, the most robust and native. Decided in the design pass (M01 T2).
+- **APP-Q2 The icon.** **Default:** designed and decided in the design pass (M01 T2).
