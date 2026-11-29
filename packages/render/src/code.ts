@@ -62,7 +62,8 @@ function language(code: Element): string | undefined {
         .find((name) => name.startsWith('language-'))
         ?.slice('language-'.length)
         .toLowerCase();
-    return name !== undefined && name in bundledLanguages ? name : undefined;
+    // Own keys only: a fence named `constructor` or `__proto__` is just an unknown language.
+    return name !== undefined && Object.hasOwn(bundledLanguages, name) ? name : undefined;
 }
 
 export function rehypeCode() {

@@ -71,6 +71,13 @@ describe('VIEW-1.4 code highlighting', () => {
         expect(html.match(/<button type="button" class="arkdo-copy" aria-label="Copy"/g)).toHaveLength(2);
     });
 
+    test('a language named like a property every object has is just unknown', async () => {
+        for (const name of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) {
+            const { html } = await render(`\`\`\`${name}\nx\n\`\`\``);
+            expect(html, name).toContain(`<code class="language-${name}">x\n</code>`);
+        }
+    });
+
     test("a mermaid block isn't highlighted and has no Copy button, since it becomes a diagram", async () => {
         const { html } = await render('```mermaid\ngraph TD\n```');
         expect(html).not.toContain('arkdo-copy');
