@@ -30,6 +30,26 @@ export function linkTarget(href: string, documentPath: string): Target {
     return { kind: 'local', path, heading: headingId(url.hash.slice(1)) };
 }
 
+/**
+ * Where a link goes, as the status bar shows it and **Copy Link** copies it (APP-2.4, VIEW-6.4), as a browser shows
+ * a link's address: a web or mail link as its URL, a file as its full path, and a heading with its `#name` after the
+ * file it's in. A link that goes nowhere is shown as written.
+ */
+export function linkAddress(href: string, documentPath: string): string {
+    const target = linkTarget(href, documentPath);
+    const heading = (id: string | undefined) => (id === undefined ? '' : `#${id.slice(ID_PREFIX.length)}`);
+    switch (target.kind) {
+        case 'web':
+            return target.url;
+        case 'heading':
+            return `${documentPath}${heading(target.id)}`;
+        case 'local':
+            return `${target.path}${heading(target.heading)}`;
+        case 'none':
+            return href;
+    }
+}
+
 /** The file an image's address names, if it's one on disk, or nothing for any other kind of address. */
 export function imagePath(src: string, documentPath: string): string | undefined {
     const url = resolve(src, documentPath);

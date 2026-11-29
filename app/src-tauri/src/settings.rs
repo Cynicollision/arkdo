@@ -24,11 +24,79 @@ pub enum WebImages {
     Never,
 }
 
+/// The document column's width: the whole document area, or a share of it (VIEW-2.2, PREF-2.2).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Width {
+    #[serde(rename = "full")]
+    Full,
+    #[serde(rename = "50")]
+    Share50,
+    #[serde(rename = "60")]
+    Share60,
+    #[serde(rename = "70")]
+    Share70,
+    #[default]
+    #[serde(rename = "80")]
+    Share80,
+    #[serde(rename = "90")]
+    Share90,
+}
+
+impl Width {
+    pub const ALL: [Width; 6] = [
+        Width::Full,
+        Width::Share50,
+        Width::Share60,
+        Width::Share70,
+        Width::Share80,
+        Width::Share90,
+    ];
+}
+
+/// Light or dark: as the system is, or set (APP-1.3, PREF-2.3).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Theme {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl Theme {
+    pub const ALL: [Theme; 3] = [Theme::System, Theme::Light, Theme::Dark];
+}
+
+/// The document's zoom, in percent: 50 to 300 in steps of 10 (VIEW-6.3).
+pub const ZOOM_MIN: u16 = 50;
+pub const ZOOM_MAX: u16 = 300;
+pub const ZOOM_DEFAULT: u16 = 100;
+
+/// Whether a zoom is one of the steps VIEW-6.3 allows.
+pub fn is_zoom(zoom: u16) -> bool {
+    (ZOOM_MIN..=ZOOM_MAX).contains(&zoom) && zoom.is_multiple_of(10)
+}
+
 /// The settings as the front end sees them.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
     pub web_images: WebImages,
+    pub width: Width,
+    pub theme: Theme,
+    /// Remembered as it's used, not a setting in Preferences (VIEW-6.3).
+    pub zoom: u16,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            web_images: WebImages::default(),
+            width: Width::default(),
+            theme: Theme::default(),
+            zoom: ZOOM_DEFAULT,
+        }
+    }
 }
 
 /// A change to some of the settings. What it leaves out stays as it was.
@@ -36,6 +104,38 @@ pub struct Settings {
 #[serde(rename_all = "camelCase")]
 pub struct SettingsChange {
     pub web_images: Option<WebImages>,
+    pub width: Option<Width>,
+    pub theme: Option<Theme>,
+    pub zoom: Option<u16>,
+}
+
+/// Why a change wasn't made.
+#[derive(Debug)]
+pub enum UpdateError {
+    /// A zoom that isn't one of VIEW-6.3's steps.
+    NotAZoom(u16),
+    Io(std::io::Error),
+}
+
+impl std::fmt::Display for UpdateError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            UpdateError::NotAZoom(zoom) => write!(f, "{zoom}% isn't a zoom Arkdo has"),
+            UpdateError::Io(error) => error.fmt(f),
+        }
+    }
+}
+
+impl From<std::io::Error> for UpdateError {
+    fn from(error: std::io::Error) -> Self {
+        UpdateError::Io(error)
+    }
+}
+
+impl From<serde_json::Error> for UpdateError {
+    fn from(error: serde_json::Error) -> Self {
+        UpdateError::Io(error.into())
+    }
 }
 
 /// The settings file, as read, with everything in it.
@@ -75,16 +175,39 @@ impl Store {
 
     /// The settings. A value this version doesn't understand is its default, and stays in the file untouched.
     pub fn settings(&self) -> Settings {
+        let zoom = self
+            .stored
+            .get("zoom")
+            .and_then(Value::as_u64)
+            .and_then(|zoom| u16::try_from(zoom).ok())
+            .filter(|&zoom| is_zoom(zoom))
+            .unwrap_or(ZOOM_DEFAULT);
         Settings {
             web_images: self.read("webImages"),
+            width: self.read("width"),
+            theme: self.read("theme"),
+            zoom,
         }
     }
 
-    /// Changes some settings and writes the file.
-    pub fn update(&mut self, change: SettingsChange) -> std::io::Result<Settings> {
+    /// Changes some settings and writes the file. The change holds even if the file can't be written, until the
+    /// app quits. A zoom that isn't one of VIEW-6.3's steps changes nothing.
+    pub fn update(&mut self, change: SettingsChange) -> Result<Settings, UpdateError> {
+        if let Some(zoom) = change.zoom.filter(|&zoom| !is_zoom(zoom)) {
+            return Err(UpdateError::NotAZoom(zoom));
+        }
         if let Some(web_images) = change.web_images {
             self.stored
                 .insert("webImages".into(), serde_json::to_value(web_images)?);
+        }
+        if let Some(width) = change.width {
+            self.stored.insert("width".into(), serde_json::to_value(width)?);
+        }
+        if let Some(theme) = change.theme {
+            self.stored.insert("theme".into(), serde_json::to_value(theme)?);
+        }
+        if let Some(zoom) = change.zoom {
+            self.stored.insert("zoom".into(), zoom.into());
         }
         // A newer Arkdo's version number stays, since its other fields are still there.
         let version = self
@@ -149,6 +272,7 @@ mod tests {
         let mut store = Store::load(file(&dir));
         let change = SettingsChange {
             web_images: Some(WebImages::Never),
+            ..Default::default()
         };
         assert_eq!(store.update(change).expect("written").web_images, WebImages::Never);
         assert_eq!(Store::load(file(&dir)).settings().web_images, WebImages::Never);
@@ -182,6 +306,7 @@ mod tests {
         store
             .update(SettingsChange {
                 web_images: Some(WebImages::Never),
+                ..Default::default()
             })
             .expect("written");
         assert_eq!(fs::read(dir.path().join(SET_ASIDE)).expect("still there"), bytes);
@@ -209,6 +334,7 @@ mod tests {
         store
             .update(SettingsChange {
                 web_images: Some(WebImages::Ask),
+                ..Default::default()
             })
             .expect("written");
         let written: Value = serde_json::from_str(&fs::read_to_string(file(&dir)).expect("read")).expect("JSON");
@@ -216,5 +342,56 @@ mod tests {
         assert_eq!(written["webImages"], "ask");
         assert_eq!(written["theme"], "dark");
         assert_eq!(written["later"]["a"][0], 1);
+    }
+
+    #[test]
+    fn view_2_2_view_6_3_app_1_3_width_zoom_and_theme_have_their_defaults() {
+        let dir = tempfile::tempdir().expect("dir");
+        let settings = Store::load(file(&dir)).settings();
+        assert_eq!(settings.width, Width::Share80);
+        assert_eq!(settings.zoom, 100);
+        assert_eq!(settings.theme, Theme::System);
+    }
+
+    #[test]
+    fn view_2_2_view_6_3_app_1_3_width_zoom_and_theme_are_stored() {
+        let dir = tempfile::tempdir().expect("dir");
+        let mut store = Store::load(file(&dir));
+        store
+            .update(SettingsChange {
+                width: Some(Width::Full),
+                zoom: Some(130),
+                theme: Some(Theme::Dark),
+                ..Default::default()
+            })
+            .expect("written");
+        let settings = Store::load(file(&dir)).settings();
+        assert_eq!(
+            (settings.width, settings.zoom, settings.theme),
+            (Width::Full, 130, Theme::Dark)
+        );
+        let written: Value = serde_json::from_str(&fs::read_to_string(file(&dir)).expect("read")).expect("JSON");
+        assert_eq!(written["width"], "full");
+        assert_eq!(written["zoom"], 130);
+        assert_eq!(written["theme"], "dark");
+        assert_eq!(written["webImages"], Value::Null, "what wasn't changed isn't written");
+    }
+
+    #[test]
+    fn view_6_3_a_zoom_that_isnt_a_step_is_refused_and_read_as_100() {
+        let dir = tempfile::tempdir().expect("dir");
+        let mut store = Store::load(file(&dir));
+        for zoom in [40, 310, 105, 0] {
+            let change = SettingsChange {
+                zoom: Some(zoom),
+                ..Default::default()
+            };
+            assert!(matches!(store.update(change), Err(UpdateError::NotAZoom(_))), "{zoom}");
+        }
+        assert!(!file(&dir).exists());
+        for zoom in ["40", "105", "\"120\"", "-10", "70000"] {
+            fs::write(file(&dir), format!(r#"{{ "version": 1, "zoom": {zoom} }}"#)).expect("write");
+            assert_eq!(Store::load(file(&dir)).settings().zoom, 100, "{zoom}");
+        }
     }
 }

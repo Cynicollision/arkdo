@@ -63,12 +63,13 @@ How documents and folders get into Arkdo: double-clicking, the command line, the
 
 | ID | Requirement | Status |
 |---|---|---|
-| FILE-7.1 | **Reveal in File Explorer** (**Reveal in Finder** on the Mac) shall open the system's file manager at the file's folder with the file selected. It's offered in the File menu for the active document, and in the menus of a tab (TAB-3), a file in the tree (TREE-2.5), the status bar's path (APP-2.3) and a recent file on Home (HOME-1.3). | Planned |
+| FILE-7.1 | **Reveal in File Explorer** (**Reveal in Finder** on the Mac) shall open the system's file manager at the file's folder with the file selected. It's offered in the File menu for the active document, and in the menus of a tab (TAB-3), a file in the tree (TREE-2.5), the status bar's path (APP-2.3) and a recent file on Home (HOME-1.3). | Partial |
 
 ## Known gaps
 
 - **One document at a time until tabs (M01 T6).** Opening a document replaces the one shown, and when several are given at once (FILE-1.3, FILE-2.1, FILE-3.1), only the first opens. FILE-6.3's mark on the tab comes with tabs too.
 - **Folders open from M01 T7.** A folder on the command line or dropped on the window is passed over for now (FILE-1.3).
+- **Reveal in File Explorer is in the File menu and the status bar's menu** (FILE-7.1). A tab's menu, the tree's and Home's come with M01 T6, T7 and T8.
 
 ## Open questions
 

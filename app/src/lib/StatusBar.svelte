@@ -1,0 +1,144 @@
+<!--
+    The status bar under the document (M01-design.md, Status bar): the document's full path, which a click copies
+    (APP-2.2) and a right-click offers a menu for (APP-2.3); where a hovered link goes, in its place (APP-2.4); and
+    the zoom when it isn't 100%, which a click resets (APP-2.5).
+-->
+<script lang="ts">
+    import { onDestroy } from 'svelte';
+
+    let {
+        path,
+        link,
+        zoom,
+        oncopy,
+        onpathmenu,
+        onresetzoom,
+    }: {
+        path: string;
+        /** Where the hovered link goes, if one is. */
+        link: string | undefined;
+        zoom: number;
+        /** Copies the path. Rejects if it couldn't. */
+        oncopy: () => Promise<void>;
+        onpathmenu: () => void;
+        onresetzoom: () => void;
+    } = $props();
+
+    /** How long **Copied** shows: a little over a second. */
+    const COPIED_FOR = 1200;
+
+    let copied = $state(false);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    async function copy(): Promise<void> {
+        try {
+            await oncopy();
+        } catch {
+            return;
+        }
+        copied = true;
+        clearTimeout(timer);
+        timer = setTimeout(() => (copied = false), COPIED_FOR);
+    }
+
+    function contextmenu(event: MouseEvent): void {
+        event.preventDefault();
+        onpathmenu();
+    }
+
+    onDestroy(() => clearTimeout(timer));
+</script>
+
+<footer class="status-bar">
+    {#if link !== undefined}
+        <span class="link" role="status">{link}</span>
+    {:else}
+        <button
+            type="button"
+            class="path"
+            title="Copy the path"
+            onclick={() => void copy()}
+            oncontextmenu={contextmenu}
+        >
+            {path}
+        </button>
+        {#if copied}
+            <span class="copied" role="status">Copied</span>
+        {/if}
+    {/if}
+    {#if zoom !== 100}
+        <button type="button" class="zoom" title="Reset the zoom to 100%" onclick={onresetzoom}>{zoom}%</button>
+    {/if}
+</footer>
+
+<style>
+    .status-bar {
+        display: flex;
+        flex: none;
+        align-items: center;
+        gap: 8px;
+        height: var(--status-bar-height);
+        padding: 0 8px;
+        font-size: var(--ui-small);
+        color: var(--ui-muted);
+        background: var(--ui-surface);
+        border-top: 1px solid var(--ui-border);
+    }
+
+    button {
+        height: 20px;
+        padding: 0 4px;
+        font: inherit;
+        color: inherit;
+        background: none;
+        border: none;
+        border-radius: var(--radius);
+    }
+
+    button:hover {
+        background: var(--ui-hover);
+    }
+
+    button:focus-visible {
+        outline: 2px solid var(--focus);
+        outline-offset: -2px;
+    }
+
+    .path,
+    .link {
+        min-width: 0;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        text-align: left;
+    }
+
+    .link {
+        flex: 1;
+        padding: 0 4px;
+        color: var(--ui-fg);
+    }
+
+    .copied {
+        flex: none;
+        color: var(--alert-tip);
+        animation: appear 150ms ease-out;
+    }
+
+    .zoom {
+        flex: none;
+        margin-left: auto;
+    }
+
+    @keyframes appear {
+        from {
+            opacity: 0;
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .copied {
+            animation: none;
+        }
+    }
+</style>

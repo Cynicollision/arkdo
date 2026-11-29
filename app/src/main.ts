@@ -10,7 +10,10 @@ async function start(): Promise<void> {
         const { webFiles } = await import('./fake/web-files.ts');
         fake.installFakeCore({ files: webFiles(), startupPaths: [fake.welcomePath], picks: [fake.welcomePath] });
         // For changing the fake's files from the browser's console, as an editor would.
-        Object.assign(globalThis, { fakeCore: { setFile: fake.setFakeFile, deleteFile: fake.deleteFakeFile } });
+        // `fakeCore.menu('theme-dark')` chooses a menu item, since the browser has no menu bar.
+        Object.assign(globalThis, {
+            fakeCore: { setFile: fake.setFakeFile, deleteFile: fake.deleteFakeFile, menu: fake.chooseFakeMenuItem },
+        });
         // A real file dropped on the page goes on the fake disk and opens, as a drop on the app's window would.
         const { emit } = await import('@tauri-apps/api/event');
         window.addEventListener('dragover', (event) => event.preventDefault());

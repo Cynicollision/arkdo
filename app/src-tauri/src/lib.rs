@@ -166,16 +166,36 @@ mod commands {
         }
     }
 
-    /// Changes some settings and stores them, off the main thread (APP-4.1).
+    /// Changes some settings and stores them, off the main thread (APP-4.1). The menu bar and the window's theme
+    /// follow them, even if they couldn't be stored.
     #[tauri::command]
     pub async fn update_settings(app: AppHandle, change: SettingsChange) -> Result<Settings, String> {
         tauri::async_runtime::spawn_blocking(move || {
             let store = app.state::<SettingsStore>();
             let mut store = store.0.lock().expect("the settings' lock isn't poisoned");
-            store.update(change).map_err(|error| error.to_string())
+            let updated = store.update(change).map_err(|error| error.to_string());
+            let settings = store.settings();
+            drop(store);
+            crate::menu::sync(&app, &settings);
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.set_theme(super::window_theme(settings.theme));
+            }
+            updated
         })
         .await
         .map_err(|error| error.to_string())?
+    }
+
+    /// Whether the window has a document open, for the menu items that need one (FILE-7.1).
+    #[tauri::command]
+    pub fn set_document_open(app: AppHandle, open: bool) {
+        crate::menu::set_document_open(&app, open);
+    }
+
+    /// Opens one of the core's context menus at the pointer (APP-1.5). The item chosen comes as a menu event.
+    #[tauri::command]
+    pub fn show_context_menu(window: tauri::Window, menu: crate::menu::ContextMenu) -> Result<(), String> {
+        crate::menu::popup(&window, menu).map_err(|error| error.to_string())
     }
 
     /// Opens a web or mail link in the system's default browser or mail app (VIEW-3.3). Any other kind of address
@@ -244,10 +264,11 @@ pub fn run() {
         .manage(commands::StartupPaths(startup))
         .manage(commands::Watchers::default())
         .setup(|app| {
-            let settings = app.path().app_config_dir()?.join("settings.json");
-            app.manage(commands::SettingsStore(Mutex::new(settings::Store::load(settings))));
-            menu::install(app.handle())?;
-            open_main_window(app)?;
+            let store = settings::Store::load(app.path().app_config_dir()?.join("settings.json"));
+            let settings = store.settings();
+            app.manage(commands::SettingsStore(Mutex::new(store)));
+            menu::install(app.handle(), &settings)?;
+            open_main_window(app, &settings)?;
             Ok(())
         })
         .on_menu_event(menu::handle)
@@ -264,6 +285,8 @@ pub fn run() {
             commands::open_link,
             commands::reveal_path,
             commands::allow_images,
+            commands::set_document_open,
+            commands::show_context_menu,
         ])
         .run(tauri::generate_context!())
         .expect("failed to run Arkdo");
@@ -271,8 +294,9 @@ pub fn run() {
 
 /// Opens the main window from its configuration, which doesn't create it itself (`create: false`), so it can be
 /// guarded: the window only ever shows the app's own pages, and a document can't open another window (APP-5.5).
-/// The document view handles every link itself, so this only catches what gets past it.
-fn open_main_window(app: &tauri::App) -> tauri::Result<()> {
+/// The document view handles every link itself, so this only catches what gets past it. It opens in the theme set,
+/// so it never flashes the other one (APP-1.3).
+fn open_main_window(app: &tauri::App, settings: &settings::Settings) -> tauri::Result<()> {
     let config = app
         .config()
         .app
@@ -283,10 +307,21 @@ fn open_main_window(app: &tauri::App) -> tauri::Result<()> {
         .expect("tauri.conf.json configures the main window");
     let dev_server = app.config().build.dev_url.clone().filter(|_| tauri::is_dev());
     WebviewWindowBuilder::from_config(app.handle(), &config)?
+        .theme(window_theme(settings.theme))
         .on_navigation(move |url| links::is_app_page(url, dev_server.as_ref()))
         .on_new_window(|_, _| NewWindowResponse::Deny)
         .build()?;
     Ok(())
+}
+
+/// The window's own theme, for its title bar and menus, and the webview's light or dark: the system's unless set
+/// (APP-1.3).
+fn window_theme(theme: settings::Theme) -> Option<tauri::Theme> {
+    match theme {
+        settings::Theme::System => None,
+        settings::Theme::Light => Some(tauri::Theme::Light),
+        settings::Theme::Dark => Some(tauri::Theme::Dark),
+    }
 }
 
 #[cfg(test)]

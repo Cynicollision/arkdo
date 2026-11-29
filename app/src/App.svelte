@@ -1,9 +1,22 @@
 <script lang="ts">
     import { onMount } from 'svelte';
     import DocumentView from './document/DocumentView.svelte';
+    import { copySelection, selectDocument } from './document/selection.ts';
     import Bar from './lib/Bar.svelte';
-    import { onDocumentChanged, onDrop, onMenu, pickDocuments, setWindowTitle, startupPaths } from './lib/core.ts';
-    import { shortcutFor, type Action } from './lib/shortcuts.ts';
+    import {
+        onDocumentChanged,
+        onDrop,
+        onMenu,
+        pickDocuments,
+        setDocumentOpen,
+        setWindowTitle,
+        showContextMenu,
+        startupPaths,
+        type Theme,
+        type Width,
+    } from './lib/core.ts';
+    import { commandHeld, shortcutFor, type Action } from './lib/shortcuts.ts';
+    import StatusBar from './lib/StatusBar.svelte';
     import { Settings } from './lib/settings.svelte.ts';
     import { WindowState } from './lib/window-state.svelte.ts';
 
@@ -24,15 +37,85 @@
         }
     }
 
+    /** Copies text, saying so if it couldn't. */
+    async function copyText(text: string): Promise<void> {
+        await navigator.clipboard.writeText(text).catch((error: unknown) => {
+            windowState.notice = `That couldn't be copied: ${String(error)}`;
+            throw error;
+        });
+    }
+
     function run(action: Action): void {
-        if (action === 'open-file') void openFile();
+        if (action.startsWith('width-')) void windowState.setWidth(action.slice('width-'.length) as Width);
+        else if (action.startsWith('theme-')) void windowState.setTheme(action.slice('theme-'.length) as Theme);
+        switch (action) {
+            case 'open-file':
+                void openFile();
+                return;
+            case 'reveal':
+            case 'reveal-path':
+                void windowState.revealDocument();
+                return;
+            case 'zoom-in':
+                void windowState.zoom(1);
+                return;
+            case 'zoom-out':
+                void windowState.zoom(-1);
+                return;
+            case 'actual-size':
+                void windowState.zoom(undefined);
+                return;
+            case 'select-all':
+                selectDocument();
+                return;
+            case 'copy':
+                void copySelection().catch((error: unknown) => {
+                    windowState.notice = `That couldn't be copied: ${String(error)}`;
+                });
+                return;
+            case 'copy-link':
+                if (windowState.menuLink !== undefined) void copyText(windowState.menuLink).catch(() => undefined);
+                return;
+            case 'copy-path':
+                if (windowState.document) void copyText(windowState.document.path).catch(() => undefined);
+                return;
+        }
+    }
+
+    /** Whether a key press is typing in a field, where Ctrl+A selects the field's text. */
+    function inField(event: KeyboardEvent): boolean {
+        const target = event.target as HTMLElement | null;
+        return target?.closest('input, textarea, [contenteditable="true"]') != null;
     }
 
     function keydown(event: KeyboardEvent): void {
         const action = shortcutFor(event);
-        if (!action) return;
+        if (!action || (action === 'select-all' && inField(event))) return;
         event.preventDefault();
         run(action);
+    }
+
+    /**
+     * Ctrl + mouse wheel zooms the document (APP-3.3), a step for each notch, and never the whole window. A touchpad
+     * scrolls in smaller amounts, which add up to a step.
+     */
+    const NOTCH = 100;
+    let wheeled = 0;
+    function wheel(event: WheelEvent): void {
+        if (!commandHeld(event)) return;
+        event.preventDefault();
+        if (!windowState.document) return;
+        wheeled += event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? event.deltaY : event.deltaY * NOTCH;
+        const steps = Math.trunc(wheeled / NOTCH);
+        if (steps === 0) return;
+        wheeled -= steps * NOTCH;
+        // Down is out, as in a browser.
+        void windowState.zoom(-steps);
+    }
+
+    /** The webview's own context menu never shows (APP-1.5): the document and the status bar have the app's. */
+    function contextmenu(event: MouseEvent): void {
+        event.preventDefault();
     }
 
     /** Why the settings couldn't be read, until it's dismissed (PREF-3.1). */
@@ -46,6 +129,8 @@
     }
 
     onMount(() => {
+        // Passive by default, which would let the webview zoom the whole window too.
+        window.addEventListener('wheel', wheel, { passive: false });
         let unmounted = false;
         let stops: (() => void)[] = [];
         Promise.all([
@@ -60,6 +145,7 @@
             })
             .catch((error: unknown) => (failed = String(error)));
         return () => {
+            window.removeEventListener('wheel', wheel);
             unmounted = true;
             stops.forEach((stop) => stop());
         };
@@ -68,9 +154,21 @@
     $effect(() => {
         void setWindowTitle(windowState.title).catch(() => undefined);
     });
+
+    const documentOpen = $derived(windowState.document !== undefined);
+    $effect(() => {
+        void setDocumentOpen(documentOpen).catch(() => undefined);
+    });
+
+    // View → Theme: the system's light or dark, or the one set (APP-1.3). The core sets the window's own to match.
+    $effect(() => {
+        const theme = windowState.settings.theme;
+        if (theme === 'system') delete document.documentElement.dataset.theme;
+        else document.documentElement.dataset.theme = theme;
+    });
 </script>
 
-<svelte:window onkeydown={keydown} />
+<svelte:window onkeydown={keydown} oncontextmenu={contextmenu} />
 
 <div class="window">
     {#if failed !== undefined}
@@ -89,8 +187,25 @@
                 onclose={() => windowState.close()}
                 onfollow={(target) => void windowState.follow(target)}
                 onwebimages={(value) => void windowState.setWebImages(value)}
+                zoom={windowState.settings.zoom}
+                width={windowState.settings.width}
+                onhover={(address) => (windowState.hoveredLink = address)}
+                oncontextmenu={({ link, selection }) => {
+                    windowState.menuLink = link;
+                    void showContextMenu({ kind: 'document', selection, link: link !== undefined }).catch(
+                        () => undefined,
+                    );
+                }}
             />
         {/key}
+        <StatusBar
+            path={windowState.document.path}
+            link={windowState.hoveredLink}
+            zoom={windowState.settings.zoom}
+            oncopy={() => copyText(windowState.document?.path ?? '')}
+            onpathmenu={() => void showContextMenu({ kind: 'path' }).catch(() => undefined)}
+            onresetzoom={() => void windowState.zoom(undefined)}
+        />
     {:else}
         <!-- Home takes this place in M01 T8. -->
         <main class="nothing-open">

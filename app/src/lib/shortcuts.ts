@@ -11,20 +11,37 @@ export type Action = MenuItem;
 interface Shortcut {
     /** `KeyboardEvent.key`, lower case. */
     key: string;
-    shift?: boolean;
+    /** Whether Shift is held, or either for a key that some keyboards need Shift to type (`+`). */
+    shift?: boolean | 'either';
     action: Action;
 }
 
-const SHORTCUTS: readonly Shortcut[] = [{ key: 'o', action: 'open-file' }];
+const SHORTCUTS: readonly Shortcut[] = [
+    { key: 'o', action: 'open-file' },
+    // Zoom In is Ctrl+=, and Ctrl++ too, on the keyboard's row and the number pad (VIEW-6.3).
+    { key: '=', shift: 'either', action: 'zoom-in' },
+    { key: '+', shift: 'either', action: 'zoom-in' },
+    { key: '-', shift: 'either', action: 'zoom-out' },
+    { key: '0', action: 'actual-size' },
+    // Selects the document only, not the window around it (VIEW-6.2).
+    { key: 'a', action: 'select-all' },
+];
 
 export function isMac(): boolean {
     return /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 }
 
+/** Whether the app's command key is held, alone of Ctrl and ⌘: Ctrl on Windows, ⌘ on the Mac (APP-3.4). */
+export function commandHeld(event: KeyboardEvent | MouseEvent, mac = isMac()): boolean {
+    return mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+}
+
 /** The action a key press asks for, if it's one of the app's shortcuts. */
 export function shortcutFor(event: KeyboardEvent, mac = isMac()): Action | undefined {
-    const command = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
-    if (!command || event.altKey) return undefined;
+    if (!commandHeld(event, mac) || event.altKey) return undefined;
     const key = event.key.toLowerCase();
-    return SHORTCUTS.find((shortcut) => shortcut.key === key && (shortcut.shift ?? false) === event.shiftKey)?.action;
+    return SHORTCUTS.find(
+        (shortcut) =>
+            shortcut.key === key && (shortcut.shift === 'either' || (shortcut.shift ?? false) === event.shiftKey),
+    )?.action;
 }

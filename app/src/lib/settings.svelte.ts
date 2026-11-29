@@ -2,22 +2,71 @@
  * The app's settings, as the core stores them (PREF). A change takes effect at once and is stored (PREF-1.2). If it
  * can't be stored, it still holds until the app quits.
  */
-import { getSettings, updateSettings, type WebImages } from './core.ts';
+import {
+    getSettings,
+    updateSettings,
+    type Settings as Stored,
+    type Theme,
+    type WebImages,
+    type Width,
+} from './core.ts';
+
+/** The zoom's limits and step, in percent (VIEW-6.3). */
+export const ZOOM_MIN = 50;
+export const ZOOM_MAX = 300;
+export const ZOOM_STEP = 10;
 
 export class Settings {
     /** Whether a document's images from the web load (VIEW-4.1). */
     webImages = $state<WebImages>('ask');
+    /** The document column's width (VIEW-2.2). */
+    width = $state<Width>('80');
+    /** Light or dark, or as the system is (APP-1.3). */
+    theme = $state<Theme>('system');
+    /** The document's zoom, in percent (VIEW-6.3). */
+    zoom = $state(100);
 
     /** Reads the stored settings. Resolves to a note if the file couldn't be read and the defaults are used (PREF-3.1). */
     async load(): Promise<string | undefined> {
         const { settings, note } = await getSettings();
         this.webImages = settings.webImages;
+        this.width = settings.width;
+        this.theme = settings.theme;
+        this.zoom = settings.zoom;
         return note ?? undefined;
     }
 
     /** Changes **Web images** (VIEW-4.4). Rejects if it couldn't be stored, though it holds anyway. */
     async setWebImages(value: WebImages): Promise<void> {
         this.webImages = value;
-        await updateSettings({ webImages: value });
+        await this.#store({ webImages: value });
+    }
+
+    /** **View → Width** (VIEW-2.2). */
+    async setWidth(value: Width): Promise<void> {
+        this.width = value;
+        await this.#store({ width: value });
+    }
+
+    /** **View → Theme** (APP-1.3). */
+    async setTheme(value: Theme): Promise<void> {
+        this.theme = value;
+        await this.#store({ theme: value });
+    }
+
+    /**
+     * Zooms by `steps` of 10%, in (positive) or out, within 50% to 300%, or back to 100% for none (VIEW-6.3).
+     * Resolves to whether the zoom changed.
+     */
+    async zoomBy(steps: number | undefined): Promise<boolean> {
+        const zoom = steps === undefined ? 100 : Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, this.zoom + steps * ZOOM_STEP));
+        if (zoom === this.zoom) return false;
+        this.zoom = zoom;
+        await this.#store({ zoom });
+        return true;
+    }
+
+    async #store(change: Partial<Stored>): Promise<void> {
+        await updateSettings(change);
     }
 }

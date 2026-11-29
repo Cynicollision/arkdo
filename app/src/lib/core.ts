@@ -81,8 +81,18 @@ export function pickDocuments(): Promise<string[]> {
 /** Whether a document's images from the web load (VIEW-4.1, PREF-2.5). */
 export type WebImages = 'ask' | 'always' | 'never';
 
+/** The document column's width: the whole document area, or a share of it, in percent (VIEW-2.2). */
+export type Width = 'full' | '50' | '60' | '70' | '80' | '90';
+
+/** Light or dark: as the system is, or set (APP-1.3). */
+export type Theme = 'system' | 'light' | 'dark';
+
 export interface Settings {
     webImages: WebImages;
+    width: Width;
+    theme: Theme;
+    /** The document's zoom, in percent: 50 to 300 in steps of 10 (VIEW-6.3). */
+    zoom: number;
 }
 
 /** The stored settings, and a note if the file couldn't be read, given the first time they're asked for (PREF-3.1). */
@@ -118,8 +128,33 @@ export function assetUrl(path: string): string {
     return convertFileSrc(path);
 }
 
-/** The menu bar's items that the front end handles, by id (`src-tauri/src/menu.rs`). */
-export type MenuItem = 'open-file';
+/** The menu items that the front end handles, the context menus' included, by id (`src-tauri/src/menu.rs`). */
+export type MenuItem =
+    | 'open-file'
+    | 'reveal'
+    | 'zoom-in'
+    | 'zoom-out'
+    | 'actual-size'
+    | `width-${Width}`
+    | `theme-${Theme}`
+    | 'copy'
+    | 'select-all'
+    | 'copy-link'
+    | 'copy-path'
+    | 'reveal-path';
+
+/** The context menus the core can show (APP-1.5): the document's (VIEW-6.4) and the status bar path's (APP-2.3). */
+export type ContextMenu = { kind: 'document'; selection: boolean; link: boolean } | { kind: 'path' };
+
+/** Opens a context menu at the pointer. The item chosen comes through {@link onMenu}. */
+export function showContextMenu(menu: ContextMenu): Promise<void> {
+    return invoke('show_context_menu', { menu });
+}
+
+/** Says whether a document is open, for the menu items that need one (FILE-7.1). */
+export function setDocumentOpen(open: boolean): Promise<void> {
+    return invoke('set_document_open', { open });
+}
 
 export function onMenu(handler: (item: MenuItem) => void): Promise<UnlistenFn> {
     return listen<MenuItem>('menu', (event) => handler(event.payload));
