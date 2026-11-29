@@ -34,7 +34,7 @@ npm workspaces, plus one Rust crate inside the app (M01, decision 3). A Cargo wo
 | `app/src/lib/core.ts` | | The front end's typed calls to the core's commands, the only place it calls them | |
 | `app/src/fake/` | | The fake core, which answers those commands when the front end runs in a browser or a test. The real app's bundle leaves it out | `@tauri-apps/api/mocks` |
 | `app/src-tauri/` | `arkdo` (crate) | The Rust core and the Tauri configuration (`tauri.conf.json`: window, file associations, bundling, CSP; `capabilities/`: which commands the window may call) | Tauri 2, `notify`, `ignore` |
-| `packages/render/` | `@arkdo/render` | Markdown → HTML. No DOM, no Svelte, no Tauri | unified (remark, rehype), Shiki, KaTeX |
+| `packages/render/` | `@arkdo/render` | Markdown → HTML, and the document's styles (`document.css`). No DOM, no Svelte, no Tauri. Its fixtures are in `fixtures/` | unified (remark, rehype), Shiki, KaTeX |
 
 The front end is plain Svelte with Vite, not SvelteKit. A single window has no routes to manage.
 
@@ -45,7 +45,7 @@ The front end is plain Svelte with Vite, not SvelteKit. A single window has no r
 | Shell | Tauri 2 | Small installer (about 10 MB), fast start and low memory, which suit a double-click viewer (vision principle 2). File associations, single instance, dialogs, updater and window state are official plugins or built in. |
 | Webview | WebView2 (Chromium) on Windows, WKWebView (Safari's engine) on the Mac | Provided by the system, so nothing to ship. On the Mac the page renders in a different engine, so the renderer's tests also run in WebKit. |
 | Front end | Svelte 5, strict TypeScript, Vite | Compiles to small, fast code with no framework runtime to load, which keeps start-up quick. TypeScript stays at 6.0 until the linter and Svelte's checker support 7. |
-| Markdown | unified: `remark-parse`, `remark-gfm`, `remark-frontmatter`, `remark-math`, an alerts plugin, `remark-rehype`, `rehype-raw`, `rehype-sanitize`, `rehype-slug`, `rehype-katex` | `rehype-sanitize`'s default schema is GitHub's sanitization, which matches principle 3. Every node keeps its source position, for scroll anchoring now and line numbers later. |
+| Markdown | unified: `remark-parse`, `remark-gfm`, `remark-frontmatter` with `yaml`, `remark-gemoji`, `remark-math`, `remark-rehype`, `rehype-raw`, `rehype-sanitize`, `rehype-katex`, and `github-slugger` for anchors. Alerts, the front matter's table, GFM's tag filter and the marks described under How a document is shown are the renderer's own small plugins | `rehype-sanitize`'s default schema is GitHub's sanitization, which matches principle 3. Every node keeps its source position, for scroll anchoring now and line numbers later. |
 | Code highlighting | Shiki | VS Code's grammars and themes, with light and dark. |
 | Math | KaTeX | Same syntax as GitHub (`$…$`, `$$…$$`, ```` ```math ````). |
 | Diagrams | Mermaid | The library GitHub uses. Run in the page, `securityLevel: 'strict'`. |
@@ -57,11 +57,11 @@ The front end is plain Svelte with Vite, not SvelteKit. A single window has no r
 ## How a document is shown
 
 1. The core reads the file and decodes it: UTF-8 (a BOM is stripped), or UTF-16 if there's a BOM. Bytes that aren't valid are replaced, and the view says the file isn't UTF-8 (VIEW-7).
-2. The front end hands the text to `@arkdo/render`, which returns sanitized HTML. Every block element carries its source line in a `data-line` attribute. Mermaid blocks come back as placeholders that hold their source. Web images come back with their address in `data-src` rather than `src`.
+2. The front end hands the text to `@arkdo/render`, which returns sanitized HTML. Every block element carries its source line in a `data-line` attribute. Mermaid blocks come back as placeholders (`div.arkdo-mermaid`) that hold their source. Web images come back with their address in `data-src` rather than `src` (a `<source>`'s in `data-srcset`), and the result says whether there are any. An address counts as the web however a browser would read it, including `https:host` without slashes and `/\host`. An image at a `file:` URL with a host (`file://server/a.png`) loses its address, since loading it would reach that server. Every `id` has GitHub's `user-content-` prefix, so a document's ids can't clobber the page's own names, while links keep GitHub's form (`#heading`, `#fn-1`) and the document view looks for the prefixed id. Windows paths in links and images come back as `file:` URLs and relative ones as written, for the document view to resolve.
 3. The document view patches the new HTML into the page, changing only what changed. Then it runs Mermaid on any placeholder whose source it hasn't already drawn. Drawn SVGs are cached by a hash of the source, so on a reload only the edited diagrams are drawn again and the rest don't flicker.
 4. On a reload the view keeps your place. Before patching, it notes the first block in view and how far it is from the top of the window. After patching, it scrolls that block back to the same spot. If the block is gone, it uses the nearest `data-line`.
 
-Rendering runs off the main thread (a Web Worker) for large documents, so typing in the find bar or switching tabs never waits on it. **To confirm (T3):** whether Shiki and KaTeX run in a worker without a DOM, and the size above which a worker pays off.
+Rendering runs off the main thread (a Web Worker) for large documents, so typing in the find bar or switching tabs never waits on it. **To confirm (T3b):** whether Shiki and KaTeX run in a worker without a DOM, and the size above which a worker pays off.
 
 ## Watching and the tree
 
@@ -73,7 +73,7 @@ Rendering runs off the main thread (a Web Worker) for large documents, so typing
 
 A document is untrusted input, since the app opens whatever is double-clicked.
 
-- **Sanitize.** `rehype-sanitize` with GitHub's schema strips scripts, event handlers, styles, iframes, forms and `javascript:` links before anything reaches the page. Mermaid runs with `securityLevel: 'strict'`.
+- **Sanitize.** `rehype-sanitize` with GitHub's schema strips scripts, event handlers, styles, iframes, forms and `javascript:` links before anything reaches the page. Arkdo's schema (`packages/render/src/schema.ts`) differs from GitHub's in three ways: it keeps the alerts' classes, allows `file:` links and images, and removes `accesskey`. Only the renderer's own marks are added after sanitizing. Mermaid runs with `securityLevel: 'strict'`.
 - **Content Security Policy** in `tauri.conf.json`: no remote scripts, styles, fonts or frames. Images may come from the app, the asset protocol, `data:` and `https:`. Web images are additionally held back by the document view until the user allows them (VIEW-4). The policy today allows only the app's own files, `data:` images and the core's IPC, and each task widens it only as far as it needs. The dev build has its own policy (`devCsp`), which also allows Vite's inline styles, its hot-reload socket and requests to its own server.
 - **Commands are granted, not open.** Each command is listed in `build.rs`, and `capabilities/main.json` grants it to the main window. The window gets no other permissions, Tauri's own included, until a task needs one.
 - **Local files.** Images in a document are loaded through Tauri's asset protocol, whose scope is widened at runtime only to the open folder and the folders of open files. **To confirm (T4):** runtime scope changes in Tauri 2's asset protocol.

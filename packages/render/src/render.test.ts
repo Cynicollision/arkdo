@@ -13,14 +13,150 @@ describe('escapeHtml', () => {
     });
 });
 
+// The fixtures (fixtures.test.ts) show whole documents. These check the rules that matter most one at a time.
 describe('render', () => {
-    test('shows the source as preformatted text', () => {
-        expect(render('# Title\n\nSome *text*.').html).toBe('<pre class="arkdo-source"># Title\n\nSome *text*.</pre>');
+    test('APP-5.3 nothing in a document can run', () => {
+        const { html } = render(
+            [
+                '<script>alert(1)</script>',
+                '<img src=x onerror=alert(1)>',
+                '<a href="javascript:alert(1)">a</a>',
+                '<iframe src="https://example.com"></iframe>',
+                '<p style="color: red" onclick="alert(1)">p</p>',
+                '<svg onload="alert(1)"></svg>',
+                '<form><input type="text"></form>',
+            ].join('\n\n'),
+        );
+        expect(html).not.toMatch(/<(script|iframe|svg|form|style)\b/);
+        expect(html).not.toMatch(/\son\w+=|style=|javascript:/i);
+        expect(html).not.toContain('<input');
     });
 
-    test('never passes markup in the source through', () => {
-        const { html } = render('<script>alert(1)</script><img src=x onerror=alert(1)>');
-        expect(html).not.toContain('<script');
-        expect(html).not.toContain('<img');
+    test('VIEW-1.8 keeps the HTML GitHub allows', () => {
+        const { html } = render('<details><summary>S</summary>D</details> <kbd>K</kbd><sup>1</sup><sub>2</sub><br>');
+        for (const tag of ['details', 'summary', 'kbd', 'sup', 'sub', 'br'])
+            expect(html).toMatch(new RegExp(`<${tag}[ >]`));
+    });
+
+    test('VIEW-1.8 an accesskey is removed, so a document cannot take over a shortcut', () => {
+        expect(render('<a href="https://example.com" accesskey="f">a</a>').html).not.toContain('accesskey');
+    });
+
+    test("VIEW-1.3 headings get GitHub's anchor ids, prefixed so they can't clobber the page's own", () => {
+        const { html } = render('# Hello, World!\n\n## Hello, World!\n\n## Emoji :tada:\n\n<h2>Raw</h2>');
+        expect(html).toContain('<h1 id="user-content-hello-world"');
+        expect(html).toContain('<h2 id="user-content-hello-world-1"');
+        expect(html).toContain('<h2 id="user-content-emoji-tada"');
+        expect(html).toContain('<h2 id="user-content-raw"');
+    });
+
+    test("VIEW-1.3 a heading's inline HTML counts only for its text, and repeats are numbered in document order", () => {
+        const { html } = render('## H<sub>2</sub>O\n\n<h2>Intro</h2>\n\n## Intro');
+        expect(html).toContain('<h2 id="user-content-h2o"');
+        expect(html).toMatch(/<h2 id="user-content-intro"[^>]*>Intro<\/h2>\n<h2 id="user-content-intro-1"/);
+        expect(html).not.toContain('data-heading-text');
+    });
+
+    test('VIEW-1.2 an alert becomes a titled block with its icon', () => {
+        const { html } = render('> [!WARNING]\n> Careful.');
+        expect(html).toContain('<div class="markdown-alert markdown-alert-warning"');
+        expect(html).toMatch(
+            /<p class="markdown-alert-title"><svg class="octicon octicon-alert"[^]*<\/svg>Warning<\/p>/,
+        );
+        expect(html).toContain('Careful.');
+    });
+
+    test('VIEW-1.2 the marker must be alone on its line, and a hard break after it is not kept', () => {
+        expect(render('> [!NOTE] *same line*').html).toMatch(/^<blockquote/);
+        expect(render('> [!NOTE]  \n').html).toMatch(/^<blockquote/);
+        const { html } = render('> [!NOTE]  \n> Body');
+        expect(html).toMatch(/^<div class="markdown-alert markdown-alert-note"/);
+        expect(html).toContain('<p data-line="1">Body</p>');
+    });
+
+    test('VIEW-1.6 front matter shows as a table, or as code when it is not valid YAML', () => {
+        expect(render('---\ntitle: T\n---\n\nText').html).toMatch(/^<table data-line="1"><thead><tr><th>title<\/th>/);
+        expect(render('---\ntitle: [x\n---\n\nText').html).toMatch(/^<pre data-line="1"><code class="language-yaml">/);
+    });
+
+    test('VIEW-1.6 front matter that refers to itself or expands too many aliases shows as code', () => {
+        const aliases = ['a: &a [x, x, x, x, x, x, x, x, x, x]'];
+        for (const name of ['b', 'c', 'd']) {
+            const previous = aliases.at(-1)?.[0] ?? 'a';
+            aliases.push(`${name}: &${name} [${Array(10).fill(`*${previous}`).join(', ')}]`);
+        }
+        for (const yaml of ['a: &a\n  b: *a', aliases.join('\n')]) {
+            expect(render(`---\n${yaml}\n---\n\nText`).html).toMatch(
+                /^<pre data-line="1"><code class="language-yaml">/,
+            );
+        }
+    });
+
+    test('VIEW-1.7 emoji shortcodes become emoji', () => {
+        expect(render(':tada: :not_an_emoji:').html).toBe('<p data-line="1">🎉 :not_an_emoji:</p>');
+    });
+
+    test('VIEW-4.2 web images are held back in data-src, and the result says there are some', () => {
+        const web = render('![a](https://example.com/a.png) ![b](//example.com/b.png)');
+        expect(web.html).not.toMatch(/\ssrc=/);
+        expect(web.html).toContain('data-src="https://example.com/a.png"');
+        expect(web.html).toContain('data-src="//example.com/b.png"');
+        expect(web.hasWebImages).toBe(true);
+
+        const local = render('![a](a.png)');
+        expect(local.html).toContain('src="a.png"');
+        expect(local.hasWebImages).toBe(false);
+    });
+
+    test('VIEW-4.2 an address a browser would read as another host is held back however it is written', () => {
+        const addresses = [
+            'https:example.com/a.png',
+            String.raw`https:\\example.com/a.png`,
+            ' //example.com/a.png',
+            String.raw`/\example.com/a.png`,
+            String.raw`\/example.com/a.png`,
+            String.raw`\\example.com\a.png`,
+            '/\t/example.com/a.png',
+            '\u0001//example.com/a.png',
+        ];
+        for (const address of addresses) {
+            const { html, hasWebImages } = render(`<img src="${address}">`);
+            expect(html, address).not.toMatch(/\ssrc=/);
+            expect(hasWebImages, address).toBe(true);
+        }
+    });
+
+    test('VIEW-4.6 an image at a file URL with a host loses its address, so nothing reaches that server', () => {
+        const { html, hasWebImages } = render(
+            '<img src="file://server/share/a.png"><picture><source srcset="file://server/b.png"><img></picture>',
+        );
+        expect(html).not.toContain('server');
+        expect(hasWebImages).toBe(false);
+    });
+
+    test("VIEW-4.2 a picture's web sources are held back too", () => {
+        const { html } = render('<picture><source srcset="https://example.com/d.png"><img src="l.png"></picture>');
+        expect(html).toContain('data-srcset="https://example.com/d.png"');
+        expect(html).not.toMatch(/\ssrcset=/);
+    });
+
+    test('VIEW-3.6 Windows paths to images and documents become file URLs', () => {
+        const { html } = render(String.raw`[d](C:\docs\a.md) ![i](D:/images/b.png)`);
+        expect(html).toContain('href="file:///C:/docs/a.md"');
+        expect(html).toContain('src="file:///D:/images/b.png"');
+    });
+
+    test('VIEW-5.2 every block carries its source line, which a document cannot forge', () => {
+        const { html } = render('# Title\n\nText\n\n- item\n\n<div data-line="99">Raw</div>');
+        expect(html).toContain('<h1 id="user-content-title" data-line="1">');
+        expect(html).toContain('<p data-line="3">');
+        expect(html).toContain('<ul data-line="5">');
+        expect(html).toContain('<div data-line="7">');
+    });
+
+    test('DIAG-1.1 a mermaid block becomes a placeholder holding its source', () => {
+        expect(render('```mermaid\ngraph TD\n```').html).toBe(
+            '<div class="arkdo-mermaid" data-line="1"><pre data-line="1"><code class="language-mermaid">graph TD\n</code></pre></div>',
+        );
     });
 });

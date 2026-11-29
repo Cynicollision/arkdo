@@ -42,6 +42,7 @@ To see a change working:
 
 - **In the app:** `npm run dev`, on Windows. This is the real thing, with the real core and webview.
 - **In a browser:** `npm run dev:web`, for the interface against the fake core. The fake core has to answer any command the change uses.
+- **The renderer:** `npm run dev:web`, then http://localhost:5173/preview.html. It shows a fixture, or a `.md` file you open or drop on it, as `@arkdo/render` renders it with the document's styles, in light or dark, to compare with GitHub. Web images load only with **Load web images** ticked. The page is for the dev server only and isn't in the app's build. M01 T4's document view takes its place.
 
 ## Checks
 
@@ -75,10 +76,14 @@ The folders are in [02-architecture.md](02-architecture.md), Repository layout. 
 | `app/src-tauri/capabilities/` | Which commands the window may call |
 | `app/src-tauri/icons/` | The app's icons, made from `icon.svg` with `npx tauri icon src-tauri/icons/icon.svg` (run in `app/`). It also writes Android, iOS and Windows Store icons, which aren't kept: keep only the files `bundle.icon` in `tauri.conf.json` lists |
 | `app/src/theme.css` | The design tokens: colors for light and dark, fonts and sizes ([M01-design.md](planning/milestones/M01-design.md)) |
+| `app/preview.html`, `app/src/preview/` | The renderer's preview page (Try it) |
+| `packages/render/src/document.css` | How a rendered document looks, using the design tokens |
+| `packages/render/fixtures/` | The renderer's fixtures ([05-testing.md](05-testing.md)) |
 
 ## Gotchas
 
 - **TypeScript is held at 6.0.** typescript-eslint and svelte-check don't support TypeScript 7 yet.
 - **Vitest's `toHaveTextContent` checks the whole text.** Use `toMatchTextContent` for part of it or a pattern.
 - **A dev server left running holds port 5173**, and the next `npm run dev` fails with "Port 5173 is already in use". Stop the old one.
+- **Prettier leaves the renderer's fixtures alone** (`.prettierignore`), since their expected HTML is the renderer's exact output.
 - **The version is in three places:** `app/package.json` (Tauri reads it from there), `app/src-tauri/Cargo.toml` and `Cargo.lock`. A Rust test fails if the first two differ.

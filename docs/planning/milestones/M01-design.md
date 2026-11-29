@@ -32,7 +32,7 @@ Each was an open question, decided by the owner on 2026-11-29:
 - The title bar, the menu bar and every menu (the menu bar's, the context menus of APP-1.5) are the system's. The app doesn't style them.
 - The tabs sit over the document only, not over the sidebar, since they belong to the document and the sidebar to the folder.
 - The interface's text is `--font-ui` at `--ui-text` (13 px), and the status bar's is `--ui-small` (12 px).
-- Icons are GitHub's [Octicons](https://primer.style/octicons/) at 16 px, as inline SVG in `currentColor`, which matches the alert icons in documents. **The task that first ships one credits Octicons (MIT) in `CREDITS.md`.**
+- Icons are GitHub's [Octicons](https://primer.style/octicons/) at 16 px, as inline SVG in `currentColor`, which matches the alert icons in documents. They are credited in `CREDITS.md`, since the alerts in documents use them (T3a).
 - Every control shows a 2 px `--focus` outline, 2 px out, when focused from the keyboard (APP-9.2). Hover is a `--ui-hover` background. Nothing animates except the status bar's **Copied**, and nothing does under reduced motion (APP-9.3).
 - Buttons are 24 px high in bars and 32 px on Home, `--radius` corners, `--button` with a `--button-border`. The one button that does the expected thing is primary: `--accent-emphasis` with `--on-accent` text.
 
@@ -108,4 +108,4 @@ A bar sits between the tabs and the document, across the whole document area, wi
 
 `--ui-faint` is for icons and disabled controls only, never for text that has to be read.
 
-`app/src/theme.test.ts` checks every pairing of text and background above against WCAG AA in both themes (APP-9.1). **Anything that pairs tokens in a new way adds the pair to that test. T3 checks that the code highlighting meets AA on `--doc-subtle` in both themes, since Shiki brings its own colors.**
+`app/src/theme.test.ts` checks every pairing of text and background above against WCAG AA in both themes (APP-9.1). **Anything that pairs tokens in a new way adds the pair to that test. T3b checks that the code highlighting meets AA on `--doc-subtle` in both themes, since Shiki brings its own colors.**
