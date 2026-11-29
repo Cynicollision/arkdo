@@ -14,6 +14,23 @@ The libraries below are the ones Arkdo uses directly. Each brings in libraries o
 | `@tauri-apps/api` | 2.13.0 | Apache-2.0 or MIT, used under MIT | https://github.com/tauri-apps/tauri | The front end's calls into the core |
 | Svelte | 5.59.2 | MIT | https://github.com/sveltejs/svelte | The front end's components |
 | serde | 1.0.229 | MIT or Apache-2.0, used under MIT | https://github.com/serde-rs/serde | Turning the core's answers into JSON |
+| unified | 11.0.5 | MIT | https://github.com/unifiedjs/unified | Runs the renderer's pipeline, from Markdown to HTML |
+| remark-parse | 11.0.0 | MIT | https://github.com/remarkjs/remark | Parses Markdown (CommonMark) |
+| remark-gfm | 4.0.1 | MIT | https://github.com/remarkjs/remark-gfm | GitHub Flavored Markdown: tables, task lists, strikethrough, autolinks, footnotes |
+| remark-frontmatter | 5.0.0 | MIT | https://github.com/remarkjs/remark-frontmatter | Finds a document's YAML front matter |
+| remark-gemoji | 8.0.0 | MIT | https://github.com/remarkjs/remark-gemoji | Emoji shortcodes, with GitHub's list of them (gemoji) |
+| remark-rehype | 11.1.2 | MIT | https://github.com/remarkjs/remark-rehype | Turns Markdown into HTML |
+| rehype-raw | 7.0.0 | MIT | https://github.com/rehypejs/rehype-raw | Parses the HTML in a document |
+| rehype-sanitize | 6.0.0 | MIT | https://github.com/rehypejs/rehype-sanitize | Removes what GitHub wouldn't allow from a document's HTML |
+| hast-util-sanitize | 5.0.2 | MIT | https://github.com/syntax-tree/hast-util-sanitize | GitHub's sanitizing rules, which Arkdo's build on |
+| rehype-stringify | 10.0.1 | MIT | https://github.com/rehypejs/rehype-stringify | Writes the rendered HTML |
+| unist-util-visit | 5.2.0 | MIT | https://github.com/syntax-tree/unist-util-visit | Walks the document's tree in the renderer's own steps |
+| mdast-util-to-string | 4.0.0 | MIT | https://github.com/syntax-tree/mdast-util-to-string | A heading's text, for its anchor |
+| hast-util-to-string | 3.0.1 | MIT | https://github.com/syntax-tree/hast-util-to-string | An HTML heading's text, for its anchor |
+| vfile | 6.0.3 | MIT | https://github.com/vfile/vfile | Carries a document through the pipeline |
+| github-slugger | 2.0.0 | ISC | https://github.com/Flet/github-slugger | Headings' anchor ids, as GitHub makes them |
+| yaml | 2.9.1 | ISC | https://github.com/eemeli/yaml | Reads front matter, to show it as a table |
+| Octicons | 19.43.0 | MIT | https://github.com/primer/octicons | Icons: the alerts' icons in documents, and the interface's from M01 T4 |
 
 The app's icon was drawn for Arkdo, and is under Arkdo's MIT licence.
 
@@ -21,12 +38,14 @@ The app's icon was drawn for Arkdo, and is under Arkdo's MIT licence.
 
 ### MIT
 
-Tauri, wry, `@tauri-apps/api`, Svelte and serde are used under the MIT licence, with these copyright notices:
+Tauri, wry, `@tauri-apps/api`, Svelte, serde, Octicons, and unified with the remark, rehype and syntax-tree libraries above, are used under the MIT licence, with these copyright notices:
 
 - Tauri and `@tauri-apps/api`: Copyright (c) 2017 - Present Tauri Apps Contributors
 - wry: Copyright (c) 2020-2023 Ngo Iok Ui & Tauri Programme within The Commons Conservancy
 - Svelte: Copyright (c) 2016-2026 Svelte Contributors
 - serde: the serde authors (its licence file names no holder)
+- Octicons: Copyright (c) 2026 GitHub Inc.
+- unified, remark-parse, remark-gfm, remark-frontmatter, remark-gemoji (and gemoji), remark-rehype, rehype-raw, rehype-sanitize, hast-util-sanitize, rehype-stringify, unist-util-visit, mdast-util-to-string, hast-util-to-string and vfile: Copyright (c) Titus Wormer
 
 The licence's text, the same for each:
 
@@ -53,3 +72,26 @@ SOFTWARE.
 ### Apache-2.0
 
 tao is used under the Apache License, Version 2.0, whose full text is at https://www.apache.org/licenses/LICENSE-2.0. It has no NOTICE file. The app's **Credits and Licences** will carry the licence's full text (APP-6.2).
+
+### ISC
+
+github-slugger and yaml are used under the ISC licence, with these copyright notices:
+
+- github-slugger: Copyright (c) 2015, Dan Flettre
+- yaml: Copyright Eemeli Aro
+
+The licence's text, the same for each:
+
+```
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+```

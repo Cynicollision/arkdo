@@ -1,0 +1,337 @@
+/*
+ * How a rendered document looks: GitHub's typography and colors (VIEW-2.1, M01-design.md, The document),
+ * for the HTML that `render` returns, inside an element with the class `arkdo-document`.
+ *
+ * The colors, fonts and sizes are the app's design tokens (`--doc-*`, `--alert-*`, `--font-*`), which whoever shows
+ * the document defines: the app's `theme.css`. Where the column sits and how wide it is belongs to the document view.
+ */
+
+.arkdo-document {
+    font-family: var(--font-doc);
+    font-size: var(--doc-text);
+    line-height: 1.5;
+    color: var(--doc-fg);
+    background: var(--doc-bg);
+    overflow-wrap: break-word;
+}
+
+.arkdo-document > :first-child {
+    margin-top: 0 !important;
+}
+
+.arkdo-document > :last-child {
+    margin-bottom: 0 !important;
+}
+
+.arkdo-document :is(p, blockquote, ul, ol, dl, table, pre, details, .markdown-alert, .arkdo-mermaid) {
+    margin-top: 0;
+    margin-bottom: 16px;
+}
+
+/* Headings */
+
+.arkdo-document :is(h1, h2, h3, h4, h5, h6) {
+    margin-top: 24px;
+    margin-bottom: 16px;
+    font-weight: 600;
+    line-height: 1.25;
+}
+
+.arkdo-document :is(h1, h2) {
+    font-family: var(--font-display);
+    padding-bottom: 0.3em;
+    border-bottom: 1px solid var(--doc-border-muted);
+}
+
+.arkdo-document h1 {
+    font-size: 2em;
+}
+
+.arkdo-document h2 {
+    font-size: 1.5em;
+}
+
+.arkdo-document h3 {
+    font-size: 1.25em;
+}
+
+.arkdo-document h4 {
+    font-size: 1em;
+}
+
+.arkdo-document h5 {
+    font-size: 0.875em;
+}
+
+.arkdo-document h6 {
+    font-size: 0.85em;
+    color: var(--doc-muted);
+}
+
+/* Text */
+
+.arkdo-document a {
+    color: var(--doc-link);
+    text-decoration: underline;
+    text-underline-offset: 0.2rem;
+}
+
+/* A link whose address was removed in sanitizing, such as `javascript:`, is plain text. */
+.arkdo-document a:not([href]) {
+    color: inherit;
+    text-decoration: none;
+}
+
+.arkdo-document :is(b, strong) {
+    font-weight: 600;
+}
+
+.arkdo-document hr {
+    height: 0.25em;
+    margin: 24px 0;
+    padding: 0;
+    border: 0;
+    background: var(--doc-border);
+}
+
+.arkdo-document :is(sup, sub) {
+    font-size: 75%;
+    line-height: 0;
+}
+
+.arkdo-document kbd {
+    display: inline-block;
+    padding: 4px;
+    font: 11px / 10px var(--font-mono);
+    vertical-align: middle;
+    color: var(--doc-fg);
+    background: var(--doc-subtle);
+    border: 1px solid var(--doc-border-muted);
+    border-radius: 6px;
+    box-shadow: inset 0 -1px 0 var(--doc-border-muted);
+}
+
+.arkdo-document img {
+    max-width: 100%;
+    box-sizing: content-box;
+}
+
+.arkdo-document img[align='right'] {
+    padding-left: 20px;
+}
+
+.arkdo-document img[align='left'] {
+    padding-right: 20px;
+}
+
+/* Lists */
+
+.arkdo-document :is(ul, ol) {
+    padding-left: 2em;
+}
+
+.arkdo-document :is(ul, ol) :is(ul, ol) {
+    margin-top: 0;
+    margin-bottom: 0;
+}
+
+.arkdo-document ol ol,
+.arkdo-document ul ol {
+    list-style-type: lower-roman;
+}
+
+.arkdo-document :is(ul, ol) :is(ul, ol) ol {
+    list-style-type: lower-alpha;
+}
+
+.arkdo-document li + li {
+    margin-top: 0.25em;
+}
+
+.arkdo-document li > p {
+    margin-top: 16px;
+}
+
+.arkdo-document .contains-task-list {
+    padding-left: 2em;
+}
+
+.arkdo-document .task-list-item {
+    list-style-type: none;
+}
+
+.arkdo-document .task-list-item input[type='checkbox'] {
+    margin: 0 0.2em 0.25em -1.4em;
+    vertical-align: middle;
+}
+
+.arkdo-document dl {
+    padding: 0;
+}
+
+.arkdo-document dl dt {
+    margin-top: 16px;
+    font-weight: 600;
+    font-style: italic;
+}
+
+.arkdo-document dl dd {
+    margin: 0 0 16px;
+    padding: 0 16px;
+}
+
+/* Quotes and alerts */
+
+.arkdo-document blockquote {
+    margin-left: 0;
+    margin-right: 0;
+    padding: 0 1em;
+    color: var(--doc-muted);
+    border-left: 0.25em solid var(--doc-border);
+}
+
+.arkdo-document .markdown-alert {
+    padding: 8px 16px;
+    color: inherit;
+    border-left: 0.25em solid var(--alert-color);
+}
+
+.arkdo-document .markdown-alert > :last-child {
+    margin-bottom: 0;
+}
+
+.arkdo-document .markdown-alert-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 500;
+    line-height: 1;
+    color: var(--alert-color);
+}
+
+.arkdo-document .markdown-alert-note {
+    --alert-color: var(--alert-note);
+}
+
+.arkdo-document .markdown-alert-tip {
+    --alert-color: var(--alert-tip);
+}
+
+.arkdo-document .markdown-alert-important {
+    --alert-color: var(--alert-important);
+}
+
+.arkdo-document .markdown-alert-warning {
+    --alert-color: var(--alert-warning);
+}
+
+.arkdo-document .markdown-alert-caution {
+    --alert-color: var(--alert-caution);
+}
+
+/* Code */
+
+.arkdo-document :is(code, kbd, pre, samp, tt) {
+    font-family: var(--font-mono);
+}
+
+.arkdo-document :is(code, tt) {
+    padding: 0.2em 0.4em;
+    margin: 0;
+    font-size: 85%;
+    white-space: break-spaces;
+    background: var(--doc-code-inline);
+    border-radius: 6px;
+}
+
+/* A code block scrolls sideways within itself (VIEW-2.4). */
+.arkdo-document pre {
+    padding: 16px;
+    overflow: auto;
+    font-size: 85%;
+    line-height: 1.45;
+    color: var(--doc-fg);
+    background: var(--doc-subtle);
+    border-radius: 6px;
+    overflow-wrap: normal;
+}
+
+.arkdo-document pre code {
+    display: inline;
+    padding: 0;
+    margin: 0;
+    font-size: 100%;
+    white-space: pre;
+    word-break: normal;
+    background: transparent;
+    border: 0;
+}
+
+/* Tables, the front matter's included. A table scrolls sideways within itself (VIEW-2.4). */
+
+.arkdo-document table {
+    display: block;
+    width: max-content;
+    max-width: 100%;
+    overflow: auto;
+    border-spacing: 0;
+    border-collapse: collapse;
+    font-variant: tabular-nums;
+}
+
+.arkdo-document table :is(th, td) {
+    padding: 6px 13px;
+    border: 1px solid var(--doc-border);
+}
+
+.arkdo-document table th {
+    font-weight: 600;
+}
+
+.arkdo-document table tr {
+    background: var(--doc-bg);
+    border-top: 1px solid var(--doc-border-muted);
+}
+
+.arkdo-document table tr:nth-child(2n) {
+    background: var(--doc-subtle);
+}
+
+/* A table inside a table, as front matter's lists make, doesn't scroll on its own. */
+.arkdo-document table table {
+    display: table;
+    width: auto;
+    margin: 0;
+}
+
+/* Details and footnotes */
+
+.arkdo-document details summary {
+    cursor: pointer;
+}
+
+.arkdo-document .footnotes {
+    font-size: 12px;
+    color: var(--doc-muted);
+    border-top: 1px solid var(--doc-border);
+}
+
+.arkdo-document .footnotes ol {
+    padding-left: 16px;
+}
+
+.arkdo-document .footnotes li {
+    position: relative;
+}
+
+.arkdo-document .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}

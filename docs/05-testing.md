@@ -19,7 +19,13 @@ Chromium is the engine behind WebView2 on Windows and WebKit is the one behind W
 
 ## The renderer
 
-The renderer's tests run the same file in Node and in both browsers, since `@arkdo/render` runs in each (in Node for tests, in the page or a worker in the app). Its output is compared with what GitHub renders for the same Markdown (VIEW-1.9), through fixtures: a Markdown file and its expected HTML, side by side. The fixture set comes with M01 T3.
+The renderer's tests run the same file in Node and in both browsers, since `@arkdo/render` runs in each (in Node for tests, in the page or a worker in the app). Its output is checked through fixtures (VIEW-1.9): each `packages/render/fixtures/*.md` beside the HTML Arkdo renders for it, in a `.html` of the same name, run by `fixtures.test.ts`.
+
+- **Adding one.** Write the `.md`, then `npx vitest run --project render-node -u` writes its `.html`. Compare it with GitHub's rendering of the same file, in a repository or a gist, and in the renderer's preview ([04-development.md](04-development.md), Try it). Fix each difference, or list it under Known gaps in `docs/requirements/view.md` if it's kept on purpose.
+- **After changing the renderer,** the same command rewrites the expected files. Read their diff before committing: each change is a change to how documents render.
+- **GitHub is the reference, not a dependency.** The tests never fetch from GitHub or keep its HTML.
+
+`render.test.ts` checks the rules that matter most one at a time, such as what sanitizing removes. How the rendered HTML lays out with the document's styles, such as tables scrolling within themselves (VIEW-2.4), is tested in the app's browser tests (`app/src/document.test.ts`).
 
 ## The front end and the fake core
 
