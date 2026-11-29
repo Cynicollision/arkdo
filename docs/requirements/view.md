@@ -6,14 +6,14 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 
 | ID | Requirement | Status |
 |---|---|---|
-| VIEW-1.1 | The app shall render CommonMark with GitHub Flavored Markdown: tables (with column alignment), task lists (as checkboxes that can't be ticked), strikethrough, autolinks and footnotes. | Partial |
+| VIEW-1.1 | The app shall render CommonMark with GitHub Flavored Markdown: tables (with column alignment), task lists (as checkboxes that can't be ticked), strikethrough, autolinks and footnotes. | Implemented |
 | VIEW-1.2 | The app shall render GitHub's alerts (`> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]`) with their icons and colors. | Implemented |
-| VIEW-1.3 | Headings shall get the same anchor IDs GitHub gives them, so `#heading` links written for GitHub work. | Partial |
+| VIEW-1.3 | Headings shall get the same anchor IDs GitHub gives them, so `#heading` links written for GitHub work. | Implemented |
 | VIEW-1.4 | Fenced code blocks shall be highlighted by their language in the current theme, plain when the language is unknown or missing, with a **Copy** button that copies the code. | Implemented |
 | VIEW-1.5 | Math shall render as GitHub renders it: inline `$…$` and `` $`…`$ ``, display `$$…$$`, and ```` ```math ```` blocks. An expression that fails to render shows its source, marked as an error. | Implemented |
 | VIEW-1.6 | YAML front matter shall show as a table at the top of the document, as GitHub shows it. Front matter that isn't valid YAML shows as a code block. | Implemented |
 | VIEW-1.7 | Emoji shortcodes (`:tada:`) shall render as emoji, as on GitHub. | Implemented |
-| VIEW-1.8 | HTML in a document shall render as GitHub allows it: `<details>` and `<summary>`, `<kbd>`, `<sup>`, `<sub>`, `<br>`, `<img>` with `width`, `height` and `align`, and the rest of GitHub's allowed set. Everything else is removed, and nothing can run (APP-5.3). | Partial |
+| VIEW-1.8 | HTML in a document shall render as GitHub allows it: `<details>` and `<summary>`, `<kbd>`, `<sup>`, `<sub>`, `<br>`, `<img>` with `width`, `height` and `align`, and the rest of GitHub's allowed set. Everything else is removed, and nothing can run (APP-5.3). | Implemented |
 | VIEW-1.9 | A set of test documents covering VIEW-1 and DIAG shall have their expected rendering checked in, each checked by eye against GitHub's rendering when it's written. A difference from GitHub is fixed, or listed under Known gaps when it's kept on purpose. GitHub is the reference for what's standard, not something the tests depend on: they never fetch from GitHub or store its HTML (owner, 2026-11-29). | Partial |
 
 ## VIEW-2 It's comfortable to read
@@ -29,23 +29,23 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 
 | ID | Requirement | Status |
 |---|---|---|
-| VIEW-3.1 | A link to another document, relative to this one or absolute, shall open it as TAB-5.1 says, scrolled to its `#heading` if the link names one. | Planned |
-| VIEW-3.2 | A `#heading` link shall scroll to that heading in the document. | Planned |
-| VIEW-3.3 | Web links (`http:`, `https:`) and `mailto:` links shall open in the system's default browser or mail app. | Planned |
-| VIEW-3.4 | A link to any other local file or folder shall reveal it in the file manager (FILE-7) rather than open it, so a link can never launch a program. | Planned |
-| VIEW-3.5 | A link to a file that doesn't exist shall say **File not found:** and the path, and go nowhere. | Planned |
-| VIEW-3.6 | Images on disk, relative to the document or absolute, shall show. One that's missing shows its alt text, marked as missing. | Planned |
+| VIEW-3.1 | A link to another document, relative to this one or absolute, shall open it as TAB-5.1 says, scrolled to its `#heading` if the link names one. | Partial |
+| VIEW-3.2 | A `#heading` link shall scroll to that heading in the document. | Implemented |
+| VIEW-3.3 | Web links (`http:`, `https:`) and `mailto:` links shall open in the system's default browser or mail app. | Implemented |
+| VIEW-3.4 | A link to any other local file or folder shall reveal it in the file manager (FILE-7) rather than open it, so a link can never launch a program. | Implemented |
+| VIEW-3.5 | A link to a file that doesn't exist shall say **File not found:** and the path, and go nowhere. | Implemented |
+| VIEW-3.6 | Images on disk, relative to the document or absolute, shall show. One that's missing shows its alt text, marked as missing. | Implemented |
 
 ## VIEW-4 Web images load only when allowed
 
 | ID | Requirement | Status |
 |---|---|---|
-| VIEW-4.1 | The **Web images** setting shall be **Ask** (the default), **Always load** or **Never load** (PREF-2.5). | Planned |
-| VIEW-4.2 | With **Ask**, a document's web images shall be held back and shown as placeholders with their alt text. A bar above the document says **This document has images from the web.** with **Load Images**, **Always Load** and **Don't Ask Again**. | Planned |
-| VIEW-4.3 | **Load Images** shall load that document's web images for as long as its tab is open, reloads included. | Planned |
-| VIEW-4.4 | **Always Load** shall set the setting to **Always load**, and **Don't Ask Again** shall set it to **Never load**. Both can be changed back in Preferences. | Planned |
-| VIEW-4.5 | With **Never load**, web images shall show as placeholders and no bar shall appear. | Planned |
-| VIEW-4.6 | No other content shall come from the web, whatever the setting: no fonts, styles, scripts or frames. | Planned |
+| VIEW-4.1 | The **Web images** setting shall be **Ask** (the default), **Always load** or **Never load** (PREF-2.5). | Implemented |
+| VIEW-4.2 | With **Ask**, a document's web images shall be held back and shown as placeholders with their alt text. A bar above the document says **This document has images from the web.** with **Load Images**, **Always Load** and **Don't Ask Again**. | Implemented |
+| VIEW-4.3 | **Load Images** shall load that document's web images for as long as its tab is open, reloads included. | Implemented |
+| VIEW-4.4 | **Always Load** shall set the setting to **Always load**, and **Don't Ask Again** shall set it to **Never load**. Both can be changed back in Preferences. | Partial |
+| VIEW-4.5 | With **Never load**, web images shall show as placeholders and no bar shall appear. | Implemented |
+| VIEW-4.6 | No other content shall come from the web, whatever the setting: no fonts, styles, scripts or frames. | Implemented |
 
 ## VIEW-5 It's always current
 
@@ -78,11 +78,15 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 
 ## Known gaps
 
-- **Links and images come with M01 T4b.** Until then a document's links don't go anywhere and its images don't show, which keeps VIEW-1.1 (footnotes' links), VIEW-1.3 (anchors) and VIEW-1.8 (`<img>`) Partial. VIEW-5.4 waits for tabs (M01 T6).
+- **Until tabs (M01 T6), a link to another document replaces the one shown** (VIEW-3.1). Ctrl+click and a middle click do the same as a click, and there's no history to go back through. VIEW-5.4 waits for tabs too.
+- **Preferences come in M02**, so until then **Web images** is changed back only from the web images bar, which shows while it's **Ask** (VIEW-4.4).
+- **A web image at an `http:` address loads over `https:`**, since the Content Security Policy lets only `https:` images in (VIEW-4.6). An image from a server without `https:` stays broken. GitHub shows it, through its own image proxy.
+- **A link or image on another computer** (`//server/a.md`, `file://server/a.png`) goes nowhere, unless the document is on that same share, so a document can't make the app reach the network (APP-5.2).
 - **A bar moves the document down.** When a bar appears over a document, such as **This file was deleted or moved.**, the text being read moves down by the bar's height.
 - **Differences from GitHub, kept on purpose** (VIEW-1.9):
   - A heading has no link icon beside it on hover. GitHub's is for copying a link to the heading, which a viewer of local files has less use for.
   - An image isn't a link to itself. On GitHub, clicking one opens it in a new tab.
+  - A link to a heading that starts `#user-content-`, as GitHub's own page writes them, finds its heading too.
   - Blocks don't get `dir="auto"`, so a right-to-left paragraph in a left-to-right document is aligned left.
   - `accesskey` is removed from the document's HTML, so a document can't take over the app's shortcuts. GitHub keeps it.
   - Windows paths in links and images (`C:\docs\a.md`) work, for VIEW-3.1 and VIEW-3.6. GitHub drops them.

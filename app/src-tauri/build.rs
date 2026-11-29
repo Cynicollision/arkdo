@@ -9,6 +9,11 @@ fn main() {
         "watch_document",
         "unwatch_document",
         "pick_documents",
+        "get_settings",
+        "update_settings",
+        "open_link",
+        "reveal_path",
+        "allow_images",
     ]);
     // tauri-build embeds `icons/icon.ico` in the exe but doesn't ask to run again when it changes, so a new icon
     // would otherwise stay out of the build until a clean one.

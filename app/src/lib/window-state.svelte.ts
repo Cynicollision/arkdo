@@ -4,22 +4,31 @@
  *
  * Until tabs (M01 T6) the window has at most one document open, and opening another replaces it.
  */
+import type { Target } from '../document/addresses.ts';
+import { prepareImages } from '../document/images.ts';
 import { renderInWorker } from '../document/render-client.ts';
 import {
+    allowImages,
+    assetUrl,
     inspectPaths,
     isReadError,
+    openLink,
     readDocument,
+    revealPath,
     unwatchDocument,
     watchDocument,
     type DocumentChanged,
+    type WebImages,
 } from './core.ts';
+import { Settings } from './settings.svelte.ts';
 
 /** A file over this many bytes is shown as plain text until the reader asks for it rendered (VIEW-7.4). */
 export const RENDER_LIMIT = 1024 * 1024;
 
 /** What the document area shows of a document. */
 export type Shown =
-    | { kind: 'rendered'; html: string }
+    /** The rendered HTML, its images settled (`images.ts`), and whether it has images from the web (VIEW-4.2). */
+    | { kind: 'rendered'; html: string; hasWebImages: boolean }
     | { kind: 'empty' }
     /** The source as text: too large to render quickly (VIEW-7.4), or rendering failed (APP-4.2). */
     | { kind: 'plain'; text: string; reason: 'tooLarge' }
@@ -37,14 +46,67 @@ export class OpenDocument {
     readError = $state<string>();
     /** The reader asked to render a file over the limit, which holds for as long as it's open. */
     renderAnyway = $state(false);
+    /** The reader chose **Load Images**, which holds for as long as it's open, reloads included (VIEW-4.3). */
+    loadWebImages = $state(false);
+    /**
+     * A heading to scroll to, by its id, or the top for none. The document view scrolls there once the document is
+     * shown, then clears it. A new object each time, so going to the same heading again scrolls again.
+     */
+    scrollTo = $state<{ id: string | undefined }>();
 
     /** Counts reads, so an older one finishing late never replaces a newer one. */
     #version = 0;
     #text: string | undefined;
+    /** The renderer's HTML before its images were settled, so they can be settled again without rendering. */
+    #rendered: { html: string; hasWebImages: boolean } | undefined;
+    /**
+     * Counts settlings of the images, so an older one finishing late never replaces a newer one or a newer render.
+     * It's apart from the reads' count, so settling the images again never cancels a reload.
+     */
+    #settling = 0;
+    readonly #settings: Settings;
 
-    constructor(path: string) {
+    constructor(path: string, settings: Settings = new Settings()) {
         this.path = path;
         this.name = path.split(/[\\/]/).pop() ?? path;
+        this.#settings = settings;
+    }
+
+    /** Whether this document's web images load: as the setting says, or as the reader chose for it (VIEW-4). */
+    get webImagesLoad(): boolean {
+        return this.#settings.webImages === 'always' || (this.#settings.webImages === 'ask' && this.loadWebImages);
+    }
+
+    /** Whether the web images bar shows (VIEW-4.2). */
+    get asksAboutWebImages(): boolean {
+        return (
+            this.shown?.kind === 'rendered' &&
+            this.shown.hasWebImages &&
+            this.#settings.webImages === 'ask' &&
+            !this.loadWebImages
+        );
+    }
+
+    goToHeading(id: string | undefined): void {
+        this.scrollTo = { id };
+    }
+
+    /** **Load Images**: this document's web images load while it's open (VIEW-4.3). */
+    async showWebImages(): Promise<void> {
+        this.loadWebImages = true;
+        await this.settleImages();
+    }
+
+    /**
+     * Settles the images again, after what may load changed, without rendering again. A read or render still
+     * running settles them itself when it finishes (`#show`).
+     */
+    async settleImages(): Promise<void> {
+        const rendered = this.#rendered;
+        if (!rendered || this.shown?.kind !== 'rendered') return;
+        const [version, settling] = [this.#version, ++this.#settling];
+        const shown = await this.#prepare(rendered);
+        if (version === this.#version && settling === this.#settling) this.shown = shown;
     }
 
     /** Reads the file and shows it. With `reload`, a file caught mid-save is read again (VIEW-5.5). */
@@ -89,16 +151,39 @@ export class OpenDocument {
         else if (size > RENDER_LIMIT && !this.renderAnyway) shown = { kind: 'plain', text, reason: 'tooLarge' };
         else {
             try {
-                shown = { kind: 'rendered', html: (await renderInWorker(text)).html };
+                const rendered = await renderInWorker(text);
+                if (version !== this.#version) return;
+                this.#rendered = { html: rendered.html, hasWebImages: rendered.hasWebImages };
+                // What may load can change while the images are settled (Load Images, say), so they're settled
+                // again until it holds still.
+                let loads: boolean;
+                do {
+                    loads = this.webImagesLoad;
+                    shown = await this.#prepare(this.#rendered);
+                } while (loads !== this.webImagesLoad && version === this.#version);
             } catch (error) {
                 shown = { kind: 'plain', text, reason: 'failed', error: String(error) };
             }
         }
-        if (version === this.#version) this.shown = shown;
+        if (version !== this.#version) return;
+        // A settling of the previous HTML that's still running is outdated by this.
+        this.#settling++;
+        this.shown = shown;
+    }
+
+    async #prepare({ html, hasWebImages }: { html: string; hasWebImages: boolean }): Promise<Shown> {
+        const settled = await prepareImages(html, {
+            documentPath: this.path,
+            loadWebImages: this.webImagesLoad,
+            allowImages,
+            assetUrl,
+        });
+        return { kind: 'rendered', html: settled, hasWebImages };
     }
 }
 
 export class WindowState {
+    readonly settings: Settings;
     document = $state<OpenDocument>();
     /** A one-line message about something that couldn't be opened (FILE-1.5). */
     notice = $state<string>();
@@ -108,6 +193,10 @@ export class WindowState {
 
     /** The window's title (APP-2.1). Folders come with M01 T7. */
     title = $derived(this.document ? `${this.document.name} — Arkdo` : 'Arkdo');
+
+    constructor(settings: Settings = new Settings()) {
+        this.settings = settings;
+    }
 
     /**
      * Opens what the app was given: from the command line, the file dialog or a drop. Documents open, and anything
@@ -126,10 +215,15 @@ export class WindowState {
         if (first) await this.openDocument(first.path);
     }
 
-    async openDocument(path: string): Promise<void> {
-        if (this.document?.path === path) return;
+    /** Opens a document in place of the one shown, scrolled to `heading` if one is given (VIEW-3.1). */
+    async openDocument(path: string, heading?: string): Promise<void> {
+        if (this.document?.path === path) {
+            if (heading !== undefined) this.document.goToHeading(heading);
+            return;
+        }
         this.close();
-        const opened = new OpenDocument(path);
+        const opened = new OpenDocument(path, this.settings);
+        if (heading !== undefined) opened.goToHeading(heading);
         this.document = opened;
         await watchDocument(path).catch(() => undefined);
         // Another document may have taken its place while the watching started. Its close ran before this watch
@@ -145,6 +239,51 @@ export class WindowState {
         if (!this.document) return;
         void unwatchDocument(this.document.path).catch(() => undefined);
         this.document = undefined;
+    }
+
+    /**
+     * Follows a link from the document to outside it (VIEW-3): a web or mail link opens in the system's app, a
+     * document opens in the window, any other file or folder is shown in the file manager, and a file that isn't
+     * there says so. A heading in the document itself is the document view's to scroll to.
+     */
+    async follow(target: Target): Promise<void> {
+        if (target.kind === 'web') {
+            await openLink(target.url).catch((error: unknown) => {
+                this.notice = `The link couldn't be opened: ${String(error)}`;
+            });
+            return;
+        }
+        if (target.kind !== 'local') return;
+        // An open started meanwhile, by another link or a drop, wins over this one.
+        const opening = ++this.#opening;
+        const [inspected] = await inspectPaths([target.path]);
+        if (opening !== this.#opening) return;
+        switch (inspected?.kind) {
+            case 'document':
+                this.notice = undefined;
+                await this.openDocument(target.path, target.heading);
+                return;
+            case 'folder':
+            case 'other':
+                await revealPath(target.path).catch((error: unknown) => {
+                    this.notice = `This couldn't be shown in the file manager: ${String(error)}`;
+                });
+                return;
+            default:
+                this.notice = `File not found: ${target.path}`;
+        }
+    }
+
+    /** Changes **Web images** (VIEW-4.4), and loads or holds back the open document's images to match. */
+    async setWebImages(value: WebImages): Promise<void> {
+        const stored = this.settings.setWebImages(value);
+        const settled = this.document?.settleImages();
+        try {
+            await stored;
+        } catch (error) {
+            this.notice = `The setting couldn't be saved, so it lasts until Arkdo closes: ${String(error)}`;
+        }
+        await settled;
     }
 
     /** A watched document changed on disk: reload it, or mark it deleted and keep what's shown (FILE-6.3). */

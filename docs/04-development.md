@@ -41,8 +41,7 @@ Both dev commands use port 5173, so only one runs at a time.
 To see a change working:
 
 - **In the app:** `npm run dev`, on Windows. This is the real thing, with the real core and webview. To open a document as if from the command line, put its absolute path after three `--`: `npm run dev -- -- -- C:\docs\notes.md`. The built app takes one plainly: `target\release\arkdo.exe notes.md`.
-- **In a browser:** `npm run dev:web`, for the interface against the fake core. The fake core has to answer any command the change uses. It starts with a welcome document open, and in the browser's console `fakeCore.setFile(path, text)` and `fakeCore.deleteFile(path)` change its files as an editor would, to see a live reload.
-- **The renderer:** `npm run dev:web`, then http://localhost:5173/preview.html. It shows a fixture, or a `.md` file you open or drop on it, as `@arkdo/render` renders it with the document's styles, in light or dark, to compare with GitHub. Web images load only with **Load web images** ticked. The page is for the dev server only and isn't in the app's build. The app's document view takes its place once it shows links and images (M01 T4b).
+- **In a browser:** `npm run dev:web`, for the interface against the fake core. The fake core has to answer any command the change uses. Its files live in memory (`app/src/fake/web-files.ts`): a welcome document, which starts open, and the renderer's fixtures, which it links to, to compare the document view's rendering with GitHub's. A `.md` file dropped on the page opens too. In the browser's console `fakeCore.setFile(path, text)` and `fakeCore.deleteFile(path)` change its files as an editor would, to see a live reload. Images on disk don't load here, since the fake core has no asset protocol, and links to the web, to other files and to folders are only recorded. Dark mode follows the system until View → Theme (M01 T4c); `document.documentElement.dataset.theme = 'dark'` in the console sets it by hand.
 
 ## Checks
 
@@ -72,11 +71,10 @@ The folders are in [02-architecture.md](02-architecture.md), Repository layout. 
 | `tsconfig.base.json` | The TypeScript settings both packages extend |
 | `vitest.config.ts` | The test projects: which files run in Node and which in which browser |
 | `eslint.config.js`, `.prettierrc.json` | Lint and format rules |
-| `app/src-tauri/tauri.conf.json` | The window, the Content Security Policy, and bundling |
+| `app/src-tauri/tauri.conf.json` | The window, the Content Security Policy, the asset protocol, and bundling. The main window is made by the core (`open_main_window` in `lib.rs`), from this file's settings, so `create` is off |
 | `app/src-tauri/capabilities/` | Which commands the window may call |
 | `app/src-tauri/icons/` | The app's icons, made from `icon.svg` with `npx tauri icon src-tauri/icons/icon.svg` (run in `app/`). It also writes Android, iOS and Windows Store icons, which aren't kept: keep only the files `bundle.icon` in `tauri.conf.json` lists |
 | `app/src/theme.css` | The design tokens: colors for light and dark, fonts and sizes ([M01-design.md](planning/milestones/M01-design.md)) |
-| `app/preview.html`, `app/src/preview/` | The renderer's preview page (Try it) |
 | `packages/render/src/document.css` | How a rendered document looks, using the design tokens, with KaTeX's styles |
 | `packages/render/vite.ts` | `renderAliases`, which every Vite build that bundles the renderer uses, so it runs in a worker |
 | `packages/render/fixtures/` | The renderer's fixtures ([05-testing.md](05-testing.md)) |

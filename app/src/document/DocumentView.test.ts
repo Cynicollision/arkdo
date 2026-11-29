@@ -3,7 +3,10 @@ import { tick } from 'svelte';
 import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, render } from 'vitest-browser-svelte';
 import '../theme.css';
+import type { WebImages } from '../lib/core.ts';
+import { Settings } from '../lib/settings.svelte.ts';
 import { OpenDocument } from '../lib/window-state.svelte.ts';
+import type { Target } from './addresses.ts';
 import DocumentView from './DocumentView.svelte';
 
 afterEach(() => {
@@ -17,21 +20,49 @@ function paragraphs(from: number, to: number): string {
     );
 }
 
-async function show(markdown: string): Promise<{ open: OpenDocument; scroller: HTMLElement }> {
-    const open = new OpenDocument('C:\\docs\\a.md');
-    open.shown = { kind: 'rendered', html: (await renderMarkdown(markdown)).html };
-    const screen = await render(DocumentView, { document: open, onclose: () => undefined });
+interface Shown {
+    open: OpenDocument;
+    scroller: HTMLElement;
+    container: HTMLElement;
+    followed: Target[];
+    chosen: WebImages[];
+}
+
+/** Shows the renderer's HTML as it comes, without settling its images, which `images.test.ts` covers. */
+async function show(markdown: string, settings = new Settings()): Promise<Shown> {
+    const open = new OpenDocument('C:\\docs\\a.md', settings);
+    open.shown = { kind: 'rendered', ...(await renderMarkdown(markdown)) };
+    const followed: Target[] = [];
+    const chosen: WebImages[] = [];
+    const screen = await render(DocumentView, {
+        document: open,
+        onclose: () => undefined,
+        onfollow: (target) => followed.push(target),
+        onwebimages: (value) => chosen.push(value),
+    });
     screen.container.style.height = '400px';
     screen.container.style.width = '600px';
     await tick();
     const scroller = screen.container.querySelector<HTMLElement>('.scroller');
     if (!scroller) throw new Error('no scrolling area');
-    return { open, scroller };
+    return { open, scroller, container: screen.container, followed, chosen };
 }
 
 async function reload(open: OpenDocument, markdown: string): Promise<void> {
-    open.shown = { kind: 'rendered', html: (await renderMarkdown(markdown)).html };
+    open.shown = { kind: 'rendered', ...(await renderMarkdown(markdown)) };
     await tick();
+}
+
+function clickLink(scroller: HTMLElement, text: string): void {
+    const link = [...scroller.querySelectorAll('a')].find((a) => a.textContent === text);
+    if (!link) throw new Error(`no link ${text}`);
+    link.click();
+}
+
+function buttonNamed(container: HTMLElement, label: string): HTMLButtonElement {
+    const button = [...container.querySelectorAll('button')].find((b) => b.textContent === label);
+    if (!button) throw new Error(`no button ${label}`);
+    return button;
 }
 
 function topOf(scroller: HTMLElement, text: string): number {
@@ -116,4 +147,68 @@ test('APP-5.5 clicking a link in the document never navigates the window', async
         expect(middle.defaultPrevented).toBe(true);
     }
     expect(location.href).not.toContain('example.com');
+});
+
+test('VIEW-3.2 a #heading link scrolls to that heading, found by the id the renderer gave it', async () => {
+    const { scroller } = await show(
+        `[Down](#far-below)\n\n${paragraphs(1, 30)}\n\n## Far below\n\n${paragraphs(31, 40)}`,
+    );
+    clickLink(scroller, 'Down');
+    await tick();
+    const heading = scroller.querySelector('#user-content-far-below');
+    expectNear(heading?.getBoundingClientRect().top ?? NaN, scroller.getBoundingClientRect().top);
+});
+
+test('VIEW-3.2 a footnote’s link scrolls to the footnote', async () => {
+    const { scroller } = await show(`Said[^1].\n\n${paragraphs(1, 30)}\n\n[^1]: The note.`);
+    scroller.querySelector<HTMLAnchorElement>('a[href^="#fn-"]')?.click();
+    await tick();
+    expect(scroller.scrollTop).toBeGreaterThan(0);
+});
+
+test('VIEW-3.1 VIEW-3.3 a link out of the document is followed by the window, resolved against the document', async () => {
+    const { scroller, followed } = await show(
+        '[Web](https://example.com/a) [Mail](mailto:a@example.com) [Next](next.md#a-heading) [Up](../up.md)',
+    );
+    for (const text of ['Web', 'Mail', 'Next', 'Up']) clickLink(scroller, text);
+    expect(followed).toEqual([
+        { kind: 'web', url: 'https://example.com/a' },
+        { kind: 'web', url: 'mailto:a@example.com' },
+        { kind: 'local', path: 'C:\\docs\\next.md', heading: 'user-content-a-heading' },
+        { kind: 'local', path: 'C:\\up.md', heading: undefined },
+    ]);
+});
+
+test('TAB-5.1 until tabs, a middle click follows a link as a click does', async () => {
+    const { scroller, followed } = await show('[Next](next.md)');
+    const link = scroller.querySelector('a');
+    link?.dispatchEvent(new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }));
+    expect(followed).toEqual([{ kind: 'local', path: 'C:\\docs\\next.md', heading: undefined }]);
+});
+
+test('VIEW-4.2 a document with web images asks, with three answers', async () => {
+    const { container, open, chosen } = await show('![Web](https://example.com/a.png)');
+    expect(container.textContent).toContain('This document has images from the web.');
+    buttonNamed(container, 'Always Load').click();
+    buttonNamed(container, "Don't Ask Again").click();
+    expect(chosen).toEqual(['always', 'never']);
+    buttonNamed(container, 'Load Images').click();
+    await tick();
+    expect(open.loadWebImages).toBe(true);
+    expect(container.textContent).not.toContain('This document has images from the web.');
+});
+
+test('VIEW-4.5 with Never load, or Always load, no bar asks', async () => {
+    for (const webImages of ['never', 'always'] as const) {
+        const settings = new Settings();
+        settings.webImages = webImages;
+        const { container } = await show('![Web](https://example.com/a.png)', settings);
+        expect(container.textContent).not.toContain('images from the web');
+        cleanup();
+    }
+});
+
+test('VIEW-4.2 a document without web images doesn’t ask', async () => {
+    const { container } = await show('![Local](a.png)');
+    expect(container.textContent).not.toContain('images from the web');
 });

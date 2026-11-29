@@ -6,11 +6,25 @@
     import '@arkdo/render/document.css';
     import { untrack } from 'svelte';
     import Bar from '../lib/Bar.svelte';
+    import type { WebImages } from '../lib/core.ts';
     import type { OpenDocument } from '../lib/window-state.svelte.ts';
+    import { ID_PREFIX, linkTarget, type Target } from './addresses.ts';
     import { patchDocument } from './patch.ts';
     import { capturePlace, restorePlace } from './place.ts';
 
-    let { document: open, onclose }: { document: OpenDocument; onclose: () => void } = $props();
+    let {
+        document: open,
+        onclose,
+        onfollow,
+        onwebimages,
+    }: {
+        document: OpenDocument;
+        onclose: () => void;
+        /** A link to outside the document was followed (VIEW-3). */
+        onfollow: (target: Target) => void;
+        /** **Always Load** or **Don't Ask Again** in the web images bar (VIEW-4.4). */
+        onwebimages: (value: WebImages) => void;
+    } = $props();
 
     let scroller = $state<HTMLElement>();
     let article = $state<HTMLElement>();
@@ -26,23 +40,66 @@
         });
     });
 
+    // Scrolls to the heading asked for, once the document is shown (VIEW-3.1, VIEW-3.2).
+    $effect(() => {
+        const request = open.scrollTo;
+        if (!request || open.shown?.kind !== 'rendered' || !article || !scroller) return;
+        const [area, target] = [scroller, article];
+        untrack(() => {
+            scrollToHeading(area, target, request.id);
+            open.scrollTo = undefined;
+        });
+    });
+
     /**
-     * A click in the document. A code block's **Copy** button copies its code (VIEW-1.4). A link never navigates the
-     * window, which would leave the app (APP-5.5): until links are handled (M01 T4b), clicking one does nothing.
+     * Scrolls to the element with this id, or a link named so (`<a name>`), or to the top for none. A link written
+     * with the prefix already (`#user-content-x`, copied from GitHub's page) finds its heading too.
+     */
+    function scrollToHeading(area: HTMLElement, target: HTMLElement, id: string | undefined): void {
+        if (id === undefined) {
+            area.scrollTop = 0;
+            return;
+        }
+        const named = (element: Element, name: string) => element.id === name || element.getAttribute('name') === name;
+        const candidates = [...target.querySelectorAll('[id], a[name]')];
+        const unprefixed = id.slice(ID_PREFIX.length);
+        const heading =
+            candidates.find((element) => named(element, id)) ??
+            candidates.find((element) => unprefixed.startsWith(ID_PREFIX) && named(element, unprefixed));
+        heading?.scrollIntoView({ block: 'start' });
+    }
+
+    /**
+     * A click in the document. A link is followed by the app, and never navigates the window, which would leave the
+     * app (APP-5.5). A code block's **Copy** button copies its code (VIEW-1.4).
      */
     function click(event: MouseEvent): void {
         const target = event.target as Element | null;
-        if (target?.closest('a[href]')) {
+        const link = target?.closest('a[href]');
+        if (link) {
             event.preventDefault();
+            follow(link.getAttribute('href') ?? '');
             return;
         }
         const code = target?.closest('.arkdo-copy')?.closest('.arkdo-code')?.querySelector('code');
         if (code) void navigator.clipboard.writeText(code.textContent);
     }
 
-    /** A middle click on a link would open it in a new window. */
+    /**
+     * A middle click on a link would open it in a new window. Until tabs (M01 T6), where it opens a new tab
+     * (TAB-5.1), it follows the link as a click does.
+     */
     function auxclick(event: MouseEvent): void {
-        if ((event.target as Element | null)?.closest('a[href]')) event.preventDefault();
+        const link = (event.target as Element | null)?.closest('a[href]');
+        if (!link) return;
+        event.preventDefault();
+        if (event.button === 1) follow(link.getAttribute('href') ?? '');
+    }
+
+    function follow(href: string): void {
+        const target = linkTarget(href, open.path);
+        if (target.kind === 'heading') open.goToHeading(target.id);
+        else onfollow(target);
     }
 </script>
 
@@ -68,6 +125,17 @@
         />
     {:else if open.shown?.kind === 'plain' && open.shown.reason === 'failed'}
         <Bar kind="danger" message={`This document couldn't be rendered: ${open.shown.error}`} />
+    {/if}
+    {#if open.asksAboutWebImages}
+        <Bar
+            kind="info"
+            message="This document has images from the web."
+            actions={[
+                { label: 'Load Images', run: () => void open.showWebImages() },
+                { label: 'Always Load', run: () => onwebimages('always') },
+                { label: "Don't Ask Again", run: () => onwebimages('never') },
+            ]}
+        />
     {/if}
 
     <div class="scroller" bind:this={scroller}>
@@ -113,5 +181,38 @@
 
     .empty {
         color: var(--doc-muted);
+    }
+
+    /*
+     * An image held back (VIEW-4.2) or missing (VIEW-3.6) is a placeholder (M01-design.md, Document): a dashed box
+     * with an icon and the alt text, inline, or a block 140 px high when the image has a paragraph of its own.
+     */
+    article :global(.arkdo-image-placeholder) {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        max-width: 100%;
+        box-sizing: border-box;
+        padding: 2px 8px;
+        vertical-align: middle;
+        color: var(--doc-muted);
+        background: var(--doc-subtle);
+        border: 1px dashed var(--doc-border);
+        border-radius: 6px;
+        overflow-wrap: anywhere;
+    }
+
+    article :global(.arkdo-image-placeholder[data-block]) {
+        display: flex;
+        justify-content: center;
+        height: 140px;
+    }
+
+    article :global(.arkdo-image-placeholder svg) {
+        flex: none;
+    }
+
+    article :global(.arkdo-image-placeholder[data-image='missing'] svg) {
+        color: var(--alert-caution);
     }
 </style>

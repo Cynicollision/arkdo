@@ -2,7 +2,7 @@
  * The front end's calls into the Rust core. Every Tauri command and event the front end uses has a typed wrapper
  * here, and the fake core in `src/fake/` answers the same commands when the front end runs in a browser.
  */
-import { invoke } from '@tauri-apps/api/core';
+import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -76,6 +76,46 @@ export function inspectPaths(paths: string[]): Promise<{ path: string; kind: Pat
 /** The system's file dialog, filtered to Markdown (FILE-2.1). Resolves to nothing when it's cancelled. */
 export function pickDocuments(): Promise<string[]> {
     return invoke<string[]>('pick_documents');
+}
+
+/** Whether a document's images from the web load (VIEW-4.1, PREF-2.5). */
+export type WebImages = 'ask' | 'always' | 'never';
+
+export interface Settings {
+    webImages: WebImages;
+}
+
+/** The stored settings, and a note if the file couldn't be read, given the first time they're asked for (PREF-3.1). */
+export function getSettings(): Promise<{ settings: Settings; note: string | null }> {
+    return invoke('get_settings');
+}
+
+/** Changes some settings and stores them. Resolves to the settings as stored. */
+export function updateSettings(change: Partial<Settings>): Promise<Settings> {
+    return invoke<Settings>('update_settings', { change });
+}
+
+/** Opens a web or mail link in the system's browser or mail app (VIEW-3.3). The core refuses any other kind. */
+export function openLink(url: string): Promise<void> {
+    return invoke('open_link', { url });
+}
+
+/** Shows a file or folder in the system's file manager, selected (VIEW-3.4, FILE-7). */
+export function revealPath(path: string): Promise<void> {
+    return invoke('reveal_path', { path });
+}
+
+/** What an image on disk turned out to be: let through the asset protocol, not there, or not an image file. */
+export type ImageAccess = 'allowed' | 'missing' | 'notImage';
+
+/** Lets the asset protocol serve these image files (VIEW-3.6), and says what each one is. */
+export function allowImages(paths: string[]): Promise<ImageAccess[]> {
+    return invoke<ImageAccess[]>('allow_images', { paths });
+}
+
+/** The address the asset protocol serves a file at, once {@link allowImages} has let it through. */
+export function assetUrl(path: string): string {
+    return convertFileSrc(path);
 }
 
 /** The menu bar's items that the front end handles, by id (`src-tauri/src/menu.rs`). */

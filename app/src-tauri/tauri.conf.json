@@ -13,6 +13,7 @@
         "windows": [
             {
                 "label": "main",
+                "create": false,
                 "title": "Arkdo",
                 "width": 1100,
                 "height": 800,
@@ -21,12 +22,16 @@
             }
         ],
         "security": {
+            "assetProtocol": {
+                "enable": true,
+                "scope": []
+            },
             "csp": {
                 "default-src": "'self'",
                 "script-src": "'self'",
                 "style-src": "'self'",
                 "style-src-attr": "'unsafe-inline'",
-                "img-src": "'self' data:",
+                "img-src": "'self' data: asset: http://asset.localhost https:",
                 "font-src": "'self'",
                 "connect-src": "ipc: http://ipc.localhost",
                 "object-src": "'none'",
@@ -39,7 +44,7 @@
                 "script-src": "'self'",
                 "style-src": "'self' 'unsafe-inline'",
                 "style-src-attr": "'unsafe-inline'",
-                "img-src": "'self' data:",
+                "img-src": "'self' data: asset: http://asset.localhost https:",
                 "font-src": "'self'",
                 "connect-src": "'self' ipc: http://ipc.localhost ws://localhost:5173",
                 "object-src": "'none'",
