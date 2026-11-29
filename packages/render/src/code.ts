@@ -20,6 +20,14 @@ import { octicon } from './octicons.ts';
 export const THEME = 'github-light-default';
 
 /**
+ * How long Shiki may take over one line, in milliseconds. Past it, Shiki stops and colors the rest of the line wrongly.
+ * The first line in a language also compiles the grammar's regular expressions, which on a busy or slow computer can
+ * take longer than Shiki's default of half a second. Rendering runs in a worker, so a slow line never holds up the
+ * window.
+ */
+export const TOKENIZE_TIME_LIMIT = 5000;
+
+/**
  * The token colors of GitHub's light theme, by the class each becomes. `code.test.ts` checks that the dark theme
  * gives every token of a class the same color, so one class serves both.
  */
@@ -105,7 +113,11 @@ export function rehypeCode() {
 function highlight(shiki: HighlighterCore, source: string, lang: string): ElementContent[] {
     let lines: ThemedToken[][];
     try {
-        lines = shiki.codeToTokens(source.replace(/\n$/, ''), { lang, theme: THEME }).tokens;
+        lines = shiki.codeToTokens(source.replace(/\n$/, ''), {
+            lang,
+            theme: THEME,
+            tokenizeTimeLimit: TOKENIZE_TIME_LIMIT,
+        }).tokens;
     } catch {
         return [{ type: 'text', value: source }];
     }
