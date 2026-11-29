@@ -26,9 +26,15 @@
     margin-bottom: 0 !important;
 }
 
-.arkdo-document :is(p, blockquote, ul, ol, dl, table, pre, details, .markdown-alert, .arkdo-mermaid) {
+.arkdo-document
+    :is(p, blockquote, ul, ol, dl, table, pre, details, .markdown-alert, .arkdo-mermaid, .arkdo-code, .arkdo-math) {
     margin-top: 0;
     margin-bottom: 16px;
+}
+
+/* A code block or failed display math keeps its spacing on its wrapper, so the first and last child rules apply. */
+.arkdo-document :is(.arkdo-code, .arkdo-math) > pre {
+    margin-bottom: 0;
 }
 
 /* Headings */
@@ -357,7 +363,6 @@
 
 /* Math (VIEW-1.5). Display math scrolls sideways within itself when it's wider than the document (VIEW-2.4). */
 .arkdo-document .arkdo-math {
-    margin-bottom: 16px;
     overflow-x: auto;
     overflow-y: hidden;
 }

@@ -39,6 +39,7 @@ const pairs: [text: string, background: string][] = [
     ['--code-string', '--doc-subtle'],
     ['--code-invalid', '--doc-subtle'],
     ['--alert-caution', '--doc-subtle'],
+    ['--alert-caution', '--doc-code-inline'],
     ['--ui-fg', '--bar-info'],
     ['--ui-fg', '--bar-warn'],
     ['--ui-fg', '--bar-danger'],

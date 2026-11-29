@@ -40,6 +40,31 @@ $$
         expect(html).toMatch(/<pre class="arkdo-math-error" title="KaTeX parse error: [^"]+">\\left\( x<\/pre>/);
     });
 
+    test('$$…$$ within a line is display math, spaces inside it or not', async () => {
+        for (const markdown of ['$$ a + b $$', 'Text $$a + b$$ more.']) {
+            const { html } = await render(markdown);
+            expect(html, markdown).toContain('<span class="katex-display">');
+            expect(html, markdown).not.toContain('$$');
+        }
+    });
+
+    test("a price that runs across a quote's lines stays text, without the quote's marker", async () => {
+        const { html } = await render('> It costs $5\n> and $10.');
+        expect(html).toContain('<p data-line="1">It costs $5\nand $10.</p>');
+    });
+
+    test('an escaped \\$ beside inline code is a dollar sign, not math', async () => {
+        const { html } = await render('x \\$`y`\\$ z');
+        expect(html).toBe('<p data-line="1">x $<code>y</code>$ z</p>');
+    });
+
+    test('APP-5.3 math cannot make anything larger than the size limit', async () => {
+        const { html } = await render('$\\rule{100000em}{1em}$ $\\hspace{100000em}$');
+        const sizes = [...html.matchAll(/(?:width|margin-right):(-?[\d.]+)em/g)].map(([, size]) => Number(size));
+        expect(sizes.length).toBeGreaterThan(0);
+        expect(Math.max(...sizes)).toBeLessThanOrEqual(50);
+    });
+
     test('APP-5.3 math cannot add links or HTML, and colors come from the design tokens', async () => {
         const { html } = await render(
             String.raw`$\href{https://example.com}{x}$ $\htmlId{a}{y}$ $\url{https://e.com}$`,
