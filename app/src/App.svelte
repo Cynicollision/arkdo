@@ -4,9 +4,10 @@
     import Bar from './lib/Bar.svelte';
     import { onDocumentChanged, onDrop, onMenu, pickDocuments, setWindowTitle, startupPaths } from './lib/core.ts';
     import { shortcutFor, type Action } from './lib/shortcuts.ts';
+    import { Settings } from './lib/settings.svelte.ts';
     import { WindowState } from './lib/window-state.svelte.ts';
 
-    const windowState = new WindowState();
+    const windowState = new WindowState(new Settings());
     /** Why the window couldn't start, if it couldn't. */
     let failed = $state<string>();
 
@@ -34,6 +35,16 @@
         run(action);
     }
 
+    /** Why the settings couldn't be read, until it's dismissed (PREF-3.1). */
+    let settingsNote = $state<string>();
+
+    /** The settings come first, so a document never shows with the wrong ones. Settings that can't be read never stop it. */
+    async function loadSettings(): Promise<void> {
+        settingsNote = await windowState.settings
+            .load()
+            .catch((error: unknown) => `Your settings couldn't be read (${String(error)}), so the defaults are used.`);
+    }
+
     onMount(() => {
         let unmounted = false;
         let stops: (() => void)[] = [];
@@ -45,7 +56,7 @@
             .then((unlisten) => {
                 stops = unlisten;
                 if (unmounted) stops.forEach((stop) => stop());
-                else return startupPaths().then((paths) => windowState.open(paths));
+                else return loadSettings().then(() => startupPaths().then((paths) => windowState.open(paths)));
             })
             .catch((error: unknown) => (failed = String(error)));
         return () => {
@@ -65,12 +76,20 @@
     {#if failed !== undefined}
         <Bar kind="danger" message={`The app's core didn't answer: ${failed}`} />
     {/if}
+    {#if settingsNote !== undefined}
+        <Bar kind="warn" message={settingsNote} dismiss={() => (settingsNote = undefined)} />
+    {/if}
     {#if windowState.notice !== undefined}
         <Bar kind="info" message={windowState.notice} dismiss={() => (windowState.notice = undefined)} />
     {/if}
     {#if windowState.document}
         {#key windowState.document}
-            <DocumentView document={windowState.document} onclose={() => windowState.close()} />
+            <DocumentView
+                document={windowState.document}
+                onclose={() => windowState.close()}
+                onfollow={(target) => void windowState.follow(target)}
+                onwebimages={(value) => void windowState.setWebImages(value)}
+            />
         {/key}
     {:else}
         <!-- Home takes this place in M01 T8. -->

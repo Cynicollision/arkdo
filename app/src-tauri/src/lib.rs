@@ -4,11 +4,16 @@
 //! named in [`events`]. No command writes, moves or deletes the user's files (APP-5.4).
 
 mod document;
+mod links;
 mod menu;
 mod paths;
+mod settings;
 mod watch;
 
 use serde::Serialize;
+use std::sync::Mutex;
+use tauri::webview::NewWindowResponse;
+use tauri::{Manager, WebviewWindowBuilder};
 
 /// The app's name and version, as this core was built with them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -36,7 +41,9 @@ pub mod events {
 mod commands {
     use super::AppInfo;
     use crate::document::{self, Document, ReadError};
+    use crate::links::{self, ImageAccess};
     use crate::paths::{self, InspectedPath};
+    use crate::settings::{self, Settings, SettingsChange};
     use crate::watch::{FileWatcher, watch_file};
     use serde::Serialize;
     use std::collections::HashMap;
@@ -52,6 +59,9 @@ mod commands {
     /// The watchers of the documents open in the window, by the path the front end gave.
     #[derive(Default)]
     pub struct Watchers(pub Mutex<HashMap<String, FileWatcher>>);
+
+    /// The settings file, read once at startup (PREF).
+    pub struct SettingsStore(pub Mutex<settings::Store>);
 
     #[derive(Debug, Clone, Serialize)]
     pub struct DocumentChanged {
@@ -140,6 +150,70 @@ mod commands {
             .expect("the watchers' lock isn't poisoned")
     }
 
+    /// The settings, and a note if the file couldn't be read, said the first time they're asked for (PREF-3.1).
+    #[derive(Debug, Clone, Serialize)]
+    pub struct LoadedSettings {
+        pub settings: Settings,
+        pub note: Option<String>,
+    }
+
+    #[tauri::command]
+    pub fn get_settings(store: State<'_, SettingsStore>) -> LoadedSettings {
+        let mut store = store.0.lock().expect("the settings' lock isn't poisoned");
+        LoadedSettings {
+            settings: store.settings(),
+            note: store.take_note(),
+        }
+    }
+
+    /// Changes some settings and stores them, off the main thread (APP-4.1).
+    #[tauri::command]
+    pub async fn update_settings(app: AppHandle, change: SettingsChange) -> Result<Settings, String> {
+        tauri::async_runtime::spawn_blocking(move || {
+            let store = app.state::<SettingsStore>();
+            let mut store = store.0.lock().expect("the settings' lock isn't poisoned");
+            store.update(change).map_err(|error| error.to_string())
+        })
+        .await
+        .map_err(|error| error.to_string())?
+    }
+
+    /// Opens a web or mail link in the system's default browser or mail app (VIEW-3.3). Any other kind of address
+    /// does nothing, so a document's link can never start a program.
+    #[tauri::command]
+    pub fn open_link(url: String) -> Result<(), String> {
+        let url = links::web_link(&url).ok_or("Only web and mail links open outside Arkdo")?;
+        tauri_plugin_opener::open_url(url.as_str(), None::<&str>).map_err(|error| error.to_string())
+    }
+
+    /// Shows a file or folder in the system's file manager, selected, rather than opening it (VIEW-3.4, FILE-7).
+    #[tauri::command]
+    pub async fn reveal_path(path: PathBuf) -> Result<(), String> {
+        tauri::async_runtime::spawn_blocking(move || tauri_plugin_opener::reveal_item_in_dir(&path))
+            .await
+            .map_err(|error| error.to_string())?
+            .map_err(|error| error.to_string())
+    }
+
+    /// Lets the asset protocol serve a document's images on disk, each file on its own and only image files
+    /// (VIEW-3.6), and says what each one is. Files already let through stay so while the app runs.
+    #[tauri::command]
+    pub async fn allow_images(app: AppHandle, paths: Vec<PathBuf>) -> Vec<ImageAccess> {
+        tauri::async_runtime::spawn_blocking(move || {
+            let scope = app.asset_protocol_scope();
+            paths
+                .iter()
+                .map(|path| match links::image_file(path) {
+                    Ok(real) if scope.allow_file(&real).is_ok() => ImageAccess::Allowed,
+                    Ok(_) => ImageAccess::Missing,
+                    Err(access) => access,
+                })
+                .collect()
+        })
+        .await
+        .unwrap_or_default()
+    }
+
     /// The system's file dialog, filtered to Markdown, for **Open File…** (FILE-2.1). Nothing chosen is an empty list.
     /// It belongs to the window, so the window waits while it's open, and it waits on a thread of its own rather than
     /// one of the async runtime's.
@@ -170,7 +244,10 @@ pub fn run() {
         .manage(commands::StartupPaths(startup))
         .manage(commands::Watchers::default())
         .setup(|app| {
+            let settings = app.path().app_config_dir()?.join("settings.json");
+            app.manage(commands::SettingsStore(Mutex::new(settings::Store::load(settings))));
             menu::install(app.handle())?;
+            open_main_window(app)?;
             Ok(())
         })
         .on_menu_event(menu::handle)
@@ -182,9 +259,34 @@ pub fn run() {
             commands::watch_document,
             commands::unwatch_document,
             commands::pick_documents,
+            commands::get_settings,
+            commands::update_settings,
+            commands::open_link,
+            commands::reveal_path,
+            commands::allow_images,
         ])
         .run(tauri::generate_context!())
         .expect("failed to run Arkdo");
+}
+
+/// Opens the main window from its configuration, which doesn't create it itself (`create: false`), so it can be
+/// guarded: the window only ever shows the app's own pages, and a document can't open another window (APP-5.5).
+/// The document view handles every link itself, so this only catches what gets past it.
+fn open_main_window(app: &tauri::App) -> tauri::Result<()> {
+    let config = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|window| window.label == "main")
+        .cloned()
+        .expect("tauri.conf.json configures the main window");
+    let dev_server = app.config().build.dev_url.clone().filter(|_| tauri::is_dev());
+    WebviewWindowBuilder::from_config(app.handle(), &config)?
+        .on_navigation(move |url| links::is_app_page(url, dev_server.as_ref()))
+        .on_new_window(|_, _| NewWindowResponse::Deny)
+        .build()?;
+    Ok(())
 }
 
 #[cfg(test)]

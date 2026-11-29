@@ -43,6 +43,9 @@ The libraries below are the ones Arkdo uses directly. Each brings in libraries o
 | notify-debouncer-full | 0.8.0 | MIT or Apache-2.0, used under MIT | https://github.com/notify-rs/notify | Gathers a save's file system events into one change |
 | `tauri-plugin-dialog` | 2.8.4 | Apache-2.0 or MIT, used under MIT | https://github.com/tauri-apps/plugins-workspace | The system's file dialog, for **Open File…** |
 | rfd | 0.17.2 | MIT | https://github.com/PolyMeilex/rfd | The dialog plugin's file dialogs |
+| `tauri-plugin-opener` | 2.7.3 | Apache-2.0 or MIT, used under MIT | https://github.com/tauri-apps/plugins-workspace | Opens web and mail links in the system's apps, and shows a linked file in the file manager |
+| open | 5.4.5 | MIT | https://github.com/Byron/open-rs | The opener plugin's way of handing a link to the system |
+| serde_json | 1.0.154 | MIT or Apache-2.0, used under MIT | https://github.com/serde-rs/json | Reads and writes the settings file |
 
 The app's icon was drawn for Arkdo, and is under Arkdo's MIT licence.
 
@@ -50,12 +53,13 @@ The app's icon was drawn for Arkdo, and is under Arkdo's MIT licence.
 
 ### MIT
 
-Tauri, wry, `@tauri-apps/api`, `tauri-plugin-dialog`, Svelte, serde, Octicons, morphdom, notify-debouncer-full, rfd, Shiki, oniguruma-to-es, KaTeX, and unified with the remark, rehype and syntax-tree libraries above, are used under the MIT licence, with these copyright notices:
+Tauri, wry, `@tauri-apps/api`, `tauri-plugin-dialog`, `tauri-plugin-opener`, open, Svelte, serde, serde_json, Octicons, morphdom, notify-debouncer-full, rfd, Shiki, oniguruma-to-es, KaTeX, and unified with the remark, rehype and syntax-tree libraries above, are used under the MIT licence, with these copyright notices:
 
-- Tauri, `@tauri-apps/api` and `tauri-plugin-dialog`: Copyright (c) 2017 - Present Tauri Apps Contributors
+- Tauri, `@tauri-apps/api`, `tauri-plugin-dialog` and `tauri-plugin-opener`: Copyright (c) 2017 - Present Tauri Apps Contributors
 - wry: Copyright (c) 2020-2023 Ngo Iok Ui & Tauri Programme within The Commons Conservancy
 - Svelte: Copyright (c) 2016-2026 Svelte Contributors
-- serde: the serde authors (its licence file names no holder)
+- serde and serde_json: the serde authors (their licence files name no holder)
+- open: Copyright (c) 2015 Sebastian Thiel
 - Octicons: Copyright (c) 2026 GitHub Inc.
 - morphdom: Copyright (c) Patrick Steele-Idem
 - notify-debouncer-full: Copyright (c) 2023 Notify Contributors

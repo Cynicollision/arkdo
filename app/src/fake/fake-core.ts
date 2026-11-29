@@ -5,8 +5,16 @@
  * hears about it as it would from the real core.
  */
 import { emit } from '@tauri-apps/api/event';
-import { mockIPC, mockWindows } from '@tauri-apps/api/mocks';
-import type { AppInfo, DocumentChanged, DocumentText, PathKind, ReadError } from '../lib/core.ts';
+import { mockConvertFileSrc, mockIPC, mockWindows } from '@tauri-apps/api/mocks';
+import type {
+    AppInfo,
+    DocumentChanged,
+    DocumentText,
+    ImageAccess,
+    PathKind,
+    ReadError,
+    Settings,
+} from '../lib/core.ts';
 
 export const fakeAppInfo: AppInfo = { name: 'Arkdo', version: '0.0.0-fake' };
 
@@ -37,6 +45,11 @@ let dialogs = 0;
 let title = '';
 let unreadable = new Map<string, string>();
 let delays = new Map<string, number>();
+let settings: Settings = { webImages: 'ask' };
+let settingsNote: string | undefined;
+let settingsFail: string | undefined;
+let opened: string[] = [];
+let revealed: string[] = [];
 
 export interface FakeCoreOptions {
     /** The files on the fake disk, by path. */
@@ -45,6 +58,12 @@ export interface FakeCoreOptions {
     startupPaths?: string[];
     /** What the file dialog answers (FILE-2.1). */
     picks?: string[];
+    /** The stored settings (PREF). */
+    settings?: Partial<Settings>;
+    /** Why the settings file couldn't be read, said the first time they're asked for (PREF-3.1). */
+    settingsNote?: string;
+    /** Makes storing a setting fail with this reason. */
+    settingsFail?: string;
 }
 
 export function installFakeCore(options: FakeCoreOptions = {}): void {
@@ -61,9 +80,32 @@ export function installFakeCore(options: FakeCoreOptions = {}): void {
     title = '';
     unreadable = new Map();
     delays = new Map();
+    settings = { webImages: 'ask', ...options.settings };
+    settingsNote = options.settingsNote;
+    settingsFail = options.settingsFail;
+    opened = [];
+    revealed = [];
     mockWindows('main');
+    mockConvertFileSrc('windows');
     mockIPC(answerLater, { shouldMockEvents: true });
 }
+
+/** The settings as the fake core stores them. */
+export function fakeSettings(): Settings {
+    return settings;
+}
+
+/** The web and mail links opened in the system's apps (VIEW-3.3), in order. */
+export function fakeOpenedLinks(): readonly string[] {
+    return opened;
+}
+
+/** The paths shown in the file manager (VIEW-3.4), in order. */
+export function fakeRevealed(): readonly string[] {
+    return revealed;
+}
+
+const IMAGE = /\.(apng|avif|bmp|gif|ico|jpe?g|png|svg|tif|webp)$/i;
 
 /** How many times the file dialog has been opened. */
 export function fakeDialogsOpened(): number {
@@ -112,6 +154,7 @@ function isMarkdown(path: string): boolean {
 
 function kindOf(path: string): PathKind {
     if (files.has(path)) return isMarkdown(path) ? 'document' : 'other';
+    if (path.endsWith('\\')) return kindOf(path.slice(0, -1));
     if ([...files.keys()].some((file) => file.startsWith(`${path}\\`))) return 'folder';
     return 'missing';
 }
@@ -157,6 +200,32 @@ function answer(command: string, args: unknown): unknown {
         case 'unwatch_document':
             if (path !== undefined) watched.delete(path);
             return null;
+        case 'get_settings': {
+            const note = settingsNote ?? null;
+            settingsNote = undefined;
+            return { settings, note };
+        }
+        case 'update_settings': {
+            if (settingsFail !== undefined) throw settingsFail;
+            const { change } = args as { change: Partial<Settings> };
+            settings = { ...settings, ...change };
+            return settings;
+        }
+        case 'open_link': {
+            const { url } = args as { url: string };
+            if (!/^(https?|mailto):/i.test(url)) throw 'Only web and mail links open outside Arkdo';
+            opened.push(url);
+            return null;
+        }
+        case 'reveal_path':
+            if (path === undefined || kindOf(path) === 'missing') throw 'The path was not found';
+            revealed.push(path);
+            return null;
+        case 'allow_images':
+            return (paths ?? []).map((image): ImageAccess => {
+                if (!files.has(image)) return 'missing';
+                return IMAGE.test(image) ? 'allowed' : 'notImage';
+            });
         case 'plugin:window|set_title':
             title = String((args as { value?: unknown }).value);
             return null;

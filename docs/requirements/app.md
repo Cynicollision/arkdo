@@ -48,10 +48,10 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 | ID | Requirement | Status |
 |---|---|---|
 | APP-5.1 | The app shall have no telemetry, analytics, crash reporting or accounts. | Planned |
-| APP-5.2 | The app shall make no network request except the update check (APP-7.4, which can be turned off) and web images the user has allowed (VIEW-4). | Planned |
-| APP-5.3 | Nothing in a document shall run code: scripts, event handlers, embedded styles, iframes, objects and forms are removed before it's shown, and Mermaid runs in its strict mode (DIAG-1.4). | Planned |
+| APP-5.2 | The app shall make no network request except the update check (APP-7.4, which can be turned off) and web images the user has allowed (VIEW-4). | Implemented |
+| APP-5.3 | Nothing in a document shall run code: scripts, event handlers, embedded styles, iframes, objects and forms are removed before it's shown, and Mermaid runs in its strict mode (DIAG-1.4). | Implemented |
 | APP-5.4 | The app shall never write, move, rename or delete the user's files. It writes only its own settings, recents and session. | Implemented |
-| APP-5.5 | Nothing in a document shall navigate the app's window away from the app. Web links open in the default browser (VIEW-3.3). | Planned |
+| APP-5.5 | Nothing in a document shall navigate the app's window away from the app. Web links open in the default browser (VIEW-3.3). | Implemented |
 
 ## APP-6 It says what it is and credits what it uses
 
@@ -90,4 +90,5 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 
 - **The menus have only File**, with **Open File…** and **Exit** (APP-3.1). The rest arrive with the tasks that build them, from M01 T4c.
 - **The title has no folder** until folders open (M01 T7), so it's `file.md — Arkdo` or `Arkdo` (APP-2.1).
+- **Mermaid comes with M01 T5**, which runs it in its strict mode (APP-5.3, DIAG-1.4). Until then a diagram shows as its source.
 - **Only reading and watching a document are off the main thread so far** (APP-4.1). Scanning a folder and searching come with M01 T7 and M02.

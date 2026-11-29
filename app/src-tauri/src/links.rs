@@ -1,0 +1,138 @@
+//! Where a document's links and images lead outside the document view: web and mail links open in the system's
+//! default app (VIEW-3.3), images on disk are let through the asset protocol one file at a time (VIEW-3.6), and
+//! nothing navigates the app's own window away from the app (APP-5.5).
+
+use serde::Serialize;
+use std::path::{Path, PathBuf};
+use tauri::Url;
+
+/// The schemes a link may open outside the app (VIEW-3.3). Anything else does nothing.
+const OPENED_SCHEMES: [&str; 3] = ["http", "https", "mailto"];
+
+/// The extensions of the files an image in a document may load (VIEW-3.6). A document can name any file as an
+/// image, so only these are let through the asset protocol.
+const IMAGE_EXTENSIONS: [&str; 11] = [
+    "apng", "avif", "bmp", "gif", "ico", "jpeg", "jpg", "png", "svg", "tif", "webp",
+];
+
+/// A web or mail link, read the way a browser would and written out again, or nothing if it's any other kind. What
+/// comes back is always a URL with one of [`OPENED_SCHEMES`], so the system can't take it for a program to run.
+pub fn web_link(address: &str) -> Option<Url> {
+    let url = Url::parse(address).ok()?;
+    OPENED_SCHEMES.contains(&url.scheme()).then_some(url)
+}
+
+/// What an image in a document turned out to be.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ImageAccess {
+    /// An image file, which the asset protocol now serves.
+    Allowed,
+    /// Nothing is there, or it can't be reached.
+    Missing,
+    /// A file that isn't an image, or a folder, which the asset protocol doesn't serve.
+    NotImage,
+}
+
+/// Where an image in a document really is, following links, if it's an image file. The extension that counts is
+/// the real file's, so a link named `a.png` to a file that isn't an image isn't let through.
+pub fn image_file(path: &Path) -> Result<PathBuf, ImageAccess> {
+    let real = path.canonicalize().map_err(|_| ImageAccess::Missing)?;
+    if !real.is_file() || !is_image(&real) {
+        return Err(ImageAccess::NotImage);
+    }
+    Ok(real)
+}
+
+fn is_image(path: &Path) -> bool {
+    path.extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| IMAGE_EXTENSIONS.contains(&extension.to_ascii_lowercase().as_str()))
+}
+
+/// Whether the window may show this address: only the app's own pages, from its build or, in development, from the
+/// dev server (APP-5.5).
+pub fn is_app_page(url: &Url, dev_server: Option<&Url>) -> bool {
+    let host = url.host_str();
+    match url.scheme() {
+        // The Mac's webview, and Linux's, serve the app as tauri://localhost.
+        "tauri" => host == Some("localhost"),
+        // Windows' serves it as http://tauri.localhost, or https:// with `useHttpsScheme`.
+        "http" | "https" if host == Some("tauri.localhost") => true,
+        _ => dev_server.is_some_and(|dev| dev.origin() == url.origin()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn view_3_3_opens_only_web_and_mail_links() {
+        for address in [
+            "https://example.com/a?b#c",
+            "http://example.com",
+            "mailto:someone@example.com",
+        ] {
+            assert!(web_link(address).is_some(), "{address}");
+        }
+        for address in [
+            "file:///C:/Windows/notepad.exe",
+            "C:\\Windows\\notepad.exe",
+            "javascript:alert(1)",
+            "ms-settings:privacy",
+            "vscode://file/a",
+            "notepad.exe",
+            "",
+        ] {
+            assert!(web_link(address).is_none(), "{address}");
+        }
+    }
+
+    #[test]
+    fn view_3_3_writes_the_link_out_again_as_a_url() {
+        let url = web_link(" https://example.com/a b").expect("a web link");
+        assert_eq!(url.as_str(), "https://example.com/a%20b");
+    }
+
+    #[test]
+    fn view_3_6_lets_through_only_image_files() {
+        let dir = tempfile::tempdir().expect("dir");
+        let image = dir.path().join("a.PNG");
+        let other = dir.path().join("secret.txt");
+        fs::write(&image, "").expect("write");
+        fs::write(&other, "").expect("write");
+        assert_eq!(image_file(&image), Ok(image.canonicalize().expect("real path")));
+        assert_eq!(image_file(&other), Err(ImageAccess::NotImage));
+        assert_eq!(image_file(dir.path()), Err(ImageAccess::NotImage));
+        assert_eq!(image_file(&dir.path().join("gone.png")), Err(ImageAccess::Missing));
+    }
+
+    #[test]
+    fn view_3_6_resolves_a_path_up_a_folder() {
+        let dir = tempfile::tempdir().expect("dir");
+        fs::create_dir(dir.path().join("docs")).expect("mkdir");
+        let image = dir.path().join("a.svg");
+        fs::write(&image, "").expect("write");
+        let up = dir.path().join("docs").join("..").join("a.svg");
+        assert_eq!(image_file(&up), Ok(image.canonicalize().expect("real path")));
+    }
+
+    #[test]
+    fn app_5_5_allows_only_the_apps_own_pages() {
+        let dev = Url::parse("http://localhost:5173").expect("url");
+        let allowed =
+            |address: &str, dev_server: Option<&Url>| is_app_page(&Url::parse(address).expect("url"), dev_server);
+        assert!(allowed("tauri://localhost/index.html", None));
+        assert!(allowed("http://tauri.localhost/", None));
+        assert!(allowed("https://tauri.localhost/", None));
+        assert!(allowed("http://localhost:5173/index.html", Some(&dev)));
+        assert!(!allowed("http://localhost:5173/", None));
+        assert!(!allowed("http://localhost:8080/", Some(&dev)));
+        assert!(!allowed("https://example.com/", Some(&dev)));
+        assert!(!allowed("file:///C:/docs/a.md", None));
+        assert!(!allowed("tauri://example.com/", None));
+        assert!(!allowed("http://tauri.localhost.example.com/", None));
+    }
+}

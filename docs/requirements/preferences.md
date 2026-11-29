@@ -25,8 +25,8 @@ The Preferences window and the settings it gathers. Each setting's behavior is s
 
 | ID | Requirement | Status |
 |---|---|---|
-| PREF-3.1 | A settings file that can't be read shall be set aside and the defaults used, with a one-line note saying so. The app always starts. | Planned |
-| PREF-3.2 | Settings shall be stored with a version number, so a newer Arkdo can read an older version's settings without losing any. | Planned |
+| PREF-3.1 | A settings file that can't be read shall be set aside and the defaults used, with a one-line note saying so. The app always starts. | Implemented |
+| PREF-3.2 | Settings shall be stored with a version number, so a newer Arkdo can read an older version's settings without losing any. | Implemented |
 
 ## Notes
 

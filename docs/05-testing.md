@@ -21,7 +21,7 @@ Chromium is the engine behind WebView2 on Windows and WebKit is the one behind W
 
 The renderer's tests run the same file in Node and in both browsers, since `@arkdo/render` runs in each (in Node for tests, in the page or a worker in the app). Its output is checked through fixtures (VIEW-1.9): each `packages/render/fixtures/*.md` beside the HTML Arkdo renders for it, in a `.html` of the same name, run by `fixtures.test.ts`.
 
-- **Adding one.** Write the `.md`, then `npx vitest run --project render-node -u` writes its `.html`. Compare it with GitHub's rendering of the same file, in a repository or a gist, and in the renderer's preview ([04-development.md](04-development.md), Try it). Fix each difference, or list it under Known gaps in `docs/requirements/view.md` if it's kept on purpose.
+- **Adding one.** Write the `.md`, then `npx vitest run --project render-node -u` writes its `.html`. Compare it with GitHub's rendering of the same file, in a repository or a gist, and in the app (`npm run dev:web` links to every fixture, [04-development.md](04-development.md), Try it). Fix each difference, or list it under Known gaps in `docs/requirements/view.md` if it's kept on purpose.
 - **After changing the renderer,** the same command rewrites the expected files. Read their diff before committing: each change is a change to how documents render.
 - **GitHub is the reference, not a dependency.** The tests never fetch from GitHub or keep its HTML.
 
