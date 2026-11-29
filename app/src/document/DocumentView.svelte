@@ -26,11 +26,23 @@
         });
     });
 
-    /** A code block's **Copy** button copies its code (VIEW-1.4). */
-    function copyCode(event: MouseEvent): void {
-        const button = (event.target as Element | null)?.closest('.arkdo-copy');
-        const code = button?.closest('.arkdo-code')?.querySelector('code');
+    /**
+     * A click in the document. A code block's **Copy** button copies its code (VIEW-1.4). A link never navigates the
+     * window, which would leave the app (APP-5.5): until links are handled (M01 T4b), clicking one does nothing.
+     */
+    function click(event: MouseEvent): void {
+        const target = event.target as Element | null;
+        if (target?.closest('a[href]')) {
+            event.preventDefault();
+            return;
+        }
+        const code = target?.closest('.arkdo-copy')?.closest('.arkdo-code')?.querySelector('code');
         if (code) void navigator.clipboard.writeText(code.textContent);
+    }
+
+    /** A middle click on a link would open it in a new window. */
+    function auxclick(event: MouseEvent): void {
+        if ((event.target as Element | null)?.closest('a[href]')) event.preventDefault();
     }
 </script>
 
@@ -62,7 +74,7 @@
         {#if open.shown?.kind === 'rendered'}
             <!-- The renderer's HTML is sanitized (APP-5.3), and patched in by patchDocument. -->
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-            <article class="arkdo-document" bind:this={article} onclick={copyCode}></article>
+            <article class="arkdo-document" bind:this={article} onclick={click} onauxclick={auxclick}></article>
         {:else if open.shown?.kind === 'plain'}
             <article class="arkdo-document"><pre class="plain">{open.shown.text}</pre></article>
         {:else if open.shown?.kind === 'empty'}

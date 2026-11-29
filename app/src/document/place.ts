@@ -29,7 +29,8 @@ export function capturePlace(scroller: HTMLElement, article: HTMLElement): Place
     const top = scroller.getBoundingClientRect().top;
     let anchor: { block: HTMLElement; rect: DOMRect } | undefined;
     // In document order an outer block comes before the blocks inside it, so the last one holding the top is the
-    // deepest. Without one holding it (the top is in a gap), the first block below it is the place.
+    // deepest. When the top is in a gap, the first block below it is the place, even inside a block holding the top
+    // (a gap between a list's items), since the outer block's text changes whenever any item does.
     for (const block of blocks(article)) {
         const rect = block.getBoundingClientRect();
         if (rect.bottom <= top) continue;
@@ -37,7 +38,7 @@ export function capturePlace(scroller: HTMLElement, article: HTMLElement): Place
             anchor = { block, rect };
             continue;
         }
-        anchor ??= { block, rect };
+        if (!anchor || anchor.block.contains(block)) anchor = { block, rect };
         break;
     }
     if (!anchor) return undefined;

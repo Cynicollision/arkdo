@@ -35,6 +35,7 @@ let startup: string[] = [];
 let picks: string[] = [];
 let title = '';
 let unreadable = new Map<string, string>();
+let delays = new Map<string, number>();
 
 export interface FakeCoreOptions {
     /** The files on the fake disk, by path. */
@@ -57,8 +58,9 @@ export function installFakeCore(options: FakeCoreOptions = {}): void {
     picks = options.picks ?? [];
     title = '';
     unreadable = new Map();
+    delays = new Map();
     mockWindows('main');
-    mockIPC(answer, { shouldMockEvents: true });
+    mockIPC(answerLater, { shouldMockEvents: true });
 }
 
 /** Writes a file on the fake disk, as an editor saving it would. */
@@ -83,6 +85,11 @@ export function fakeTitle(): string {
     return title;
 }
 
+/** Makes the commands named answer after `ms` milliseconds, for calls made from now on, as a slow disk would. */
+export function setFakeDelay(command: string, ms: number): void {
+    delays.set(command, ms);
+}
+
 /** The documents the front end is watching. */
 export function fakeWatched(): ReadonlySet<string> {
     return watched;
@@ -100,6 +107,17 @@ function kindOf(path: string): PathKind {
     if (files.has(path)) return isMarkdown(path) ? 'document' : 'other';
     if ([...files.keys()].some((file) => file.startsWith(`${path}\\`))) return 'folder';
     return 'missing';
+}
+
+async function answerLater(command: string, args: unknown): Promise<unknown> {
+    const delay = delays.get(command) ?? 0;
+    if (delay > 0) {
+        // The answer is what the fake disk holds when the call is made, as a read that started then would see.
+        const answered = (async () => answer(command, args))();
+        await new Promise((resolve) => setTimeout(resolve, delay));
+        return answered;
+    }
+    return answer(command, args);
 }
 
 function answer(command: string, args: unknown): unknown {

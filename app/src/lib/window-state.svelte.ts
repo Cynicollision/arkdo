@@ -60,9 +60,22 @@ export class OpenDocument {
             await this.#show(version, text, size);
         } catch (error) {
             if (version !== this.#version) return;
-            if (isReadError(error) && error.kind === 'notFound') this.deleted = true;
-            else this.readError = isReadError(error) && error.kind === 'unreadable' ? error.message : String(error);
+            if (isReadError(error) && error.kind === 'notFound') this.markDeleted();
+            else {
+                this.deleted = false;
+                this.readError = isReadError(error) && error.kind === 'unreadable' ? error.message : String(error);
+            }
         }
+    }
+
+    /**
+     * The file was deleted or moved: what's shown stays, under a banner (FILE-6.3). A read still running is
+     * outdated by it, so it can't clear the banner when it finishes.
+     */
+    markDeleted(): void {
+        this.#version++;
+        this.deleted = true;
+        this.readError = undefined;
     }
 
     async showAnyway(): Promise<void> {
@@ -90,6 +103,9 @@ export class WindowState {
     /** A one-line message about something that couldn't be opened (FILE-1.5). */
     notice = $state<string>();
 
+    /** Counts calls to `open`, so an older one finishing late never replaces what a newer one opened. */
+    #opening = 0;
+
     /** The window's title (APP-2.1). Folders come with M01 T7. */
     title = $derived(this.document ? `${this.document.name} — Arkdo` : 'Arkdo');
 
@@ -99,7 +115,9 @@ export class WindowState {
      */
     async open(paths: string[]): Promise<void> {
         if (paths.length === 0) return;
+        const opening = ++this.#opening;
         const inspected = await inspectPaths(paths);
+        if (opening !== this.#opening) return;
         const first = inspected.find(({ kind }) => kind === 'document');
         const missing = inspected.find(({ kind }) => kind === 'missing');
         if (inspected.some(({ kind }) => kind === 'other')) this.notice = 'Arkdo opens Markdown files (.md, .markdown)';
@@ -114,6 +132,12 @@ export class WindowState {
         const opened = new OpenDocument(path);
         this.document = opened;
         await watchDocument(path).catch(() => undefined);
+        // Another document may have taken its place while the watching started. Its close ran before this watch
+        // existed, so the watch is stopped here, unless the same file was opened again and shares it.
+        if (this.document !== opened) {
+            if (this.document?.path !== path) void unwatchDocument(path).catch(() => undefined);
+            return;
+        }
         await opened.load(false);
     }
 
@@ -128,6 +152,6 @@ export class WindowState {
         const changed = this.document;
         if (changed?.path !== path) return;
         if (exists) await changed.load(true);
-        else changed.deleted = true;
+        else changed.markDeleted();
     }
 }

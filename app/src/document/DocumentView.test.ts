@@ -92,3 +92,28 @@ test('VIEW-1.4 a code block’s Copy button copies its code', async () => {
     scroller.querySelector<HTMLButtonElement>('.arkdo-copy')?.click();
     expect(writeText).toHaveBeenCalledWith('const a = 1;\n');
 });
+
+test('VIEW-5.2 a place in the gap between a list’s items stays with the item below it as items are added above', async () => {
+    const items = (from: number, to: number) =>
+        Array.from({ length: to - from + 1 }, (_, i) => `- Item ${from + i}. ${'Some words. '.repeat(12)}`).join('\n');
+    const { open, scroller } = await show(`# List\n\n${items(1, 40)}\n`);
+    const item = (text: string) => [...scroller.querySelectorAll('li')].find((li) => li.textContent.startsWith(text));
+    const top = () => (item('Item 20.')?.getBoundingClientRect().top ?? NaN) - scroller.getBoundingClientRect().top;
+    // Just above item 20: the top is inside the list, in the gap between items 19 and 20.
+    scroller.scrollTop += top() - 2;
+    await reload(open, `# List\n\n${items(100, 105)}\n${items(1, 40)}\n`);
+    expectNear(top(), 2);
+});
+
+test('APP-5.5 clicking a link in the document never navigates the window', async () => {
+    const { scroller } = await show('[Away](https://example.com) and [another](other.md)');
+    for (const link of scroller.querySelectorAll('a')) {
+        const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+        link.dispatchEvent(click);
+        expect(click.defaultPrevented).toBe(true);
+        const middle = new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 });
+        link.dispatchEvent(middle);
+        expect(middle.defaultPrevented).toBe(true);
+    }
+    expect(location.href).not.toContain('example.com');
+});

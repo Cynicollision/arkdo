@@ -32,7 +32,7 @@ The renderer's tests run the same file in Node and in both browsers, since `@ark
 Front-end tests mount a component in a real browser page against the fake core, `app/src/fake/fake-core.ts`. It answers the core's commands through `@tauri-apps/api/mocks`, so the front end calls it exactly as it calls the real core. The same fake runs the front end in a browser for `npm run dev:web`.
 
 - Call `installFakeCore()` before rendering, with the files on its fake disk, the paths the app starts with and what the file dialog answers. After each test, `cleanup()` from `vitest-browser-svelte` unmounts the app before `clearMocks()` removes the fake, since the app stops listening to the core as it unmounts.
-- `setFakeFile` and `deleteFakeFile` change a file as an editor would, and a watched document hears about it as it would from the real core. `setFakeUnreadable` makes reading a file fail, and `fakeTitle` is the window's title.
+- `setFakeFile` and `deleteFakeFile` change a file as an editor would, and a watched document hears about it as it would from the real core. `setFakeUnreadable` makes reading a file fail, `setFakeDelay` makes a command answer late, as a slow disk would, and `fakeTitle` is the window's title.
 - To test what happens when the core fails altogether, replace its answers with `mockIPC` in that test.
 - Wait for what the user would see with `expect.element(...)`, which retries until it holds or times out. `toHaveTextContent` checks the whole text; `toMatchTextContent` checks part of it or a pattern.
 
