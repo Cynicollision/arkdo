@@ -67,6 +67,17 @@
     --alert-warning: light-dark(#9a6700, #d29922);
     --alert-caution: light-dark(#d1242f, #f85149);
 
+    /* Code highlighting (VIEW-1.4): GitHub's light and dark themes, by the class @arkdo/render gives each token */
+    /* Shiki's light comment, #6e7781, is under AA on code blocks: this is github.com's own, as in --doc-muted. */
+    --code-comment: light-dark(#59636e, #8b949e);
+    --code-keyword: light-dark(#cf222e, #ff7b72);
+    --code-constant: light-dark(#0550ae, #79c0ff);
+    --code-variable: light-dark(#953800, #ffa657);
+    --code-function: light-dark(#8250df, #d2a8ff);
+    --code-tag: light-dark(#116329, #7ee787);
+    --code-string: light-dark(#0a3069, #a5d6ff);
+    --code-invalid: light-dark(#82071e, #ffa198);
+
     /* Bars above the document: to inform, to warn, and when something failed */
     --bar-info: light-dark(#ddf4ff, #122339);
     --bar-info-border: light-dark(#b6e3ff, #1f3c63);

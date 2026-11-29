@@ -1,6 +1,7 @@
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { playwright } from '@vitest/browser-playwright';
 import { defineConfig } from 'vitest/config';
+import { renderAliases } from './packages/render/vite.ts';
 
 // Chromium is the engine behind Windows' webview, and WebKit the one behind the Mac's.
 // Each project needs its own copy, since Vitest expands the instances into projects in place.
@@ -14,6 +15,7 @@ function browsers() {
 }
 
 export default defineConfig({
+    resolve: { alias: renderAliases },
     test: {
         projects: [
             {

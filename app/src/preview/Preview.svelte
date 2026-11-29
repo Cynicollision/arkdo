@@ -16,7 +16,17 @@
     let webImages = $state(false);
     let dragging = $state(false);
 
-    const rendered = $derived(render(source));
+    let rendered = $state({ html: '', hasWebImages: false });
+    $effect(() => {
+        // A newer source wins over a render still running for an older one.
+        let current = true;
+        void render(source).then((result) => {
+            if (current) rendered = result;
+        });
+        return () => {
+            current = false;
+        };
+    });
     // The document view (T4) decides whether web images load (VIEW-4). Here it's a checkbox, to compare with GitHub.
     const html = $derived(
         webImages

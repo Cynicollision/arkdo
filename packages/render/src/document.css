@@ -2,9 +2,12 @@
  * How a rendered document looks: GitHub's typography and colors (VIEW-2.1, M01-design.md, The document),
  * for the HTML that `render` returns, inside an element with the class `arkdo-document`.
  *
- * The colors, fonts and sizes are the app's design tokens (`--doc-*`, `--alert-*`, `--font-*`), which whoever shows
- * the document defines: the app's `theme.css`. Where the column sits and how wide it is belongs to the document view.
+ * The colors, fonts and sizes are the app's design tokens (`--doc-*`, `--alert-*`, `--code-*`, `--font-*`), which
+ * whoever shows the document defines: the app's `theme.css`. Where the column sits and how wide it is belongs to the
+ * document view. KaTeX's own styles and fonts, for math, come with this file.
  */
+
+@import 'katex/dist/katex.min.css';
 
 .arkdo-document {
     font-family: var(--font-doc);
@@ -23,9 +26,15 @@
     margin-bottom: 0 !important;
 }
 
-.arkdo-document :is(p, blockquote, ul, ol, dl, table, pre, details, .markdown-alert, .arkdo-mermaid) {
+.arkdo-document
+    :is(p, blockquote, ul, ol, dl, table, pre, details, .markdown-alert, .arkdo-mermaid, .arkdo-code, .arkdo-math) {
     margin-top: 0;
     margin-bottom: 16px;
+}
+
+/* A code block or failed display math keeps its spacing on its wrapper, so the first and last child rules apply. */
+.arkdo-document :is(.arkdo-code, .arkdo-math) > pre {
+    margin-bottom: 0;
 }
 
 /* Headings */
@@ -265,6 +274,106 @@
     word-break: normal;
     background: transparent;
     border: 0;
+}
+
+/* A code block's Copy button (VIEW-1.4) sits at its top right, shown while the block is hovered or focused. */
+.arkdo-document .arkdo-code {
+    position: relative;
+}
+
+.arkdo-document .arkdo-copy {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    color: var(--doc-muted);
+    background: var(--doc-subtle);
+    border: 1px solid var(--doc-border);
+    border-radius: 6px;
+    cursor: pointer;
+    opacity: 0;
+}
+
+.arkdo-document .arkdo-code:hover .arkdo-copy,
+.arkdo-document .arkdo-copy:focus-visible {
+    opacity: 1;
+}
+
+.arkdo-document .arkdo-copy:hover {
+    color: var(--doc-fg);
+}
+
+.arkdo-document .arkdo-copy:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+}
+
+/* Highlighted code: each token's class (packages/render/src/code.ts), in the design tokens' colors. */
+.arkdo-document .pl-c {
+    color: var(--code-comment);
+}
+
+.arkdo-document .pl-k {
+    color: var(--code-keyword);
+}
+
+.arkdo-document .pl-c1 {
+    color: var(--code-constant);
+}
+
+.arkdo-document .pl-v {
+    color: var(--code-variable);
+}
+
+.arkdo-document .pl-en {
+    color: var(--code-function);
+}
+
+.arkdo-document .pl-ent {
+    color: var(--code-tag);
+}
+
+.arkdo-document .pl-s {
+    color: var(--code-string);
+}
+
+.arkdo-document .pl-ii {
+    color: var(--code-invalid);
+}
+
+.arkdo-document .pl-i {
+    font-style: italic;
+}
+
+.arkdo-document .pl-b {
+    font-weight: 600;
+}
+
+.arkdo-document .pl-u {
+    text-decoration: underline;
+}
+
+.arkdo-document .pl-del {
+    text-decoration: line-through;
+}
+
+/* Math (VIEW-1.5). Display math scrolls sideways within itself when it's wider than the document (VIEW-2.4). */
+.arkdo-document .arkdo-math {
+    overflow-x: auto;
+    overflow-y: hidden;
+}
+
+.arkdo-document .arkdo-math .katex-display {
+    margin: 0;
+}
+
+/* An expression KaTeX can't render shows its source, marked as an error, with KaTeX's message as its title. */
+.arkdo-document .arkdo-math-error {
+    color: var(--alert-caution);
 }
 
 /* Tables, the front matter's included. A table scrolls sideways within itself (VIEW-2.4). */

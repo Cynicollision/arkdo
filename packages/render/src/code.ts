@@ -1,0 +1,137 @@
+/**
+ * Code blocks (VIEW-1.4): highlighted by their language with Shiki, plain when the language is unknown or missing,
+ * and each given a **Copy** button for the document view to wire up.
+ *
+ * Shiki's grammars are VS Code's, run on its JavaScript regex engine, so nothing needs WebAssembly and it runs in a
+ * worker too. Languages load when a document first uses them. The colors aren't Shiki's inline styles: each token
+ * gets a class named after GitHub's own (`pl-k` for a keyword), from its color in GitHub's light theme, and
+ * `document.css` colors the classes with the design tokens (`--code-*`) in light and dark. So the page needs no
+ * inline styles for code, and the colors are checked against WCAG AA with the rest of the theme.
+ */
+import { bundledLanguages } from 'shiki/langs';
+import { createHighlighterCore, type HighlighterCore, type ThemedToken } from 'shiki/core';
+import { createJavaScriptRegexEngine } from 'shiki/engine/javascript';
+import type { Element, ElementContent, Root } from 'hast';
+import { toString as hastText } from 'hast-util-to-string';
+import { visit } from 'unist-util-visit';
+import { classes } from './alerts.ts';
+import { octicon } from './octicons.ts';
+
+export const THEME = 'github-light-default';
+
+/**
+ * The token colors of GitHub's light theme, by the class each becomes. `code.test.ts` checks that the dark theme
+ * gives every token of a class the same color, so one class serves both.
+ */
+export const TOKEN_CLASSES: Readonly<Record<string, string>> = {
+    '#6e7781': 'pl-c', // comments
+    '#57606a': 'pl-c', // bracket and tag punctuation, which GitHub colors as comments in dark
+    '#cf222e': 'pl-k', // keywords and storage
+    '#0550ae': 'pl-c1', // constants, properties, headings in Markdown
+    '#953800': 'pl-v', // variables and entity names
+    '#8250df': 'pl-en', // function names
+    '#116329': 'pl-ent', // tags, and keys in JSON
+    '#0a3069': 'pl-s', // strings and regular expressions
+    '#82071e': 'pl-ii', // invalid and deleted
+};
+
+const FONT_STYLES: readonly [flag: number, className: string][] = [
+    [1, 'pl-i'],
+    [2, 'pl-b'],
+    [4, 'pl-u'],
+    [8, 'pl-del'],
+];
+
+let highlighter: Promise<HighlighterCore> | undefined;
+
+function getHighlighter(): Promise<HighlighterCore> {
+    highlighter ??= createHighlighterCore({
+        themes: [import('@shikijs/themes/github-light-default')],
+        langs: [],
+        // Forgiving: a grammar whose regular expressions the engine can't run highlights what it can. ES2018's
+        // regular expressions, without the `v` flag, since WebKit runs some of Shiki's `v` ones wrongly without an
+        // error, and the same target everywhere gives the same output in every engine.
+        engine: createJavaScriptRegexEngine({ forgiving: true, target: 'ES2018' }),
+    });
+    return highlighter;
+}
+
+/** The language a code block names, as Shiki knows it, or nothing if it isn't one Shiki has. */
+function language(code: Element): string | undefined {
+    const name = classes(code)
+        .find((name) => name.startsWith('language-'))
+        ?.slice('language-'.length)
+        .toLowerCase();
+    // Own keys only: a fence named `constructor` or `__proto__` is just an unknown language.
+    return name !== undefined && Object.hasOwn(bundledLanguages, name) ? name : undefined;
+}
+
+export function rehypeCode() {
+    return async (tree: Root) => {
+        const blocks: { pre: Element; code: Element; index: number; parent: Element | Root }[] = [];
+        visit(tree, 'element', (node: Element, index, parent) => {
+            if (node.tagName !== 'pre' || index === undefined || !parent) return;
+            const code = node.children[0];
+            if (code?.type !== 'element' || code.tagName !== 'code') return;
+            // A diagram's source is drawn by the document view, not shown as code (DIAG).
+            if (classes(code).includes('language-mermaid')) return 'skip';
+            blocks.push({ pre: node, code, index, parent });
+            return 'skip';
+        });
+        if (blocks.length === 0) return;
+
+        const wanted = new Set(blocks.map(({ code }) => language(code)).filter((name) => name !== undefined));
+        const shiki = wanted.size > 0 ? await getHighlighter() : undefined;
+        for (const name of wanted) {
+            if (!shiki?.getLoadedLanguages().includes(name)) {
+                await shiki?.loadLanguage(bundledLanguages[name as keyof typeof bundledLanguages]);
+            }
+        }
+
+        for (const { pre, code, index, parent } of blocks) {
+            const name = language(code);
+            if (shiki && name) code.children = highlight(shiki, hastText(code), name);
+            parent.children[index] = {
+                type: 'element',
+                tagName: 'div',
+                properties: { className: ['arkdo-code'], dataLine: pre.properties.dataLine },
+                children: [pre, copyButton()],
+                position: pre.position,
+            };
+        }
+    };
+}
+
+function highlight(shiki: HighlighterCore, source: string, lang: string): ElementContent[] {
+    let lines: ThemedToken[][];
+    try {
+        lines = shiki.codeToTokens(source.replace(/\n$/, ''), { lang, theme: THEME }).tokens;
+    } catch {
+        return [{ type: 'text', value: source }];
+    }
+    const out: ElementContent[] = [];
+    lines.forEach((tokens, number) => {
+        if (number > 0) out.push({ type: 'text', value: '\n' });
+        for (const token of tokens) out.push(span(token));
+    });
+    out.push({ type: 'text', value: '\n' });
+    return out;
+}
+
+function span(token: ThemedToken): ElementContent {
+    const names = [TOKEN_CLASSES[token.color?.toLowerCase() ?? '']]
+        .concat(FONT_STYLES.filter(([flag]) => ((token.fontStyle ?? 0) & flag) !== 0).map(([, name]) => name))
+        .filter((name) => name !== undefined);
+    const text: ElementContent = { type: 'text', value: token.content };
+    if (names.length === 0) return text;
+    return { type: 'element', tagName: 'span', properties: { className: names }, children: [text] };
+}
+
+function copyButton(): Element {
+    return {
+        type: 'element',
+        tagName: 'button',
+        properties: { type: 'button', className: ['arkdo-copy'], ariaLabel: 'Copy', title: 'Copy' },
+        children: [octicon('copy')],
+    };
+}

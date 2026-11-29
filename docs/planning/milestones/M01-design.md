@@ -61,7 +61,9 @@ Each was an open question, decided by the owner on 2026-11-29:
 - **The column** is centered in the document area with `--doc-padding` (32 px) on each side, at the share of the area that the width setting gives. Its text is never wider than `--doc-max-text` (980 px) at 100% zoom. **Full** fills the area, still padded.
 - **Typography is GitHub's** (VIEW-2.1): `--font-doc` at `--doc-text` (16 px) with a line height of 1.5, and blocks 16 px apart. Headings are semibold at a line height of 1.25: h1 2 em and h2 1.5 em, both with a `--doc-border-muted` rule under them, then h3 1.25 em. Code is `--font-mono` at 85%, on `--doc-code-inline` inline and on `--doc-subtle` in blocks, with 16 px padding and 6 px corners. h1 and h2 use `--font-display`, the large optical size of Segoe UI Variable, which is the one place this differs from GitHub.
 - **Colors are GitHub's,** for text, links, borders, tables and alerts. Links are underlined, as on GitHub.
-- **A code block's Copy button** (VIEW-1.4) sits at its top right: 28 px, with `--doc-border` and `--doc-subtle`.
+- **A code block's Copy button** (VIEW-1.4) sits at its top right: 28 px, with `--doc-border` and `--doc-subtle`. It shows while the block is hovered or the button is focused, as on GitHub.
+- **Code** is colored with the `--code-*` tokens, one for each kind of token (keyword, string and so on), in GitHub's colors.
+- **Math that fails** (VIEW-1.5) shows its source in `--alert-caution`, with KaTeX's message as its tooltip.
 - **A diagram** (DIAG-4.1) has an expand button at its top right. **A diagram that doesn't parse** (DIAG-2.1) is framed in `--bar-danger-border`: Mermaid's error comes first, on `--bar-danger` after an error icon, with the source below it as a code block.
 - **Web images held back** (VIEW-4.2) are placeholders: a dashed `--doc-border` box on `--doc-subtle`, with an image icon and the alt text in `--doc-muted`. An inline image's placeholder is inline, and one in a paragraph of its own is a block 140 px high.
 - **An empty file** (VIEW-7.3) is one line, **This file is empty.**, in `--doc-muted`.
@@ -108,4 +110,4 @@ A bar sits between the tabs and the document, across the whole document area, wi
 
 `--ui-faint` is for icons and disabled controls only, never for text that has to be read.
 
-`app/src/theme.test.ts` checks every pairing of text and background above against WCAG AA in both themes (APP-9.1). **Anything that pairs tokens in a new way adds the pair to that test. T3b checks that the code highlighting meets AA on `--doc-subtle` in both themes, since Shiki brings its own colors.**
+`app/src/theme.test.ts` checks every pairing of text and background above against WCAG AA in both themes (APP-9.1). **Anything that pairs tokens in a new way adds the pair to that test.** The code highlighting's colors, `--code-*`, are GitHub's editor themes, checked against `--doc-subtle` there. The light theme's comment color was under AA, so it's github.com's own darker grey.
