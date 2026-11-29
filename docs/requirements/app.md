@@ -31,6 +31,7 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 | APP-3.2 | Every action shall be reachable from the keyboard. The tabs, the tree, Home, the find bar, the search results and dialogs shall all be usable without a mouse. | Planned |
 | APP-3.3 | Ctrl + mouse wheel shall zoom the document, and the mouse's back and forward buttons shall go back and forward in the tab (TAB-5). | Planned |
 | APP-3.4 | On the Mac, shortcuts shall use ⌘ in place of Ctrl, **Preferences…** shall be **Settings…** (⌘,) in the app menu with **About Arkdo** and **Quit**, and Back and Forward shall be ⌘[ and ⌘]. | Planned |
+| APP-3.5 | On Windows, the menus shall be the system's own menu bar, under the system's title bar, with access keys (Alt+F opens **File**) (owner, 2026-11-29, was APP-Q1). | Planned |
 
 ## APP-4 It never freezes or goes blank
 
@@ -85,7 +86,3 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 | APP-9.2 | Every control shall have a visible focus ring and a name a screen reader can read. The tree and the tabs shall expose their roles (tree, tab list). | Planned |
 | APP-9.3 | The app shall respect the system's reduced-motion setting and Windows' text size setting. | Planned |
 
-## Open questions
-
-- **APP-Q1 Menus on Windows.** A classic menu bar (**File View Go Find Help**) under the system title bar, or a custom title bar with the menus folded into a button, as in Windows Terminal or Notepad. **Default:** the classic menu bar under the system title bar, which is the simplest, the most robust and native. Decided in the design pass (M01 T2).
-- **APP-Q2 The icon.** **Default:** designed and decided in the design pass (M01 T2).

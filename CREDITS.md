@@ -15,7 +15,7 @@ The libraries below are the ones Arkdo uses directly. Each brings in libraries o
 | Svelte | 5.59.2 | MIT | https://github.com/sveltejs/svelte | The front end's components |
 | serde | 1.0.229 | MIT or Apache-2.0, used under MIT | https://github.com/serde-rs/serde | Turning the core's answers into JSON |
 
-The app's icon is a placeholder drawn for Arkdo, until the design pass (M01 T2).
+The app's icon was drawn for Arkdo, and is under Arkdo's MIT licence.
 
 ## Notices
 

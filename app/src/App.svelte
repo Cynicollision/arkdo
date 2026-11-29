@@ -20,6 +20,6 @@
     }
 
     .muted {
-        color: light-dark(#59636e, #9198a1);
+        color: var(--ui-muted);
     }
 </style>
