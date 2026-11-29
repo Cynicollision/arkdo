@@ -1,0 +1,111 @@
+# Architecture
+
+Arkdo is a Tauri 2 desktop app. A small Rust core reads, scans, watches and searches files, and a Svelte 5 front end, running in the system's webview, draws the window and shows documents. Turning Markdown into HTML is the job of a framework-free package, `@arkdo/render`, so it can be tested on its own and reused by a later Android app.
+
+Nothing is built yet. This file describes the intended design, and M01's tasks build it. When code proves part of it wrong, fix this file in the same PR. Items marked **To confirm** are checked at the start of the task that needs them.
+
+## Layers
+
+```
+ Rust core (app/src-tauri)        files: read, scan folder, watch, search folder
+   │ commands ▲ │ events            platform: single instance, file-open events,
+   │          │ ▼                    reveal in Explorer/Finder, menus, dialogs,
+   │                                 settings and session store, updater
+   ▼
+ Front end (app/src, Svelte 5)    the window: menus' handlers, tabs, tree, Home,
+   │ Markdown text                  status bar, find bar, search panel, quick open
+   ▼
+ Renderer (@arkdo/render)         Markdown → sanitized HTML with source positions,
+   │ HTML                           code highlighting, math, front matter, alerts
+   ▼
+ Document view (front end)        puts the HTML in the page, keeps the scroll place,
+                                    runs Mermaid on the diagram blocks, gates web images
+```
+
+The Rust core owns everything that touches the file system or the operating system. The front end never reads files except through Tauri commands, and it never renders Markdown except through `@arkdo/render`. A wrong render is always a renderer bug with a fixture to write. A missed change is always a core bug with a Rust test to write.
+
+## Repository layout
+
+npm workspaces, plus one Rust crate inside the app (M01, decision 3):
+
+| Folder | Package | What | Depends on |
+|---|---|---|---|
+| `app/` | `arkdo` | The Svelte 5 front end, built with Vite: the window's UI, state, and the document view | `@arkdo/render`, Mermaid, `@tauri-apps/api` and plugins |
+| `app/src-tauri/` | `arkdo` (crate) | The Rust core and the Tauri configuration (`tauri.conf.json`: window, file associations, bundling, CSP) | Tauri 2, `notify`, `ignore` |
+| `packages/render/` | `@arkdo/render` | Markdown → HTML. No DOM, no Svelte, no Tauri | unified (remark, rehype), Shiki, KaTeX |
+
+The front end is plain Svelte with Vite, not SvelteKit. A single window has no routes to manage.
+
+## Tech stack
+
+| Part | Choice | Why |
+|---|---|---|
+| Shell | Tauri 2 | Small installer (about 10 MB), fast start and low memory, which suit a double-click viewer (vision principle 2). File associations, single instance, dialogs, updater and window state are official plugins or built in. |
+| Webview | WebView2 (Chromium) on Windows, WKWebView (Safari's engine) on the Mac | Provided by the system, so nothing to ship. On the Mac the page renders in a different engine, so the renderer's tests also run in WebKit. |
+| Front end | Svelte 5, strict TypeScript, Vite | Compiles to small, fast code with no framework runtime to load, which keeps start-up quick. |
+| Markdown | unified: `remark-parse`, `remark-gfm`, `remark-frontmatter`, `remark-math`, an alerts plugin, `remark-rehype`, `rehype-raw`, `rehype-sanitize`, `rehype-slug`, `rehype-katex` | `rehype-sanitize`'s default schema is GitHub's sanitization, which matches principle 3. Every node keeps its source position, for scroll anchoring now and line numbers later. |
+| Code highlighting | Shiki | VS Code's grammars and themes, with light and dark. |
+| Math | KaTeX | Same syntax as GitHub (`$…$`, `$$…$$`, ```` ```math ````). |
+| Diagrams | Mermaid | The library GitHub uses. Run in the page, `securityLevel: 'strict'`. |
+| Watching | `notify` with a debouncer | ReadDirectoryChangesW on Windows, FSEvents on the Mac. |
+| Folder walk and search | `ignore` crate (ripgrep's walker) | Fast, parallel, and ready for `.gitignore` support later. |
+| Settings, recents, session | `tauri-plugin-store` | JSON in the app's config folder, versioned. |
+| Tests | Vitest, Playwright, `cargo test` | See Testing. |
+
+## How a document is shown
+
+1. The core reads the file and decodes it: UTF-8 (a BOM is stripped), or UTF-16 if there's a BOM. Bytes that aren't valid are replaced, and the view says the file isn't UTF-8 (VIEW-7).
+2. The front end hands the text to `@arkdo/render`, which returns sanitized HTML. Every block element carries its source line in a `data-line` attribute. Mermaid blocks come back as placeholders that hold their source. Web images come back with their address in `data-src` rather than `src`.
+3. The document view patches the new HTML into the page, changing only what changed. Then it runs Mermaid on any placeholder whose source it hasn't already drawn. Drawn SVGs are cached by a hash of the source, so on a reload only the edited diagrams are drawn again and the rest don't flicker.
+4. On a reload the view keeps your place. Before patching, it notes the first block in view and how far it is from the top of the window. After patching, it scrolls that block back to the same spot. If the block is gone, it uses the nearest `data-line`.
+
+Rendering runs off the main thread (a Web Worker) for large documents, so typing in the find bar or switching tabs never waits on it. **To confirm (T3):** whether Shiki and KaTeX run in a worker without a DOM, and the size above which a worker pays off.
+
+## Watching and the tree
+
+- **Open folder.** One recursive watcher on the folder root. A background walk streams entries to the front end as it finds them, so the tree fills in progressively and the window stays responsive. The walk skips `.git` and `node_modules`. It keeps only `.md` and `.markdown` files and the folders that contain them, at any depth. Users can stop a walk, and a walk stops at the size limit in FILE-5.
+- **Files outside the folder.** A watcher on the file's own folder, filtered to that file. It's dropped when the tab closes.
+- **Events.** Changes are debounced (about 100 ms) and grouped by path before they reach the front end. A change to an open document triggers a reload. A create or delete inside the folder updates the tree. A delete followed by a create of the same path, which is how many editors save, counts as a change.
+
+## Security
+
+A document is untrusted input, since the app opens whatever is double-clicked.
+
+- **Sanitize.** `rehype-sanitize` with GitHub's schema strips scripts, event handlers, styles, iframes, forms and `javascript:` links before anything reaches the page. Mermaid runs with `securityLevel: 'strict'`.
+- **Content Security Policy** in `tauri.conf.json`: no remote scripts, styles, fonts or frames. Images may come from the app, the asset protocol, `data:` and `https:`. Web images are additionally held back by the document view until the user allows them (VIEW-4).
+- **Local files.** Images in a document are loaded through Tauri's asset protocol, whose scope is widened at runtime only to the open folder and the folders of open files. **To confirm (T4):** runtime scope changes in Tauri 2's asset protocol.
+- **Links.** Web and `mailto:` links open in the system's default handler (`tauri-plugin-opener`). Nothing navigates the app's own webview away from the app.
+- **No writing.** The core has no command that writes, moves or deletes the user's files. The app writes only its own settings, recents and session.
+
+## State and storage
+
+| What | Where | Notes |
+|---|---|---|
+| Settings | `settings.json` in the app config folder | PREF; applied live; versioned |
+| Recents and session | `session.json` | Recent folders and files (HOME-2); the last session's folder, tabs, pinned tabs, active tab, scroll places and tree expansion (HOME-3) |
+| Window size and place | `tauri-plugin-window-state` | |
+
+The front end keeps the window's state (folder, tabs, tree) in one Svelte store per window. Nothing global assumes a single window, so one window per folder can be added later without a rewrite (M01, decision 10).
+
+## Platforms
+
+| | Windows | Mac (M03) |
+|---|---|---|
+| File opened from Explorer or Finder | Path arrives as a command-line argument. A second launch is caught by `tauri-plugin-single-instance` and its arguments are forwarded to the running app. | Path arrives as an Apple Event, Tauri's `RunEvent::Opened`, both at launch and while running. |
+| File associations | `bundle.fileAssociations`. The installer registers Arkdo for Open With. Windows itself asks the user to choose a default. | The same config becomes `CFBundleDocumentTypes` in `Info.plist`. |
+| Menus | In-window menu bar, or a custom one (APP-Q1, decided in the design pass) | The system menu bar, with an app menu (About, Settings, Quit) |
+| Shortcuts | Ctrl | ⌘, through Tauri's `CmdOrCtrl` accelerators and one shortcut table in the front end |
+| No windows open | The app quits | The app stays running, as Mac apps do |
+
+## Testing
+
+`05-testing.md`, written in M01 T1, will have the details. The outline:
+
+- **Renderer:** fixtures pair a Markdown file with its expected HTML, and are checked against what GitHub renders for the same file. They run under Vitest in Node, and the document view's behavior runs in Playwright's Chromium and WebKit.
+- **Rust core:** `cargo test` for decoding, the walk's pruning and limits, the watcher's event merging, and folder search.
+- **Front end:** component tests in a real browser against a fake back end that stands in for Tauri's commands and events (`@tauri-apps/api/mocks`). The same fake lets the front end run in a plain browser for quick previews.
+- **End to end:** a few smoke tests of the built Windows app over WebDriver (`tauri-driver`), such as opening a file and seeing a save show up.
+
+## Builds and releases
+
+GitHub Actions runs the checks on each PR and builds the app on Windows and the Mac (M01, decision 8). Pushing a version tag builds the Windows installer and attaches it to a GitHub Release. The Mac's build is attached only from M03. From M02 the release also publishes the updater's manifest, signed with the updater's own key. That key is free and isn't code signing (APP-7). How to cut a release will be in `06-releasing.md`, written in M01's installer task.
