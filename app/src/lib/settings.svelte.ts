@@ -66,7 +66,16 @@ export class Settings {
         return true;
     }
 
-    async #store(change: Partial<Stored>): Promise<void> {
-        await updateSettings(change);
+    /** The last change being stored. */
+    #storing: Promise<unknown> = Promise.resolve();
+
+    /**
+     * Stores a change once the one before it is stored, so quick changes (the wheel's zoom steps, say) reach the
+     * file, the menu bar and the window's theme in the order they were made.
+     */
+    #store(change: Partial<Stored>): Promise<void> {
+        const stored = this.#storing.catch(() => undefined).then(() => updateSettings(change));
+        this.#storing = stored;
+        return stored.then(() => undefined);
     }
 }
