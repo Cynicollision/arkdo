@@ -7,12 +7,12 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 | ID | Requirement | Status |
 |---|---|---|
 | VIEW-1.1 | The app shall render CommonMark with GitHub Flavored Markdown: tables (with column alignment), task lists (as checkboxes that can't be ticked), strikethrough, autolinks and footnotes. | Partial |
-| VIEW-1.2 | The app shall render GitHub's alerts (`> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]`) with their icons and colors. | Partial |
+| VIEW-1.2 | The app shall render GitHub's alerts (`> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]`) with their icons and colors. | Implemented |
 | VIEW-1.3 | Headings shall get the same anchor IDs GitHub gives them, so `#heading` links written for GitHub work. | Partial |
-| VIEW-1.4 | Fenced code blocks shall be highlighted by their language in the current theme, plain when the language is unknown or missing, with a **Copy** button that copies the code. | Partial |
-| VIEW-1.5 | Math shall render as GitHub renders it: inline `$…$` and `` $`…`$ ``, display `$$…$$`, and ```` ```math ```` blocks. An expression that fails to render shows its source, marked as an error. | Partial |
-| VIEW-1.6 | YAML front matter shall show as a table at the top of the document, as GitHub shows it. Front matter that isn't valid YAML shows as a code block. | Partial |
-| VIEW-1.7 | Emoji shortcodes (`:tada:`) shall render as emoji, as on GitHub. | Partial |
+| VIEW-1.4 | Fenced code blocks shall be highlighted by their language in the current theme, plain when the language is unknown or missing, with a **Copy** button that copies the code. | Implemented |
+| VIEW-1.5 | Math shall render as GitHub renders it: inline `$…$` and `` $`…`$ ``, display `$$…$$`, and ```` ```math ```` blocks. An expression that fails to render shows its source, marked as an error. | Implemented |
+| VIEW-1.6 | YAML front matter shall show as a table at the top of the document, as GitHub shows it. Front matter that isn't valid YAML shows as a code block. | Implemented |
+| VIEW-1.7 | Emoji shortcodes (`:tada:`) shall render as emoji, as on GitHub. | Implemented |
 | VIEW-1.8 | HTML in a document shall render as GitHub allows it: `<details>` and `<summary>`, `<kbd>`, `<sup>`, `<sub>`, `<br>`, `<img>` with `width`, `height` and `align`, and the rest of GitHub's allowed set. Everything else is removed, and nothing can run (APP-5.3). | Partial |
 | VIEW-1.9 | A set of test documents covering VIEW-1 and DIAG shall have their expected rendering checked in, each checked by eye against GitHub's rendering when it's written. A difference from GitHub is fixed, or listed under Known gaps when it's kept on purpose. GitHub is the reference for what's standard, not something the tests depend on: they never fetch from GitHub or store its HTML (owner, 2026-11-29). | Partial |
 
@@ -23,7 +23,7 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 | VIEW-2.1 | Documents shall be set in GitHub's style of typography using the system's fonts: Segoe UI Variable and Cascadia Mono on Windows, SF Pro and SF Mono on the Mac. Preferences can switch the body text to a serif (PREF-2.4). | Planned |
 | VIEW-2.2 | **View → Width** (and Preferences, PREF-2.2) shall offer **Full**, which uses the whole width of the document area, or **Document** at 50%, 60%, 70%, 80% or 90% of it, centered, with its text never wider than 980 px at 100% zoom, so lines stay readable on a wide screen. The default is Document at 80% (owner, 2026-11-29, was VIEW-Q1). | Planned |
 | VIEW-2.3 | Light and dark (APP-1.3) shall apply to the document, its code highlighting, math and diagrams. | Planned |
-| VIEW-2.4 | A table, code block or diagram wider than the document shall scroll sideways within itself. The document itself never scrolls sideways. | Partial |
+| VIEW-2.4 | A table, code block or diagram wider than the document shall scroll sideways within itself. The document itself never scrolls sideways. | Implemented |
 
 ## VIEW-3 Links and local images work
 
@@ -51,11 +51,11 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 
 | ID | Requirement | Status |
 |---|---|---|
-| VIEW-5.1 | A change saved to an open document shall be on screen within 500 ms. | Planned |
-| VIEW-5.2 | A reload shall keep the reader's place. The text at the top of the window stays there, even when content above it grew or shrank. If that text was removed, the nearest remaining part of the document takes its place. | Planned |
-| VIEW-5.3 | A reload shall redraw only what changed, with no flash of a blank or unstyled page. | Planned |
+| VIEW-5.1 | A change saved to an open document shall be on screen within 500 ms. | Implemented |
+| VIEW-5.2 | A reload shall keep the reader's place. The text at the top of the window stays there, even when content above it grew or shrank. If that text was removed, the nearest remaining part of the document takes its place. | Implemented |
+| VIEW-5.3 | A reload shall redraw only what changed, with no flash of a blank or unstyled page. | Implemented |
 | VIEW-5.4 | A document whose tab isn't active shall be brought up to date when its tab is shown, at its place. | Planned |
-| VIEW-5.5 | A file caught mid-save (briefly empty, locked or half-written) shall not replace what's on screen: the read is retried for up to a second before the result is shown. | Planned |
+| VIEW-5.5 | A file caught mid-save (briefly empty, locked or half-written) shall not replace what's on screen: the read is retried for up to a second before the result is shown. | Implemented |
 
 ## VIEW-6 Text can be selected, copied and zoomed
 
@@ -70,15 +70,16 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 
 | ID | Requirement | Status |
 |---|---|---|
-| VIEW-7.1 | The app shall read UTF-8 with or without a byte-order mark, and UTF-16 with one, with either kind of line ending. | Planned |
-| VIEW-7.2 | A file in any other encoding shall still be shown, with bytes that aren't valid replaced, and a bar saying **This file isn't UTF-8, so some characters may be wrong.** | Planned |
-| VIEW-7.3 | An empty file shall show **This file is empty.** | Planned |
-| VIEW-7.4 | A file over 1 MB (owner, 2026-11-29, was VIEW-Q2) shall be shown as plain text, with a bar saying it's too large to render quickly and a **Render Anyway** button. | Planned |
-| VIEW-7.5 | A file that can't be read (no permission, locked) shall say why and offer **Retry**, keeping any content already shown. | Planned |
+| VIEW-7.1 | The app shall read UTF-8 with or without a byte-order mark, and UTF-16 with one, with either kind of line ending. | Implemented |
+| VIEW-7.2 | A file in any other encoding shall still be shown, with bytes that aren't valid replaced, and a bar saying **This file isn't UTF-8, so some characters may be wrong.** | Implemented |
+| VIEW-7.3 | An empty file shall show **This file is empty.** | Implemented |
+| VIEW-7.4 | A file over 1 MB (owner, 2026-11-29, was VIEW-Q2) shall be shown as plain text, with a bar saying it's too large to render quickly and a **Render Anyway** button. | Implemented |
+| VIEW-7.5 | A file that can't be read (no permission, locked) shall say why and offer **Retry**, keeping any content already shown. | Implemented |
 
 ## Known gaps
 
-- **Not in the app yet.** VIEW-1.1 to VIEW-1.8 and VIEW-2.4 are built in the renderer and can be seen in its preview (04-development.md, Try it). The app shows documents from M01 T4, which also makes a code block's **Copy** button copy.
+- **Links and images come with M01 T4b.** Until then a document's links don't go anywhere and its images don't show, which keeps VIEW-1.1 (footnotes' links), VIEW-1.3 (anchors) and VIEW-1.8 (`<img>`) Partial. VIEW-5.4 waits for tabs (M01 T6).
+- **A bar moves the document down.** When a bar appears over a document, such as **This file was deleted or moved.**, the text being read moves down by the bar's height.
 - **Differences from GitHub, kept on purpose** (VIEW-1.9):
   - A heading has no link icon beside it on hover. GitHub's is for copying a link to the heading, which a viewer of local files has less use for.
   - An image isn't a link to itself. On GitHub, clicking one opens it in a new tab.

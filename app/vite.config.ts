@@ -6,6 +6,8 @@ import { defineConfig } from 'vite';
 export default defineConfig({
     plugins: [svelte()],
     resolve: { alias: renderAliases },
+    // The document view's render worker loads code highlighting's languages as it needs them, which takes ES modules.
+    worker: { format: 'es' },
     clearScreen: false,
     server: {
         port: 5173,

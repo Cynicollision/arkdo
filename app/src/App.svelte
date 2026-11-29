@@ -1,25 +1,100 @@
 <script lang="ts">
-    import { appInfo } from './lib/core.ts';
+    import { onMount } from 'svelte';
+    import DocumentView from './document/DocumentView.svelte';
+    import Bar from './lib/Bar.svelte';
+    import { onDocumentChanged, onDrop, onMenu, pickDocuments, setWindowTitle, startupPaths } from './lib/core.ts';
+    import { WindowState } from './lib/window-state.svelte.ts';
 
-    const info = appInfo();
+    const windowState = new WindowState();
+    /** Why the window couldn't start, if it couldn't. */
+    let failed = $state<string>();
+
+    async function openFile(): Promise<void> {
+        await windowState.open(await pickDocuments());
+    }
+
+    onMount(() => {
+        let unmounted = false;
+        let stops: (() => void)[] = [];
+        Promise.all([
+            onDocumentChanged((change) => void windowState.changed(change)),
+            onMenu((item) => {
+                if (item === 'open-file') void openFile();
+            }),
+            onDrop((paths) => void windowState.open(paths)),
+        ])
+            .then((unlisten) => {
+                stops = unlisten;
+                if (unmounted) stops.forEach((stop) => stop());
+                else return startupPaths().then((paths) => windowState.open(paths));
+            })
+            .catch((error: unknown) => (failed = String(error)));
+        return () => {
+            unmounted = true;
+            stops.forEach((stop) => stop());
+        };
+    });
+
+    $effect(() => {
+        void setWindowTitle(windowState.title).catch(() => undefined);
+    });
 </script>
 
-<main>
-    {#await info then { name, version }}
-        <p class="muted">{name} {version}</p>
-    {:catch error}
-        <p role="alert">The app's core didn't answer: {String(error)}</p>
-    {/await}
-</main>
+<div class="window">
+    {#if failed !== undefined}
+        <Bar kind="danger" message={`The app's core didn't answer: ${failed}`} />
+    {/if}
+    {#if windowState.notice !== undefined}
+        <Bar kind="info" message={windowState.notice} dismiss={() => (windowState.notice = undefined)} />
+    {/if}
+    {#if windowState.document}
+        {#key windowState.document}
+            <DocumentView document={windowState.document} onclose={() => windowState.close()} />
+        {/key}
+    {:else}
+        <!-- Home takes this place in M01 T8. -->
+        <main class="nothing-open">
+            <button type="button" class="primary" onclick={() => void openFile()}>Open File…</button>
+            <p class="hint">Or drop a document anywhere in the window.</p>
+        </main>
+    {/if}
+</div>
 
 <style>
-    main {
-        display: grid;
-        place-items: center;
+    .window {
+        display: flex;
+        flex-direction: column;
         height: 100%;
     }
 
-    .muted {
+    .nothing-open {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        background: var(--doc-bg);
+    }
+
+    .primary {
+        height: 32px;
+        padding: 0 14px;
+        font: inherit;
+        color: var(--on-accent);
+        background: var(--accent-emphasis);
+        border: 1px solid var(--accent-emphasis);
+        border-radius: var(--radius);
+    }
+
+    .primary:focus-visible {
+        outline: 2px solid var(--focus);
+        outline-offset: 2px;
+    }
+
+    .hint {
+        margin: 0;
+        font-size: var(--ui-small);
         color: var(--ui-muted);
     }
 </style>

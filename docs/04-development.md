@@ -40,9 +40,9 @@ Both dev commands use port 5173, so only one runs at a time.
 
 To see a change working:
 
-- **In the app:** `npm run dev`, on Windows. This is the real thing, with the real core and webview.
-- **In a browser:** `npm run dev:web`, for the interface against the fake core. The fake core has to answer any command the change uses.
-- **The renderer:** `npm run dev:web`, then http://localhost:5173/preview.html. It shows a fixture, or a `.md` file you open or drop on it, as `@arkdo/render` renders it with the document's styles, in light or dark, to compare with GitHub. Web images load only with **Load web images** ticked. The page is for the dev server only and isn't in the app's build. M01 T4's document view takes its place.
+- **In the app:** `npm run dev`, on Windows. This is the real thing, with the real core and webview. To open a document as if from the command line, put its absolute path after three `--`: `npm run dev -- -- -- C:\docs\notes.md`. The built app takes one plainly: `target\release\arkdo.exe notes.md`.
+- **In a browser:** `npm run dev:web`, for the interface against the fake core. The fake core has to answer any command the change uses. It starts with a welcome document open, and in the browser's console `fakeCore.setFile(path, text)` and `fakeCore.deleteFile(path)` change its files as an editor would, to see a live reload.
+- **The renderer:** `npm run dev:web`, then http://localhost:5173/preview.html. It shows a fixture, or a `.md` file you open or drop on it, as `@arkdo/render` renders it with the document's styles, in light or dark, to compare with GitHub. Web images load only with **Load web images** ticked. The page is for the dev server only and isn't in the app's build. The app's document view takes its place once it shows links and images (M01 T4b).
 
 ## Checks
 
@@ -89,4 +89,5 @@ The folders are in [02-architecture.md](02-architecture.md), Repository layout. 
 - **A Vite build that bundles `@arkdo/render` needs `renderAliases`** from `@arkdo/render/vite` (`app/vite.config.ts` and `vitest.config.ts` have it). Without it, the renderer fails in a Web Worker with "document is not defined".
 - **The root `package.json` overrides KaTeX** to the version the renderer ships, since remark-math's tokenizer asks for an older one it never uses in Arkdo. Move both together.
 - **Prettier leaves the renderer's fixtures alone** (`.prettierignore`), since their expected HTML is the renderer's exact output.
+- **The dialog plugin is built without GTK** (`default-features = false` in `app/src-tauri/Cargo.toml`), since the GTK version its dialogs use clashes with Tauri's. Only Linux used it, and Linux isn't a target.
 - **The version is in three places:** `app/package.json` (Tauri reads it from there), `app/src-tauri/Cargo.toml` and `Cargo.lock`. A Rust test fails if the first two differ.

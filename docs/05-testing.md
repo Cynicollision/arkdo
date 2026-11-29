@@ -25,20 +25,21 @@ The renderer's tests run the same file in Node and in both browsers, since `@ark
 - **After changing the renderer,** the same command rewrites the expected files. Read their diff before committing: each change is a change to how documents render.
 - **GitHub is the reference, not a dependency.** The tests never fetch from GitHub or keep its HTML.
 
-`render.test.ts`, `code.test.ts` and `math.test.ts` check the rules that matter most one at a time, such as what sanitizing removes, that GitHub's dark theme agrees with every class code highlighting uses, and which `$` is math. How the rendered HTML lays out with the document's styles, such as tables scrolling within themselves (VIEW-2.4), is tested in the app's browser tests (`app/src/document.test.ts`), and so is the renderer running in a Web Worker (`app/src/render-worker.test.ts`).
+`render.test.ts`, `code.test.ts` and `math.test.ts` check the rules that matter most one at a time, such as what sanitizing removes, that GitHub's dark theme agrees with every class code highlighting uses, and which `$` is math. How the rendered HTML lays out with the document's styles, such as tables scrolling within themselves (VIEW-2.4), is tested in the app's browser tests (`app/src/document/document-styles.test.ts`), and so is the renderer running in a Web Worker (`app/src/document/render-worker.test.ts`).
 
 ## The front end and the fake core
 
 Front-end tests mount a component in a real browser page against the fake core, `app/src/fake/fake-core.ts`. It answers the core's commands through `@tauri-apps/api/mocks`, so the front end calls it exactly as it calls the real core. The same fake runs the front end in a browser for `npm run dev:web`.
 
-- Call `installFakeCore()` before rendering, and `clearMocks()` after each test.
-- To test what happens when the core fails or answers something unusual, replace the answer with `mockIPC` in that test.
+- Call `installFakeCore()` before rendering, with the files on its fake disk, the paths the app starts with and what the file dialog answers. After each test, `cleanup()` from `vitest-browser-svelte` unmounts the app before `clearMocks()` removes the fake, since the app stops listening to the core as it unmounts.
+- `setFakeFile` and `deleteFakeFile` change a file as an editor would, and a watched document hears about it as it would from the real core. `setFakeUnreadable` makes reading a file fail, and `fakeTitle` is the window's title.
+- To test what happens when the core fails altogether, replace its answers with `mockIPC` in that test.
 - Wait for what the user would see with `expect.element(...)`, which retries until it holds or times out. `toHaveTextContent` checks the whole text; `toMatchTextContent` checks part of it or a pattern.
 
 ## The Rust core
 
-Tests sit in a `tests` module at the bottom of the file they test. The code under test is a plain function rather than a `#[tauri::command]`, so the tests don't need a running app (see [03-conventions.md](03-conventions.md), Rust). Tests that need files make them in a temporary folder, never in the repository.
+Tests sit in a `tests` module at the bottom of the file they test. The code under test is a plain function rather than a `#[tauri::command]`, so the tests don't need a running app (see [03-conventions.md](03-conventions.md), Rust). Tests that need files make them in a temporary folder with `tempfile`, never in the repository. The watcher's tests wait for real file system events, for up to five seconds each.
 
 ## End to end
 
-A few smoke tests of the built Windows app, over WebDriver with `tauri-driver`: opening a document, and seeing a save show up. None is written yet, since there's no document to open until M01 T4.
+A few smoke tests of the built Windows app, over WebDriver with `tauri-driver`: opening a document, and seeing a save show up. None is written yet. Until then, the live reload and banners are checked by hand in the built app.

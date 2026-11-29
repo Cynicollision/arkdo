@@ -17,7 +17,7 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 
 | ID | Requirement | Status |
 |---|---|---|
-| APP-2.1 | The window title shall be `file.md — folder — Arkdo` when the active document is inside the open folder, `file.md — Arkdo` when it's outside or no folder is open, `folder — Arkdo` when a folder is open with no tab, and `Arkdo` on Home. | Planned |
+| APP-2.1 | The window title shall be `file.md — folder — Arkdo` when the active document is inside the open folder, `file.md — Arkdo` when it's outside or no folder is open, `folder — Arkdo` when a folder is open with no tab, and `Arkdo` on Home. | Partial |
 | APP-2.2 | A status bar at the bottom shall show the active document's full path. Clicking the path shall copy it and briefly show **Copied**. | Planned |
 | APP-2.3 | Right-clicking the path shall offer **Copy Path**, **Copy Relative Path** (when the file is inside the folder) and **Reveal in File Explorer** (FILE-7). | Planned |
 | APP-2.4 | While a link in the document is hovered, the status bar shall show where it goes, as a browser does. | Planned |
@@ -27,19 +27,19 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 
 | ID | Requirement | Status |
 |---|---|---|
-| APP-3.1 | The menus shall be:<br>**File**: **Open File…** (Ctrl+O), **Open Folder…** (Ctrl+Shift+O), **Open Recent ▸**, **Close Tab** (Ctrl+W), **Close Folder**, **Reveal in File Explorer**, **Preferences…** (Ctrl+,), **Exit**.<br>**View**: **Zoom In** (Ctrl+=), **Zoom Out** (Ctrl+−), **Actual Size** (Ctrl+0), **Width ▸**, **Theme ▸**, **Show Sidebar** (Ctrl+B), **Expand All**, **Collapse All**.<br>**Go**: **Back** (Alt+←), **Forward** (Alt+→), **Quick Open…** (Ctrl+P), **Next Tab** (Ctrl+Tab), **Previous Tab** (Ctrl+Shift+Tab), **Reopen Closed Tab** (Ctrl+Shift+T).<br>**Find**: **Find…** (Ctrl+F), **Find Next** (F3), **Find Previous** (Shift+F3), **Search Folder…** (Ctrl+Shift+F).<br>**Help**: **About Arkdo**, **Credits and Licences**, **Check for Updates…**, **Arkdo on GitHub**.<br>An item appears once the milestone that builds its feature does, and is greyed out when it can't apply. | Planned |
+| APP-3.1 | The menus shall be:<br>**File**: **Open File…** (Ctrl+O), **Open Folder…** (Ctrl+Shift+O), **Open Recent ▸**, **Close Tab** (Ctrl+W), **Close Folder**, **Reveal in File Explorer**, **Preferences…** (Ctrl+,), **Exit**.<br>**View**: **Zoom In** (Ctrl+=), **Zoom Out** (Ctrl+−), **Actual Size** (Ctrl+0), **Width ▸**, **Theme ▸**, **Show Sidebar** (Ctrl+B), **Expand All**, **Collapse All**.<br>**Go**: **Back** (Alt+←), **Forward** (Alt+→), **Quick Open…** (Ctrl+P), **Next Tab** (Ctrl+Tab), **Previous Tab** (Ctrl+Shift+Tab), **Reopen Closed Tab** (Ctrl+Shift+T).<br>**Find**: **Find…** (Ctrl+F), **Find Next** (F3), **Find Previous** (Shift+F3), **Search Folder…** (Ctrl+Shift+F).<br>**Help**: **About Arkdo**, **Credits and Licences**, **Check for Updates…**, **Arkdo on GitHub**.<br>An item appears once the milestone that builds its feature does, and is greyed out when it can't apply. | Partial |
 | APP-3.2 | Every action shall be reachable from the keyboard. The tabs, the tree, Home, the find bar, the search results and dialogs shall all be usable without a mouse. | Planned |
 | APP-3.3 | Ctrl + mouse wheel shall zoom the document, and the mouse's back and forward buttons shall go back and forward in the tab (TAB-5). | Planned |
 | APP-3.4 | On the Mac, shortcuts shall use ⌘ in place of Ctrl, **Preferences…** shall be **Settings…** (⌘,) in the app menu with **About Arkdo** and **Quit**, and Back and Forward shall be ⌘[ and ⌘]. | Planned |
-| APP-3.5 | On Windows, the menus shall be the system's own menu bar, under the system's title bar, with access keys (Alt+F opens **File**) (owner, 2026-11-29, was APP-Q1). | Planned |
+| APP-3.5 | On Windows, the menus shall be the system's own menu bar, under the system's title bar, with access keys (Alt+F opens **File**) (owner, 2026-11-29, was APP-Q1). | Implemented |
 
 ## APP-4 It never freezes or goes blank
 
 | ID | Requirement | Status |
 |---|---|---|
-| APP-4.1 | No file work (reading, scanning a folder, watching, searching) shall block the window. While it runs, the user can still scroll, switch tabs, use the menus and close the window. | Planned |
-| APP-4.2 | A document that fails to render shall show its source as plain text, with the error above it, never an empty page. | Planned |
-| APP-4.3 | A 1 MB document shall be on screen and scrollable within 1 second of opening it. | Planned |
+| APP-4.1 | No file work (reading, scanning a folder, watching, searching) shall block the window. While it runs, the user can still scroll, switch tabs, use the menus and close the window. | Partial |
+| APP-4.2 | A document that fails to render shall show its source as plain text, with the error above it, never an empty page. | Implemented |
+| APP-4.3 | A 1 MB document shall be on screen and scrollable within 1 second of opening it. | Implemented |
 | APP-4.4 | If the window's interface hits an unexpected error, it shall say so and offer **Reload Window**, which brings back the session as it was (HOME-3). | Planned |
 | APP-4.5 | The session shall be saved as it changes, so a crash or forced quit loses at most the last couple of seconds of it. | Planned |
 
@@ -50,7 +50,7 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 | APP-5.1 | The app shall have no telemetry, analytics, crash reporting or accounts. | Planned |
 | APP-5.2 | The app shall make no network request except the update check (APP-7.4, which can be turned off) and web images the user has allowed (VIEW-4). | Planned |
 | APP-5.3 | Nothing in a document shall run code: scripts, event handlers, embedded styles, iframes, objects and forms are removed before it's shown, and Mermaid runs in its strict mode (DIAG-1.4). | Planned |
-| APP-5.4 | The app shall never write, move, rename or delete the user's files. It writes only its own settings, recents and session. | Planned |
+| APP-5.4 | The app shall never write, move, rename or delete the user's files. It writes only its own settings, recents and session. | Implemented |
 | APP-5.5 | Nothing in a document shall navigate the app's window away from the app. Web links open in the default browser (VIEW-3.3). | Planned |
 
 ## APP-6 It says what it is and credits what it uses
@@ -86,3 +86,8 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 | APP-9.2 | Every control shall have a visible focus ring and a name a screen reader can read. The tree and the tabs shall expose their roles (tree, tab list). | Planned |
 | APP-9.3 | The app shall respect the system's reduced-motion setting and Windows' text size setting. | Planned |
 
+## Known gaps
+
+- **The menus have only File**, with **Open File…** and **Exit** (APP-3.1). The rest arrive with the tasks that build them, from M01 T4c.
+- **The title has no folder** until folders open (M01 T7), so it's `file.md — Arkdo` or `Arkdo` (APP-2.1).
+- **Only reading and watching a document are off the main thread so far** (APP-4.1). Scanning a folder and searching come with M01 T7 and M02.

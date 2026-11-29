@@ -37,7 +37,12 @@ The libraries below are the ones Arkdo uses directly. Each brings in libraries o
 | mdast-util-math | 3.0.0 | MIT | https://github.com/syntax-tree/mdast-util-math | Math's place in the document's tree |
 | hast-util-from-html | 2.1.0 | MIT | https://github.com/syntax-tree/hast-util-from-html | Reads KaTeX's output without a DOM |
 | decode-named-character-reference | 1.3.0 | MIT | https://github.com/wooorm/decode-named-character-reference | Decodes HTML entities in Markdown, without a DOM |
-| Octicons | 19.43.0 | MIT | https://github.com/primer/octicons | Icons: the alerts' icons in documents, and the interface's from M01 T4 |
+| Octicons | 19.43.0 | MIT | https://github.com/primer/octicons | Icons: the alerts' icons in documents, and the interface's, such as the bars' |
+| morphdom | 2.7.8 | MIT | https://github.com/patrick-steele-idem/morphdom | Puts a reloaded document into the page, changing only what changed |
+| notify | 9.0.0 | CC0-1.0 | https://github.com/notify-rs/notify | Watches open documents for changes |
+| notify-debouncer-full | 0.8.0 | MIT or Apache-2.0, used under MIT | https://github.com/notify-rs/notify | Gathers a save's file system events into one change |
+| `tauri-plugin-dialog` | 2.8.4 | Apache-2.0 or MIT, used under MIT | https://github.com/tauri-apps/plugins-workspace | The system's file dialog, for **Open File…** |
+| rfd | 0.17.2 | MIT | https://github.com/PolyMeilex/rfd | The dialog plugin's file dialogs |
 
 The app's icon was drawn for Arkdo, and is under Arkdo's MIT licence.
 
@@ -45,13 +50,16 @@ The app's icon was drawn for Arkdo, and is under Arkdo's MIT licence.
 
 ### MIT
 
-Tauri, wry, `@tauri-apps/api`, Svelte, serde, Octicons, Shiki, oniguruma-to-es, KaTeX, and unified with the remark, rehype and syntax-tree libraries above, are used under the MIT licence, with these copyright notices:
+Tauri, wry, `@tauri-apps/api`, `tauri-plugin-dialog`, Svelte, serde, Octicons, morphdom, notify-debouncer-full, rfd, Shiki, oniguruma-to-es, KaTeX, and unified with the remark, rehype and syntax-tree libraries above, are used under the MIT licence, with these copyright notices:
 
-- Tauri and `@tauri-apps/api`: Copyright (c) 2017 - Present Tauri Apps Contributors
+- Tauri, `@tauri-apps/api` and `tauri-plugin-dialog`: Copyright (c) 2017 - Present Tauri Apps Contributors
 - wry: Copyright (c) 2020-2023 Ngo Iok Ui & Tauri Programme within The Commons Conservancy
 - Svelte: Copyright (c) 2016-2026 Svelte Contributors
 - serde: the serde authors (its licence file names no holder)
 - Octicons: Copyright (c) 2026 GitHub Inc.
+- morphdom: Copyright (c) Patrick Steele-Idem
+- notify-debouncer-full: Copyright (c) 2023 Notify Contributors
+- rfd: Copyright (c) 2022 Bartłomiej Maryńczak
 - Shiki and its packages: Copyright (c) 2021 Pine Wu, Copyright (c) 2023 Anthony Fu
 - oniguruma-to-es: Copyright (c) 2024-2026 Steven Levithan
 - KaTeX and its fonts: Copyright (c) 2013-2020 Khan Academy and other contributors
@@ -106,3 +114,7 @@ WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
 ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```
+
+### CC0-1.0
+
+notify is dedicated to the public domain under Creative Commons CC0 1.0 Universal, which asks for no notice.

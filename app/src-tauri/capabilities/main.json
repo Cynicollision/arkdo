@@ -3,5 +3,16 @@
     "identifier": "main",
     "description": "What the main window's front end may call in the core.",
     "windows": ["main"],
-    "permissions": ["allow-app-info"]
+    "permissions": [
+        "allow-app-info",
+        "allow-startup-paths",
+        "allow-inspect-paths",
+        "allow-read-document",
+        "allow-watch-document",
+        "allow-unwatch-document",
+        "allow-pick-documents",
+        "core:event:allow-listen",
+        "core:event:allow-unlisten",
+        "core:window:allow-set-title"
+    ]
 }
