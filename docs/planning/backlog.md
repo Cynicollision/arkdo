@@ -17,7 +17,7 @@ An item is one bullet: a bold title, what's wrong or wanted, and where (file and
 
 ## Inbox
 
-Nothing yet.
+- **Move to TypeScript 7.** TypeScript is held at `~6.0` in the root `package.json`, because typescript-eslint and svelte-check don't support 7 yet. Move up once both do. (noticed in T1)
 
 ---
 

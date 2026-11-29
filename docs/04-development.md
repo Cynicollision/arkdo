@@ -1,0 +1,83 @@
+# Development
+
+How to set up, run and check Arkdo. Every command runs from the repository's root.
+
+## Setup
+
+You need:
+
+- **Node 24** (the version is in `.nvmrc`), with npm.
+- **Rust**, through [rustup](https://rustup.rs). `rust-toolchain.toml` picks stable with `rustfmt` and `clippy`. `rustup toolchain install`, run in the repository, installs them.
+- **Windows:** the Microsoft C++ Build Tools with the **Desktop development with C++** workload, and the WebView2 runtime (part of Windows 11). For example:
+
+  ```powershell
+  winget install Rustlang.Rustup
+  winget install Microsoft.VisualStudio.2022.BuildTools --override "--quiet --wait --norestart --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+  ```
+
+- **Mac:** the Xcode Command Line Tools (`xcode-select --install`).
+
+Then:
+
+```sh
+npm install
+npx playwright install chromium webkit
+```
+
+The second line downloads the browsers the tests run in.
+
+## Running it
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | The app's dev build: Vite serves the front end with hot reload, and Tauri builds the core and opens the window. Changes to the core rebuild and restart it. |
+| `npm run dev:web` | The front end alone at http://localhost:5173, in any browser, with the fake core (`app/src/fake/fake-core.ts`) answering the core's commands. The quickest way to look at the interface. |
+| `npm run build` | The release build of the app. Installers come with M01 T9. Until then use `npm run build -w app -- --no-bundle`, which leaves the app at `target/release/arkdo.exe` (`target/release/arkdo` on the Mac). |
+
+Both dev commands use port 5173, so only one runs at a time.
+
+### Try it
+
+To see a change working:
+
+- **In the app:** `npm run dev`, on Windows. This is the real thing, with the real core and webview.
+- **In a browser:** `npm run dev:web`, for the interface against the fake core. The fake core has to answer any command the change uses.
+
+## Checks
+
+Run before opening a PR. CI runs the same on every PR.
+
+| Command | Checks |
+|---|---|
+| `npm run format:check` | Prettier (`npm run format` fixes it) |
+| `npm run lint` | ESLint, with TypeScript and Svelte rules |
+| `npm run typecheck` | `tsc` for the renderer and `svelte-check` for the app |
+| `npm test` | Vitest: the renderer in Node, Chromium and WebKit, and the app in Chromium and WebKit ([05-testing.md](05-testing.md)) |
+| `npm run rust:fmt` | `cargo fmt --check` |
+| `npm run rust:lint` | `clippy`, warnings as errors |
+| `npm run rust:test` | `cargo test` |
+
+`npm run check` runs them all in that order and stops at the first failure.
+
+CI (`.github/workflows/ci.yml`) runs the format, lint, type and test checks on Linux, and the Rust checks and the app's release build on Windows and the Mac.
+
+## Where things are
+
+The folders are in [02-architecture.md](02-architecture.md), Repository layout. Besides those:
+
+| Path | What |
+|---|---|
+| `Cargo.toml` | The Rust workspace, so `cargo` runs from the root. Builds go to `target/`. |
+| `tsconfig.base.json` | The TypeScript settings both packages extend |
+| `vitest.config.ts` | The test projects: which files run in Node and which in which browser |
+| `eslint.config.js`, `.prettierrc.json` | Lint and format rules |
+| `app/src-tauri/tauri.conf.json` | The window, the Content Security Policy, and bundling |
+| `app/src-tauri/capabilities/` | Which commands the window may call |
+| `app/src-tauri/icons/` | The app's icons, made from `placeholder.svg` with `npx tauri icon` (run in `app/`) until the design pass draws the real one |
+
+## Gotchas
+
+- **TypeScript is held at 6.0.** typescript-eslint and svelte-check don't support TypeScript 7 yet.
+- **Vitest's `toHaveTextContent` checks the whole text.** Use `toMatchTextContent` for part of it or a pattern.
+- **A dev server left running holds port 5173**, and the next `npm run dev` fails with "Port 5173 is already in use". Stop the old one.
+- **The version is in three places:** `app/package.json` (Tauri reads it from there), `app/src-tauri/Cargo.toml` and `Cargo.lock`. A Rust test fails if the first two differ.

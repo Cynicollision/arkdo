@@ -1,0 +1,8 @@
+node_modules/
+dist/
+target/
+app/src-tauri/gen/
+__screenshots__/
+.vitest/
+test-results/
+*.log

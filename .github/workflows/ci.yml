@@ -1,0 +1,59 @@
+name: CI
+
+on:
+    pull_request:
+    push:
+        branches: [main]
+
+permissions:
+    contents: read
+
+concurrency:
+    group: ci-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    web:
+        name: Front end and renderer
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              with:
+                  node-version-file: .nvmrc
+                  cache: npm
+            - run: npm ci
+            - name: Install Chromium and WebKit for the browser tests
+              run: npx playwright install --with-deps chromium webkit
+            - run: npm run format:check
+            - run: npm run lint
+            - run: npm run typecheck
+            - name: Tests in Node, Chromium and WebKit
+              run: npm test
+
+    core:
+        name: Rust core and app build (${{ matrix.os }})
+        strategy:
+            fail-fast: false
+            matrix:
+                os: [windows-latest, macos-latest]
+        runs-on: ${{ matrix.os }}
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              with:
+                  node-version-file: .nvmrc
+                  cache: npm
+            - name: Install the Rust toolchain in rust-toolchain.toml
+              run: rustup toolchain install
+            - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+            - run: npm ci
+            - run: npm run rust:fmt
+            - run: npm run rust:lint
+            - run: npm run rust:test
+            - name: Build the app
+              run: npm run build -w app -- --no-bundle

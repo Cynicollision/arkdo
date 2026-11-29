@@ -1,0 +1,55 @@
+# Credits
+
+Arkdo is built on the work of others. This file lists every third-party library, font and image that ships in the app, and it gains a row in the PR that brings one in. Tools that only build or test the app (Vite, TypeScript, Vitest and so on) don't ship, so they aren't listed.
+
+The libraries below are the ones Arkdo uses directly. Each brings in libraries of its own. From M02 the app's **Credits and Licences** lists all of them, generated from the dependencies when the app is built (APP-6.2).
+
+## What ships
+
+| Name | Version | Licence | Source | What it does in Arkdo |
+|---|---|---|---|---|
+| Tauri (`tauri` crate) | 2.13.0 | MIT or Apache-2.0, used under MIT | https://github.com/tauri-apps/tauri | The app's shell: the window, the webview, commands and events |
+| wry | 0.58.2 | MIT or Apache-2.0, used under MIT | https://github.com/tauri-apps/wry | Tauri's webview layer, over WebView2 and WKWebView |
+| tao | 0.38.0 | Apache-2.0 | https://github.com/tauri-apps/tao | Tauri's windowing layer |
+| `@tauri-apps/api` | 2.13.0 | Apache-2.0 or MIT, used under MIT | https://github.com/tauri-apps/tauri | The front end's calls into the core |
+| Svelte | 5.59.2 | MIT | https://github.com/sveltejs/svelte | The front end's components |
+| serde | 1.0.229 | MIT or Apache-2.0, used under MIT | https://github.com/serde-rs/serde | Turning the core's answers into JSON |
+
+The app's icon is a placeholder drawn for Arkdo, until the design pass (M01 T2).
+
+## Notices
+
+### MIT
+
+Tauri, wry, `@tauri-apps/api`, Svelte and serde are used under the MIT licence, with these copyright notices:
+
+- Tauri and `@tauri-apps/api`: Copyright (c) 2017 - Present Tauri Apps Contributors
+- wry: Copyright (c) 2020-2023 Ngo Iok Ui & Tauri Programme within The Commons Conservancy
+- Svelte: Copyright (c) 2016-2026 Svelte Contributors
+- serde: the serde authors (its licence file names no holder)
+
+The licence's text, the same for each:
+
+```
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### Apache-2.0
+
+tao is used under the Apache License, Version 2.0, whose full text is at https://www.apache.org/licenses/LICENSE-2.0. It has no NOTICE file. The app's **Credits and Licences** will carry the licence's full text (APP-6.2).

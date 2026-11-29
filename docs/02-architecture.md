@@ -2,7 +2,7 @@
 
 Arkdo is a Tauri 2 desktop app. A small Rust core reads, scans, watches and searches files, and a Svelte 5 front end, running in the system's webview, draws the window and shows documents. Turning Markdown into HTML is the job of a framework-free package, `@arkdo/render`, so it can be tested on its own and reused by a later Android app.
 
-Nothing is built yet. This file describes the intended design, and M01's tasks build it. When code proves part of it wrong, fix this file in the same PR. Items marked **To confirm** are checked at the start of the task that needs them.
+The repository, its checks and CI are built (M01 T1), and so is the bare window. The rest of this file is the intended design, which M01's tasks build. When code proves part of it wrong, fix this file in the same PR. Items marked **To confirm** are checked at the start of the task that needs them.
 
 ## Layers
 
@@ -26,12 +26,14 @@ The Rust core owns everything that touches the file system or the operating syst
 
 ## Repository layout
 
-npm workspaces, plus one Rust crate inside the app (M01, decision 3):
+npm workspaces, plus one Rust crate inside the app (M01, decision 3). A Cargo workspace at the root holds the crate, so `cargo` runs from the root and builds go to `target/`:
 
 | Folder | Package | What | Depends on |
 |---|---|---|---|
 | `app/` | `arkdo` | The Svelte 5 front end, built with Vite: the window's UI, state, and the document view | `@arkdo/render`, Mermaid, `@tauri-apps/api` and plugins |
-| `app/src-tauri/` | `arkdo` (crate) | The Rust core and the Tauri configuration (`tauri.conf.json`: window, file associations, bundling, CSP) | Tauri 2, `notify`, `ignore` |
+| `app/src/lib/core.ts` | | The front end's typed calls to the core's commands, the only place it calls them | |
+| `app/src/fake/` | | The fake core, which answers those commands when the front end runs in a browser or a test. The real app's bundle leaves it out | `@tauri-apps/api/mocks` |
+| `app/src-tauri/` | `arkdo` (crate) | The Rust core and the Tauri configuration (`tauri.conf.json`: window, file associations, bundling, CSP; `capabilities/`: which commands the window may call) | Tauri 2, `notify`, `ignore` |
 | `packages/render/` | `@arkdo/render` | Markdown → HTML. No DOM, no Svelte, no Tauri | unified (remark, rehype), Shiki, KaTeX |
 
 The front end is plain Svelte with Vite, not SvelteKit. A single window has no routes to manage.
@@ -42,7 +44,7 @@ The front end is plain Svelte with Vite, not SvelteKit. A single window has no r
 |---|---|---|
 | Shell | Tauri 2 | Small installer (about 10 MB), fast start and low memory, which suit a double-click viewer (vision principle 2). File associations, single instance, dialogs, updater and window state are official plugins or built in. |
 | Webview | WebView2 (Chromium) on Windows, WKWebView (Safari's engine) on the Mac | Provided by the system, so nothing to ship. On the Mac the page renders in a different engine, so the renderer's tests also run in WebKit. |
-| Front end | Svelte 5, strict TypeScript, Vite | Compiles to small, fast code with no framework runtime to load, which keeps start-up quick. |
+| Front end | Svelte 5, strict TypeScript, Vite | Compiles to small, fast code with no framework runtime to load, which keeps start-up quick. TypeScript stays at 6.0 until the linter and Svelte's checker support 7. |
 | Markdown | unified: `remark-parse`, `remark-gfm`, `remark-frontmatter`, `remark-math`, an alerts plugin, `remark-rehype`, `rehype-raw`, `rehype-sanitize`, `rehype-slug`, `rehype-katex` | `rehype-sanitize`'s default schema is GitHub's sanitization, which matches principle 3. Every node keeps its source position, for scroll anchoring now and line numbers later. |
 | Code highlighting | Shiki | VS Code's grammars and themes, with light and dark. |
 | Math | KaTeX | Same syntax as GitHub (`$…$`, `$$…$$`, ```` ```math ````). |
@@ -50,7 +52,7 @@ The front end is plain Svelte with Vite, not SvelteKit. A single window has no r
 | Watching | `notify` with a debouncer | ReadDirectoryChangesW on Windows, FSEvents on the Mac. |
 | Folder walk and search | `ignore` crate (ripgrep's walker) | Fast, parallel, and ready for `.gitignore` support later. |
 | Settings, recents, session | `tauri-plugin-store` | JSON in the app's config folder, versioned. |
-| Tests | Vitest, Playwright, `cargo test` | See Testing. |
+| Tests | Vitest (in Node, and in Playwright's Chromium and WebKit through its browser mode), `cargo test` | See Testing. |
 
 ## How a document is shown
 
@@ -72,7 +74,8 @@ Rendering runs off the main thread (a Web Worker) for large documents, so typing
 A document is untrusted input, since the app opens whatever is double-clicked.
 
 - **Sanitize.** `rehype-sanitize` with GitHub's schema strips scripts, event handlers, styles, iframes, forms and `javascript:` links before anything reaches the page. Mermaid runs with `securityLevel: 'strict'`.
-- **Content Security Policy** in `tauri.conf.json`: no remote scripts, styles, fonts or frames. Images may come from the app, the asset protocol, `data:` and `https:`. Web images are additionally held back by the document view until the user allows them (VIEW-4).
+- **Content Security Policy** in `tauri.conf.json`: no remote scripts, styles, fonts or frames. Images may come from the app, the asset protocol, `data:` and `https:`. Web images are additionally held back by the document view until the user allows them (VIEW-4). The policy today allows only the app's own files, `data:` images and the core's IPC, and each task widens it only as far as it needs. The dev build has its own policy (`devCsp`), which also allows Vite's inline styles and its hot-reload socket.
+- **Commands are granted, not open.** Each command is listed in `build.rs`, and `capabilities/main.json` grants it to the main window. The window gets no other permissions, Tauri's own included, until a task needs one.
 - **Local files.** Images in a document are loaded through Tauri's asset protocol, whose scope is widened at runtime only to the open folder and the folders of open files. **To confirm (T4):** runtime scope changes in Tauri 2's asset protocol.
 - **Links.** Web and `mailto:` links open in the system's default handler (`tauri-plugin-opener`). Nothing navigates the app's own webview away from the app.
 - **No writing.** The core has no command that writes, moves or deletes the user's files. The app writes only its own settings, recents and session.
@@ -99,13 +102,13 @@ The front end keeps the window's state (folder, tabs, tree) in one Svelte store 
 
 ## Testing
 
-`05-testing.md`, written in M01 T1, will have the details. The outline:
+[05-testing.md](05-testing.md) has the details. The outline:
 
 - **Renderer:** fixtures pair a Markdown file with its expected HTML, and are checked against what GitHub renders for the same file. They run under Vitest in Node, and the document view's behavior runs in Playwright's Chromium and WebKit.
 - **Rust core:** `cargo test` for decoding, the walk's pruning and limits, the watcher's event merging, and folder search.
-- **Front end:** component tests in a real browser against a fake back end that stands in for Tauri's commands and events (`@tauri-apps/api/mocks`). The same fake lets the front end run in a plain browser for quick previews.
+- **Front end:** component tests in a real browser, Chromium and WebKit, against the fake core that stands in for Tauri's commands and events (`@tauri-apps/api/mocks`). The same fake lets the front end run in a plain browser for quick previews.
 - **End to end:** a few smoke tests of the built Windows app over WebDriver (`tauri-driver`), such as opening a file and seeing a save show up.
 
 ## Builds and releases
 
-GitHub Actions runs the checks on each PR and builds the app on Windows and the Mac (M01, decision 8). Pushing a version tag builds the Windows installer and attaches it to a GitHub Release. The Mac's build is attached only from M03. From M02 the release also publishes the updater's manifest, signed with the updater's own key. That key is free and isn't code signing (APP-7). How to cut a release will be in `06-releasing.md`, written in M01's installer task.
+GitHub Actions (`.github/workflows/ci.yml`) runs the checks on each PR and builds the app on Windows and the Mac (M01, decision 8). Until the installer task turns bundling on, the build is the app alone, without an installer. Pushing a version tag builds the Windows installer and attaches it to a GitHub Release. The Mac's build is attached only from M03. From M02 the release also publishes the updater's manifest, signed with the updater's own key. That key is free and isn't code signing (APP-7). How to cut a release will be in `06-releasing.md`, written in M01's installer task.
