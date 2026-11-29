@@ -2,5 +2,8 @@ fn main() {
     // Listing the app's commands makes Tauri generate an `allow-…` permission for each one, and a command is only
     // callable from a window whose capability (in `capabilities/`) grants it.
     let manifest = tauri_build::AppManifest::new().commands(&["app_info"]);
+    // tauri-build embeds `icons/icon.ico` in the exe but doesn't ask to run again when it changes, so a new icon
+    // would otherwise stay out of the build until a clean one.
+    println!("cargo:rerun-if-changed=icons");
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest)).expect("failed to run tauri-build");
 }

@@ -10,7 +10,7 @@ Read the doc that fits the task before starting. The top-level docs are numbered
 - [docs/04-development.md](docs/04-development.md): setup, running the app and the front end, the checks, and gotchas
 - [docs/05-testing.md](docs/05-testing.md): what's tested where, the fake core, and how tests are named
 - [docs/requirements/](docs/requirements/README.md): requirements by domain, with stable IDs and each domain's open questions
-- [docs/planning/](docs/planning/roadmap.md): the roadmap (one line per milestone), the backlog, and one file per milestone in `milestones/`. The current one is [M01](docs/planning/milestones/M01-daily-viewer.md)
+- [docs/planning/](docs/planning/roadmap.md): the roadmap (one line per milestone), the backlog, and one file per milestone in `milestones/`. The current one is [M01](docs/planning/milestones/M01-daily-viewer.md), and how its window looks is in [M01-design.md](docs/planning/milestones/M01-design.md)
 - [CREDITS.md](CREDITS.md): everything third-party that ships, with its licence notices
 
 M01's T9 adds `06-releasing.md`. Link it here when it's written.

@@ -21,7 +21,7 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 | ID | Requirement | Status |
 |---|---|---|
 | VIEW-2.1 | Documents shall be set in GitHub's style of typography using the system's fonts: Segoe UI Variable and Cascadia Mono on Windows, SF Pro and SF Mono on the Mac. Preferences can switch the body text to a serif (PREF-2.4). | Planned |
-| VIEW-2.2 | **View → Width** (and Preferences, PREF-2.2) shall offer **Full**, which uses the whole width of the document area, or **Document** at 50%, 60%, 70%, 80% or 90% of it, centered. The default is Document at 80% (VIEW-Q1). | Planned |
+| VIEW-2.2 | **View → Width** (and Preferences, PREF-2.2) shall offer **Full**, which uses the whole width of the document area, or **Document** at 50%, 60%, 70%, 80% or 90% of it, centered, with its text never wider than 980 px at 100% zoom, so lines stay readable on a wide screen. The default is Document at 80% (owner, 2026-11-29, was VIEW-Q1). | Planned |
 | VIEW-2.3 | Light and dark (APP-1.3) shall apply to the document, its code highlighting, math and diagrams. | Planned |
 | VIEW-2.4 | A table, code block or diagram wider than the document shall scroll sideways within itself. The document itself never scrolls sideways. | Planned |
 
@@ -78,7 +78,6 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 
 ## Open questions
 
-- **VIEW-Q1 The default width.** **Default:** Document at 80%. Settled in the design pass (M01 T2) against real documents on the owner's screen.
 - **VIEW-Q2 How large a file renders as plain text.** **Default:** over 10 MB (VIEW-7.4). To be tuned in the renderer task against a large real document.
 
 ## Notes

@@ -73,7 +73,8 @@ The folders are in [02-architecture.md](02-architecture.md), Repository layout. 
 | `eslint.config.js`, `.prettierrc.json` | Lint and format rules |
 | `app/src-tauri/tauri.conf.json` | The window, the Content Security Policy, and bundling |
 | `app/src-tauri/capabilities/` | Which commands the window may call |
-| `app/src-tauri/icons/` | The app's icons, made from `placeholder.svg` with `npx tauri icon` (run in `app/`) until the design pass draws the real one |
+| `app/src-tauri/icons/` | The app's icons, made from `icon.svg` with `npx tauri icon src-tauri/icons/icon.svg` (run in `app/`). It also writes Android, iOS and Windows Store icons, which aren't kept: keep only the files `bundle.icon` in `tauri.conf.json` lists |
+| `app/src/theme.css` | The design tokens: colors for light and dark, fonts and sizes ([M01-design.md](planning/milestones/M01-design.md)) |
 
 ## Gotchas
 

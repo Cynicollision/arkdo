@@ -1,9 +1,10 @@
+@import './theme.css';
+
 :root {
-    color-scheme: light dark;
-    font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
-    font-size: 14px;
-    color: light-dark(#1f2328, #e6edf3);
-    background: light-dark(#ffffff, #0d1117);
+    font-family: var(--font-ui);
+    font-size: var(--ui-text);
+    color: var(--ui-fg);
+    background: var(--doc-bg);
 }
 
 html,
