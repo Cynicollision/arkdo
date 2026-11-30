@@ -1,9 +1,10 @@
 <!--
     A diagram expanded to fill the window (DIAG-4.1): dragged to pan, zoomed with the wheel, + and −, and Fit. Esc
     closes it. The arrow keys pan it too. It shows the diagram's drawing as it is now, so a save while it's open shows
-    here too (DIAG-4.2).
+    here too (DIAG-4.2). A link in it is followed as the document's links are, never by the window (APP-5.5).
 -->
 <script lang="ts">
+    import { untrack } from 'svelte';
     import Icon from '../lib/Icon.svelte';
     import type { Drawing } from './diagrams.ts';
 
@@ -11,11 +12,14 @@
         drawing,
         source,
         onclose,
+        onfollow,
         oncontextmenu,
     }: {
         drawing: Drawing;
         source: string;
         onclose: () => void;
+        /** A link in the diagram was clicked, with its address as written (VIEW-3). */
+        onfollow: (href: string) => void;
         /** Right-clicking the diagram, for **Copy Source** (DIAG-4.3). */
         oncontextmenu: () => void;
     } = $props();
@@ -38,12 +42,17 @@
     let natural = { width: 0, height: 0 };
     let fitted = false;
 
-    // Each new drawing is sized to its view box, so the canvas's scale is the only zoom. The first one is fitted.
+    // Each new drawing is sized to its view box, so the canvas's scale is the only zoom. The first one is fitted. An
+    // error is sized as it lays out, its icon being no drawing.
     $effect(() => {
-        void drawing;
-        const svg = canvas?.querySelector('svg');
+        const svg = drawing.kind === 'svg' ? canvas?.querySelector<SVGSVGElement>(':scope > svg') : undefined;
+        const area = canvas;
+        untrack(() => resize(area, svg));
+    });
+
+    function resize(area: HTMLElement | undefined, svg: SVGSVGElement | null | undefined): void {
         if (!svg) {
-            natural = { width: canvas?.offsetWidth ?? 0, height: canvas?.offsetHeight ?? 0 };
+            natural = { width: area?.offsetWidth ?? 0, height: area?.offsetHeight ?? 0 };
         } else {
             const box = svg.viewBox.baseVal;
             const rect = svg.getBoundingClientRect();
@@ -59,7 +68,7 @@
             fitted = true;
             fit();
         }
-    });
+    }
 
     $effect(() => {
         dialog?.focus();
@@ -104,6 +113,10 @@
     });
 
     let dragging = $state<{ pointer: number; x: number; y: number }>();
+    /** The last press moved the diagram, so the click that ends it isn't a click on a link. */
+    let dragged = false;
+    /** How far the pointer moves before a press is a drag, in pixels. */
+    const SLOP = 4;
 
     function pointerdown(event: PointerEvent): void {
         if (event.button !== 0) return;
@@ -114,10 +127,14 @@
             // Nothing to capture.
         }
         dragging = { pointer: event.pointerId, x: event.clientX - x, y: event.clientY - y };
+        dragged = false;
     }
 
     function pointermove(event: PointerEvent): void {
         if (dragging?.pointer !== event.pointerId) return;
+        const [nextX, nextY] = [event.clientX - dragging.x, event.clientY - dragging.y];
+        if (!dragged && Math.hypot(nextX - x, nextY - y) < SLOP) return;
+        dragged = true;
         x = event.clientX - dragging.x;
         y = event.clientY - dragging.y;
     }
@@ -140,6 +157,22 @@
         event.stopPropagation();
     }
 
+    /** A link is followed by the app, and never navigates the window (APP-5.5), unless the press was a drag. */
+    function click(event: MouseEvent): void {
+        const link = (event.target as Element | null)?.closest('a[href]');
+        if (!link) return;
+        event.preventDefault();
+        if (!dragged) onfollow(link.getAttribute('href') ?? '');
+    }
+
+    /** A middle click on a link follows it as a click does, and never opens a window. */
+    function auxclick(event: MouseEvent): void {
+        const link = (event.target as Element | null)?.closest('a[href]');
+        if (!link) return;
+        event.preventDefault();
+        if (event.button === 1) onfollow(link.getAttribute('href') ?? '');
+    }
+
     function contextmenu(event: MouseEvent): void {
         event.preventDefault();
         oncontextmenu();
@@ -154,6 +187,8 @@
     tabindex="-1"
     bind:this={dialog}
     onkeydown={keydown}
+    onclick={click}
+    onauxclick={auxclick}
     oncontextmenu={contextmenu}
 >
     <div class="tools">

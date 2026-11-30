@@ -580,3 +580,42 @@ test('DIAG-4.3 right-clicking a diagram says so, with its source', async () => {
         ?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     expect(menus).toEqual([{ link: undefined, selection: false, diagram: 'graph TD\n    A[Start] --> B[End]\n' }]);
 });
+
+test('APP-5.5 VIEW-3.1 a link in an expanded diagram is followed by the app, and closes the view', async () => {
+    const { scroller, followed } = await show(
+        '```mermaid\nflowchart LR\n    A["<a href=\'other.md\'>Other</a>"] --> B\n```',
+    );
+    await drawn(scroller, 1);
+    scroller.querySelector<HTMLElement>('.arkdo-expand')?.click();
+    await tick();
+    const link = expandedView().querySelector('.canvas a[href]');
+    expect(link).not.toBeNull();
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+    link?.dispatchEvent(click);
+    await tick();
+    expect(click.defaultPrevented).toBe(true);
+    expect(followed).toEqual([{ kind: 'local', path: 'C:\\docs\\other.md', heading: undefined }]);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+});
+
+test('DIAG-4.2 an expanded diagram that stops parsing shows its error, fitted at its own size', async () => {
+    const { open, scroller } = await show(flowchart('Start'));
+    await drawn(scroller, 1);
+    scroller.querySelector<HTMLElement>('.arkdo-expand')?.click();
+    await tick();
+    await reload(open, '```mermaid\ngraph TD\n    A --> B -->\n```');
+    await expect.poll(() => expandedView().querySelector('.arkdo-diagram-error')).not.toBeNull();
+    [...expandedView().querySelectorAll<HTMLElement>('button')].find((button) => button.textContent === 'Fit')?.click();
+    await tick();
+    expect(parseInt(expandedView().querySelector('.zoom')?.textContent ?? '')).toBeLessThanOrEqual(200);
+});
+
+test('DIAG-4.2 the expanded view closes when its diagram is removed on disk', async () => {
+    const { open, scroller } = await show(`${flowchart('Start')}\n\nText.`);
+    await drawn(scroller, 1);
+    scroller.querySelector<HTMLElement>('.arkdo-expand')?.click();
+    await tick();
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+    await reload(open, 'Text.');
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+});

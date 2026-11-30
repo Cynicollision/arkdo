@@ -294,7 +294,8 @@ test('DIAG-4.3 right-clicking a diagram offers Copy Source, which copies its Mer
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
     const screen = await opened('# Notes\n\n```mermaid\ngraph TD\n    A --> B\n```');
     const diagram = screen.container.querySelector('.arkdo-mermaid');
-    await expect.poll(() => diagram?.querySelector('svg')).toBeTruthy();
+    // The first diagram in a page waits for Mermaid to load in the diagrams' page.
+    await expect.poll(() => diagram?.querySelector('svg'), { timeout: 30_000 }).toBeTruthy();
     diagram?.querySelector('svg')?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     expect(fakeContextMenus()).toEqual([{ kind: 'document', selection: false, link: false, diagram: true }]);
     await chooseFakeMenuItem('copy-source');

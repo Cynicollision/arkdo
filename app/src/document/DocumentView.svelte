@@ -63,7 +63,8 @@
     });
 
     // The diagrams are drawn after each patch, and again in the other theme when it changes (DIAG-1.3, DIAG-3.1).
-    // Each is put in its place keeping the reader's (DIAG-3.2). A newer pass stops an older one.
+    // Each is put in its place keeping the reader's (DIAG-3.2). A newer pass stops an older one, and so does the view
+    // going away.
     let passes = 0;
     /** Counts drawings put in place, so the expanded view shows the newest (DIAG-4.2). */
     let drawings = $state(0);
@@ -86,6 +87,9 @@
                 },
             );
         });
+        return () => {
+            passes++;
+        };
     });
 
     /** The diagram expanded to fill the window (DIAG-4.1), until it's closed. */
@@ -94,6 +98,14 @@
         void drawings;
         const drawing = expanded && drawingOf(expanded);
         return expanded && drawing ? { drawing, source: sourceOf(expanded) } : undefined;
+    });
+
+    // The expanded diagram went with a reload (deleted, or the document no longer rendered), so its view closes too.
+    $effect(() => {
+        void open.shown;
+        untrack(() => {
+            if (expanded && !expanded.isConnected) expanded = undefined;
+        });
     });
 
     /** Closes the expanded view, and gives the focus back to its diagram's expand button, if it's still there. */
@@ -271,6 +283,10 @@
         drawing={expandedDrawing.drawing}
         source={expandedDrawing.source}
         onclose={closeExpanded}
+        onfollow={(href) => {
+            closeExpanded();
+            follow(href);
+        }}
         oncontextmenu={() => oncontextmenu({ link: undefined, selection: false, diagram: expandedDrawing?.source })}
     />
 {/if}
