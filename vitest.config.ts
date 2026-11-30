@@ -36,6 +36,9 @@ export default defineConfig({
             },
             {
                 plugins: [svelte({ configFile: false, compilerOptions: { runes: true } })],
+                // Only the diagrams' page imports Mermaid, which Vite would otherwise find mid-run and reload the
+                // test's page for.
+                optimizeDeps: { include: ['mermaid'] },
                 test: {
                     name: 'app',
                     root: 'app',

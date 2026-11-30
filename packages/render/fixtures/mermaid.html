@@ -8,3 +8,233 @@
 <div class="arkdo-mermaid" data-line="12"><pre data-line="12"><code class="language-mermaid">sequenceDiagram
     Alice->>Bob: Hello
 </code></pre></div>
+<h2 id="user-content-every-kind" data-line="17">Every kind</h2>
+<p data-line="19">A flowchart, with Markdown strings in its labels.</p>
+<div class="arkdo-mermaid" data-line="21"><pre data-line="21"><code class="language-mermaid">flowchart LR
+    A["`**Bold** and _italic_`"] --> B("`A label
+    on two lines`")
+    B --> C[(Database)]
+    C -.-> D((Circle))
+    D ==> E>Flag]
+    subgraph Group
+        C
+        D
+    end
+</code></pre></div>
+<p data-line="34">A sequence diagram.</p>
+<div class="arkdo-mermaid" data-line="36"><pre data-line="36"><code class="language-mermaid">sequenceDiagram
+    autonumber
+    participant W as Window
+    participant C as Core
+    W->>+C: read_document
+    C-->>-W: text
+    loop Every save
+        C->>W: document-changed
+    end
+    Note over W,C: The core never writes.
+</code></pre></div>
+<p data-line="49">A class diagram.</p>
+<div class="arkdo-mermaid" data-line="51"><pre data-line="51"><code class="language-mermaid">classDiagram
+    class Document {
+        +String path
+        +String text
+        +load() Promise
+    }
+    class Window {
+        +open(paths)
+    }
+    Window "1" --> "*" Document : shows
+</code></pre></div>
+<p data-line="64">A state diagram.</p>
+<div class="arkdo-mermaid" data-line="66"><pre data-line="66"><code class="language-mermaid">stateDiagram-v2
+    [*] --> Reading
+    Reading --> Reloading : saved
+    Reloading --> Reading
+    Reading --> Deleted : deleted
+    Deleted --> Reading : back again
+    Reading --> [*]
+</code></pre></div>
+<p data-line="76">An entity relationship diagram.</p>
+<div class="arkdo-mermaid" data-line="78"><pre data-line="78"><code class="language-mermaid">erDiagram
+    FOLDER ||--o{ DOCUMENT : contains
+    DOCUMENT ||--o{ IMAGE : names
+    DOCUMENT {
+        string path
+        int size
+    }
+</code></pre></div>
+<p data-line="88">A user journey.</p>
+<div class="arkdo-mermaid" data-line="90"><pre data-line="90"><code class="language-mermaid">journey
+    title Reading a document
+    section Open
+      Double-click: 5: Reader
+      See it rendered: 5: Reader
+    section Edit
+      Save in an editor: 3: Writer
+      See it reload: 5: Reader
+</code></pre></div>
+<p data-line="101">A Gantt chart.</p>
+<div class="arkdo-mermaid" data-line="103"><pre data-line="103"><code class="language-mermaid">gantt
+    title M01
+    dateFormat YYYY-MM-DD
+    section Renderer
+    Pipeline     :done, a1, 2026-11-01, 7d
+    Code and math :done, a2, after a1, 5d
+    section Window
+    One document :active, b1, after a2, 6d
+    Mermaid      :b2, after b1, 4d
+</code></pre></div>
+<p data-line="115">A pie chart.</p>
+<div class="arkdo-mermaid" data-line="117"><pre data-line="117"><code class="language-mermaid">pie title Where the time goes
+    "Reading" : 70
+    "Writing" : 20
+    "Waiting" : 10
+</code></pre></div>
+<p data-line="124">A quadrant chart.</p>
+<div class="arkdo-mermaid" data-line="126"><pre data-line="126"><code class="language-mermaid">quadrantChart
+    title Effort and value
+    x-axis Low effort --> High effort
+    y-axis Low value --> High value
+    quadrant-1 Plan
+    quadrant-2 Do now
+    quadrant-3 Skip
+    quadrant-4 Maybe
+    Tabs: [0.6, 0.8]
+    Search: [0.7, 0.6]
+    Serif font: [0.2, 0.3]
+</code></pre></div>
+<p data-line="140">A requirement diagram.</p>
+<div class="arkdo-mermaid" data-line="142"><pre data-line="142"><code class="language-mermaid">requirementDiagram
+    requirement viewer {
+        id: 1
+        text: "The core never writes the user's files."
+        risk: low
+        verifymethod: inspection
+    }
+    element core {
+        type: crate
+    }
+    core - satisfies -> viewer
+</code></pre></div>
+<p data-line="156">A Git graph.</p>
+<div class="arkdo-mermaid" data-line="158"><pre data-line="158"><code class="language-mermaid">gitGraph
+    commit
+    branch feature
+    checkout feature
+    commit
+    commit
+    checkout main
+    merge feature
+    commit
+</code></pre></div>
+<p data-line="170">A C4 diagram.</p>
+<div class="arkdo-mermaid" data-line="172"><pre data-line="172"><code class="language-mermaid">C4Context
+    title Arkdo
+    Person(reader, "Reader")
+    System(arkdo, "Arkdo", "Shows Markdown")
+    System_Ext(editor, "Editor", "Writes Markdown")
+    Rel(reader, arkdo, "Reads in")
+    Rel(editor, arkdo, "Saves files watched by")
+</code></pre></div>
+<p data-line="182">A mind map.</p>
+<div class="arkdo-mermaid" data-line="184"><pre data-line="184"><code class="language-mermaid">mindmap
+  root((Arkdo))
+    Renderer
+      GFM
+      Code
+      Math
+    Window
+      Tabs
+      Tree
+</code></pre></div>
+<p data-line="196">A timeline.</p>
+<div class="arkdo-mermaid" data-line="198"><pre data-line="198"><code class="language-mermaid">timeline
+    title Releases
+    M01 : v0.1.0 : Daily viewer
+    M02 : v1.0.0 : Search and Preferences
+    M03 : v1.1.0 : The Mac
+</code></pre></div>
+<p data-line="206">A Sankey diagram.</p>
+<div class="arkdo-mermaid" data-line="208"><pre data-line="208"><code class="language-mermaid">sankey-beta
+Files,Markdown,80
+Files,Images,15
+Files,Other,5
+Markdown,Rendered,78
+Markdown,Plain text,2
+</code></pre></div>
+<p data-line="217">An XY chart.</p>
+<div class="arkdo-mermaid" data-line="219"><pre data-line="219"><code class="language-mermaid">xychart-beta
+    title "Render time"
+    x-axis [5KB, 20KB, 100KB, 350KB]
+    y-axis "Milliseconds" 0 --> 600
+    bar [10, 20, 150, 500]
+    line [10, 20, 150, 500]
+</code></pre></div>
+<p data-line="228">A block diagram.</p>
+<div class="arkdo-mermaid" data-line="230"><pre data-line="230"><code class="language-mermaid">block-beta
+    columns 3
+    Core space Window
+    Core --> Window
+</code></pre></div>
+<p data-line="237">A packet diagram.</p>
+<div class="arkdo-mermaid" data-line="239"><pre data-line="239"><code class="language-mermaid">packet-beta
+    0-15: "Source port"
+    16-31: "Destination port"
+    32-63: "Sequence number"
+</code></pre></div>
+<p data-line="246">A Kanban board.</p>
+<div class="arkdo-mermaid" data-line="248"><pre data-line="248"><code class="language-mermaid">kanban
+    todo[To do]
+        t6[Tabs]
+    doing[Doing]
+        t5[Mermaid]
+    done[Done]
+        t4[One document]
+</code></pre></div>
+<p data-line="258">An architecture diagram.</p>
+<div class="arkdo-mermaid" data-line="260"><pre data-line="260"><code class="language-mermaid">architecture-beta
+    group app(cloud)[App]
+    service core(server)[Core] in app
+    service disk(disk)[Disk] in app
+    service web(internet)[Webview] in app
+    core:R -- L:disk
+    web:R -- L:core
+</code></pre></div>
+<p data-line="270">A radar chart.</p>
+<div class="arkdo-mermaid" data-line="272"><pre data-line="272"><code class="language-mermaid">radar-beta
+    axis Speed, Size, Memory
+    curve tauri{90, 85, 80}
+    curve electron{60, 30, 40}
+</code></pre></div>
+<p data-line="279">A treemap.</p>
+<div class="arkdo-mermaid" data-line="281"><pre data-line="281"><code class="language-mermaid">treemap-beta
+"Docs"
+    "Requirements": 9
+    "Planning": 4
+"Code"
+    "Renderer": 20
+    "App": 30
+</code></pre></div>
+<h2 id="user-content-errors" data-line="291">Errors</h2>
+<p data-line="293">A diagram that doesn't parse shows Mermaid's error above its source, and the ones after it still draw.</p>
+<div class="arkdo-mermaid" data-line="295"><pre data-line="295"><code class="language-mermaid">graph TD
+    A --> B -->
+</code></pre></div>
+<div class="arkdo-mermaid" data-line="300"><pre data-line="300"><code class="language-mermaid">not a diagram
+</code></pre></div>
+<h2 id="user-content-safety" data-line="304">Safety</h2>
+<p data-line="306">Click handlers and scripts do nothing, and HTML in a label is cleaned.</p>
+<div class="arkdo-mermaid" data-line="308"><pre data-line="308"><code class="language-mermaid">flowchart LR
+    A["&#x3C;b>Bold&#x3C;/b> &#x3C;img src=x onerror=alert(1)> &#x3C;script>alert(1)&#x3C;/script>"] --> B[Link]
+    click A callback "A tooltip"
+    click B "javascript:alert(1)"
+</code></pre></div>
+<p data-line="315">Nothing in a diagram loads from the web: not an image in a label, nor CSS given in a directive.</p>
+<div class="arkdo-mermaid" data-line="317"><pre data-line="317"><code class="language-mermaid">%%{init: {"themeCSS": ".node rect { fill: url(https://example.com/tracker.png) }"}}%%
+flowchart LR
+    A["An image: &#x3C;img src='https://example.com/tracker.png'>"] --> B
+</code></pre></div>
+<p data-line="323">An image node from the web can't be drawn, since its image can't be loaded to measure it.</p>
+<div class="arkdo-mermaid" data-line="325"><pre data-line="325"><code class="language-mermaid">flowchart LR
+    A@{ img: "https://example.com/tracker.png", label: "An image", pos: "b", w: 60, h: 60 }
+</code></pre></div>

@@ -25,7 +25,7 @@ The renderer's tests run the same file in Node and in both browsers, since `@ark
 - **After changing the renderer,** the same command rewrites the expected files. Read their diff before committing: each change is a change to how documents render.
 - **GitHub is the reference, not a dependency.** The tests never fetch from GitHub or keep its HTML.
 
-`render.test.ts`, `code.test.ts` and `math.test.ts` check the rules that matter most one at a time, such as what sanitizing removes, that GitHub's dark theme agrees with every class code highlighting uses, and which `$` is math. How the rendered HTML lays out with the document's styles, such as tables scrolling within themselves (VIEW-2.4), is tested in the app's browser tests (`app/src/document/document-styles.test.ts`), and so is the renderer running in a Web Worker (`app/src/document/render-worker.test.ts`).
+`render.test.ts`, `code.test.ts` and `math.test.ts` check the rules that matter most one at a time, such as what sanitizing removes, that GitHub's dark theme agrees with every class code highlighting uses, and which `$` is math. How the rendered HTML lays out with the document's styles, such as tables scrolling within themselves (VIEW-2.4), is tested in the app's browser tests (`app/src/document/document-styles.test.ts`), and so is the renderer running in a Web Worker (`app/src/document/render-worker.test.ts`). Diagrams are drawn for real in the app's browser tests, through the hidden diagrams' page, so the document view's tests wait for them (`drawn` in `DocumentView.test.ts`).
 
 ## The front end and the fake core
 

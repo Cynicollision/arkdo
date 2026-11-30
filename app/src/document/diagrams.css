@@ -1,0 +1,84 @@
+/*
+ * Drawn diagrams (M01-design.md, The document), in the document and in the expanded view.
+ *
+ * A diagram is centered, and shrinks to the document's width when it's wider, but is never enlarged: Mermaid gives
+ * its SVG a width of 100% and its own width as the most (DIAG-1.5).
+ */
+
+.arkdo-diagram {
+    position: relative;
+}
+
+.arkdo-diagram > svg {
+    display: block;
+    margin: 0 auto;
+    height: auto;
+}
+
+/* The expand button (DIAG-4.1), at the top right, shown while the diagram is hovered or it has the focus. */
+.arkdo-expand {
+    position: absolute;
+    top: 0;
+    right: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    color: var(--doc-muted);
+    background: var(--doc-subtle);
+    border: 1px solid var(--doc-border);
+    border-radius: 6px;
+    opacity: 0;
+}
+
+.arkdo-diagram:hover .arkdo-expand,
+.arkdo-expand:focus-visible {
+    opacity: 1;
+}
+
+.arkdo-expand:hover {
+    color: var(--doc-fg);
+}
+
+.arkdo-expand:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+}
+
+/* A diagram that doesn't parse (DIAG-2.1): Mermaid's error first, then the source as a code block. */
+.arkdo-diagram-error {
+    overflow: hidden;
+    border: 1px solid var(--bar-danger-border);
+    border-radius: 6px;
+}
+
+.arkdo-diagram-message {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 8px 12px;
+    font-size: var(--ui-text);
+    color: var(--ui-fg);
+    background: var(--bar-danger);
+    border-bottom: 1px solid var(--bar-danger-border);
+}
+
+.arkdo-diagram-message > svg {
+    flex: none;
+    margin-top: 1px;
+    color: var(--alert-caution);
+}
+
+/* Mermaid's messages point at the mistake with a caret under the line, so they keep their spacing. */
+.arkdo-diagram-message > span {
+    font-family: var(--font-mono);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.arkdo-diagram-error > pre {
+    margin: 0;
+    border-radius: 0;
+}

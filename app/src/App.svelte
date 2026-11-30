@@ -1,5 +1,6 @@
 <script lang="ts">
     import { onMount } from 'svelte';
+    import { MediaQuery } from 'svelte/reactivity';
     import DocumentView from './document/DocumentView.svelte';
     import { copySelection, selectDocument } from './document/selection.ts';
     import Bar from './lib/Bar.svelte';
@@ -78,6 +79,11 @@
                 return;
             case 'copy-path':
                 if (windowState.document) void copyText(windowState.document.path).catch(() => undefined);
+                return;
+            case 'copy-source':
+                if (windowState.menuDiagram !== undefined) {
+                    void copyText(windowState.menuDiagram).catch(() => undefined);
+                }
                 return;
         }
     }
@@ -160,6 +166,12 @@
         void setDocumentOpen(documentOpen).catch(() => undefined);
     });
 
+    // Light or dark as the window shows it: the one set, or the system's (APP-1.3), for the diagrams (DIAG-1.3).
+    const systemDark = new MediaQuery('(prefers-color-scheme: dark)');
+    const shownTheme = $derived(
+        windowState.settings.theme === 'system' ? (systemDark.current ? 'dark' : 'light') : windowState.settings.theme,
+    );
+
     // View → Theme: the system's light or dark, or the one set (APP-1.3). The core sets the window's own to match.
     $effect(() => {
         const theme = windowState.settings.theme;
@@ -189,12 +201,17 @@
                 onwebimages={(value) => void windowState.setWebImages(value)}
                 zoom={windowState.settings.zoom}
                 width={windowState.settings.width}
+                theme={shownTheme}
                 onhover={(address) => (windowState.hoveredLink = address)}
-                oncontextmenu={({ link, selection }) => {
+                oncontextmenu={({ link, selection, diagram }) => {
                     windowState.menuLink = link;
-                    void showContextMenu({ kind: 'document', selection, link: link !== undefined }).catch(
-                        () => undefined,
-                    );
+                    windowState.menuDiagram = diagram;
+                    void showContextMenu({
+                        kind: 'document',
+                        selection,
+                        link: link !== undefined,
+                        diagram: diagram !== undefined,
+                    }).catch(() => undefined);
                 }}
             />
         {/key}

@@ -22,6 +22,7 @@ pub const SELECT_ALL: &str = "select-all";
 pub const COPY_LINK: &str = "copy-link";
 pub const COPY_PATH: &str = "copy-path";
 pub const REVEAL_PATH: &str = "reveal-path";
+pub const COPY_SOURCE: &str = "copy-source";
 const EXIT: &str = "exit";
 
 /// FILE-7.1's name for the system's file manager.
@@ -166,10 +167,10 @@ pub fn set_document_open<R: Runtime>(app: &AppHandle<R>, open: bool) {
 #[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ContextMenu {
-    /// Right-clicking the document (VIEW-6.4): **Copy** when there's a selection, **Select All**, and **Copy Link** on
-    /// a link.
+    /// Right-clicking the document (VIEW-6.4): **Copy** when there's a selection, **Select All**, **Copy Link** on
+    /// a link, and **Copy Source** on a diagram (DIAG-4.3).
     #[serde(rename_all = "camelCase")]
-    Document { selection: bool, link: bool },
+    Document { selection: bool, link: bool, diagram: bool },
     /// Right-clicking the status bar's path (APP-2.3).
     Path,
 }
@@ -178,18 +179,27 @@ pub enum ContextMenu {
 pub fn popup<R: Runtime>(window: &Window<R>, menu: ContextMenu) -> tauri::Result<()> {
     let app = window.app_handle();
     let menu = match menu {
-        ContextMenu::Document { selection, link } => {
+        ContextMenu::Document {
+            selection,
+            link,
+            diagram,
+        } => {
             let copy = MenuItem::with_id(app, COPY, "&Copy", selection, None::<&str>)?;
             let select_all = MenuItem::with_id(app, SELECT_ALL, "Select &All", true, None::<&str>)?;
-            if link {
-                let copy_link = MenuItem::with_id(app, COPY_LINK, "Copy &Link", true, None::<&str>)?;
-                Menu::with_items(
-                    app,
-                    &[&copy, &select_all, &PredefinedMenuItem::separator(app)?, &copy_link],
-                )?
-            } else {
-                Menu::with_items(app, &[&copy, &select_all])?
+            let separator = PredefinedMenuItem::separator(app)?;
+            let copy_link = MenuItem::with_id(app, COPY_LINK, "Copy &Link", true, None::<&str>)?;
+            let copy_source = MenuItem::with_id(app, COPY_SOURCE, "Copy &Source", true, None::<&str>)?;
+            let mut items: Vec<&dyn IsMenuItem<R>> = vec![&copy, &select_all];
+            if link || diagram {
+                items.push(&separator);
             }
+            if link {
+                items.push(&copy_link);
+            }
+            if diagram {
+                items.push(&copy_source);
+            }
+            Menu::with_items(app, &items)?
         }
         ContextMenu::Path => Menu::with_items(
             app,

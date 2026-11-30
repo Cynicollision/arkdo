@@ -22,8 +22,8 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 |---|---|---|
 | VIEW-2.1 | Documents shall be set in GitHub's style of typography using the system's fonts: Segoe UI Variable and Cascadia Mono on Windows, SF Pro and SF Mono on the Mac. Preferences can switch the body text to a serif (PREF-2.4). | Partial |
 | VIEW-2.2 | **View → Width** (and Preferences, PREF-2.2) shall offer **Full**, which uses the whole width of the document area, or **Document** at 50%, 60%, 70%, 80% or 90% of it, centered, with its text never wider than 980 px at 100% zoom, so lines stay readable on a wide screen. The default is Document at 80% (owner, 2026-11-29, was VIEW-Q1). | Implemented |
-| VIEW-2.3 | Light and dark (APP-1.3) shall apply to the document, its code highlighting, math and diagrams. | Partial |
-| VIEW-2.4 | A table, code block or diagram wider than the document shall scroll sideways within itself. The document itself never scrolls sideways. | Implemented |
+| VIEW-2.3 | Light and dark (APP-1.3) shall apply to the document, its code highlighting, math and diagrams. | Implemented |
+| VIEW-2.4 | A table or code block wider than the document shall scroll sideways within itself. The document itself never scrolls sideways. A diagram shrinks to fit instead (DIAG-1.5, owner, 2026-11-29). | Implemented |
 
 ## VIEW-3 Links and local images work
 
@@ -64,7 +64,7 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 | VIEW-6.1 | The user can select any text in the document and copy it (Ctrl+C), as plain text and as formatted text for pasting into rich editors. | Implemented |
 | VIEW-6.2 | Ctrl+A shall select the whole document and nothing outside it. | Implemented |
 | VIEW-6.3 | **Zoom In**, **Zoom Out** and **Actual Size** (APP-3.1, and Ctrl + mouse wheel) shall zoom the document from 50% to 300% in 10% steps. The zoom shall apply to the document only, not the tabs, tree or status bar, be the same for every document, and be remembered between sessions. | Implemented |
-| VIEW-6.4 | Right-clicking the document shall offer **Copy** (with a selection), **Select All**, and **Copy Link** on a link. | Implemented |
+| VIEW-6.4 | Right-clicking the document shall offer **Copy** (with a selection), **Select All**, **Copy Link** on a link, and **Copy Source** on a diagram (DIAG-4.3). | Implemented |
 
 ## VIEW-7 Odd files are handled gracefully
 
@@ -80,7 +80,6 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 
 - **Until tabs (M01 T6), a link to another document replaces the one shown** (VIEW-3.1). Ctrl+click and a middle click do the same as a click, and there's no history to go back through. VIEW-5.4 waits for tabs too.
 - **Preferences come in M02**, so until then **Web images** is changed back only from the web images bar, which shows while it's **Ask** (VIEW-4.4), and the body text has no serif (VIEW-2.1).
-- **Diagrams come with M01 T5**, which draws them in the theme shown (VIEW-2.3). The document, its code and its math follow the theme now.
 - **A web image at an `http:` address loads over `https:`**, since the Content Security Policy lets only `https:` images in (VIEW-4.6). An image from a server without `https:` stays broken. GitHub shows it, through its own image proxy.
 - **A link or image on another computer** (`//server/a.md`, `file://server/a.png`) goes nowhere, unless the document is on that same share, so a document can't make the app reach the network (APP-5.2).
 - **A bar moves the document down.** When a bar appears over a document, such as **This file was deleted or moved.**, the text being read moves down by the bar's height.
