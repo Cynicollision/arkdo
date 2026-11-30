@@ -9,14 +9,14 @@ How documents and folders get into Arkdo: double-clicking, the command line, the
 | FILE-1.1 | Opening a document from the file manager (double-click, **Open with**) shall open it in a tab, starting Arkdo if it isn't running. | Planned |
 | FILE-1.2 | Arkdo shall run once. Opening a document while it's running shall open a tab in the existing window and bring the window to the front. | Planned |
 | FILE-1.3 | `arkdo <path> …` on the command line shall open each file as a tab and a folder as the open folder, by the same rules as dropping them (FILE-3). | Partial |
-| FILE-1.4 | Opening a document that's already in a tab shall switch to that tab rather than open a second one. Paths are compared case-insensitively on Windows. | Planned |
+| FILE-1.4 | Opening a document that's already in a tab shall switch to that tab rather than open a second one. Paths are compared case-insensitively on Windows. | Implemented |
 | FILE-1.5 | Arkdo opens files ending in `.md` or `.markdown`, in any case. Asked to open anything else, it shall say **Arkdo opens Markdown files (.md, .markdown)** and open nothing for that file. | Implemented |
 
 ## FILE-2 It opens files and folders from the app
 
 | ID | Requirement | Status |
 |---|---|---|
-| FILE-2.1 | **File → Open File…** shall open the system's file dialog, filtered to Markdown files, and open each file chosen as a tab. | Partial |
+| FILE-2.1 | **File → Open File…** shall open the system's file dialog, filtered to Markdown files, and open each file chosen as a tab. | Implemented |
 | FILE-2.2 | **File → Open Folder…** shall open the system's folder dialog and open the folder chosen (FILE-4). | Planned |
 | FILE-2.3 | **File → Close Folder** shall close the folder and the tabs of the files inside it, after saving its session (HOME-3.4). Tabs of files outside it stay open. With no tabs left, Home shows. | Planned |
 
@@ -24,7 +24,7 @@ How documents and folders get into Arkdo: double-clicking, the command line, the
 
 | ID | Requirement | Status |
 |---|---|---|
-| FILE-3.1 | Dropping documents anywhere on the window shall open each one as a tab. A document from outside the open folder gets a tab but doesn't appear in the tree. | Partial |
+| FILE-3.1 | Dropping documents anywhere on the window shall open each one as a tab. A document from outside the open folder gets a tab but doesn't appear in the tree. | Implemented |
 | FILE-3.2 | Dropping a folder when none is open shall open it. | Planned |
 | FILE-3.3 | Opening a folder while another is open, whether by dropping it, the dialog, **Open Recent** or the command line, shall first ask **Open "new" instead of "current"?** with **Open Folder** and **Cancel**. **Open Folder** replaces it (FILE-4.2). | Planned |
 | FILE-3.4 | Dropping more than one folder at once shall say only one folder can be open at a time and open none of them. Any documents in the same drop still open. | Planned |
@@ -54,7 +54,7 @@ How documents and folders get into Arkdo: double-clicking, the command line, the
 |---|---|---|
 | FILE-6.1 | Every open document shall be watched, and reloaded when it changes (VIEW-5). | Implemented |
 | FILE-6.2 | The open folder shall be watched. A new document, or a folder that gains its first document, shall appear in the tree within a second. One that's deleted, or a folder left with no documents, shall disappear. | Planned |
-| FILE-6.3 | When an open document is deleted or moved, its tab shall keep the last content shown, mark the tab, and show **This file was deleted or moved.** with **Close Tab**. If a file appears at that path again, the tab reloads it and the banner goes. | Partial |
+| FILE-6.3 | When an open document is deleted or moved, its tab shall keep the last content shown, mark the tab, and show **This file was deleted or moved.** with **Close Tab**. If a file appears at that path again, the tab reloads it and the banner goes. | Implemented |
 | FILE-6.4 | A renamed document shall show in the tree as one file gone and one new, since renames can't be tracked reliably on every platform. An open tab of the old name acts as in FILE-6.3. | Planned |
 | FILE-6.5 | If the open folder itself is deleted or moved, the sidebar shall say **This folder no longer exists** with **Close Folder**. | Planned |
 | FILE-6.6 | Where the system can't report changes in a folder (some network shares), the app shall check for changes every 2 seconds instead (FILE-Q2). | Planned |
@@ -67,9 +67,8 @@ How documents and folders get into Arkdo: double-clicking, the command line, the
 
 ## Known gaps
 
-- **One document at a time until tabs (M01 T6).** Opening a document replaces the one shown, and when several are given at once (FILE-1.3, FILE-2.1, FILE-3.1), only the first opens. FILE-6.3's mark on the tab comes with tabs too.
 - **Folders open from M01 T7.** A folder on the command line or dropped on the window is passed over for now (FILE-1.3).
-- **Reveal in File Explorer is in the File menu and the status bar's menu** (FILE-7.1). A tab's menu, the tree's and Home's come with M01 T6, T7 and T8.
+- **Reveal in File Explorer is in the File menu, a tab's menu and the status bar's menu** (FILE-7.1). The tree's and Home's come with M01 T7 and T8.
 
 ## Open questions
 

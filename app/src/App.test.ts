@@ -8,7 +8,7 @@ import {
     chooseFakeMenuItem,
     fakeContextMenus,
     fakeDialogsOpened,
-    fakeDocumentOpen,
+    fakeMenuState,
     fakeRevealed,
     fakeSettings,
     fakeTitle,
@@ -270,7 +270,7 @@ test('APP-2.4 the status bar shows where a hovered link goes', async () => {
 
 test('FILE-7.1 File → Reveal in File Explorer shows the document in the file manager', async () => {
     await opened();
-    await expect.poll(() => fakeDocumentOpen()).toBe(true);
+    await expect.poll(() => fakeMenuState().documentOpen).toBe(true);
     await chooseFakeMenuItem('reveal');
     await expect.poll(() => fakeRevealed()).toEqual([path]);
 });
@@ -278,7 +278,7 @@ test('FILE-7.1 File → Reveal in File Explorer shows the document in the file m
 test('FILE-7.1 Reveal in File Explorer is greyed out with nothing open', async () => {
     const screen = await start({ files: {} });
     await expect.element(screen.getByRole('button', { name: 'Open File…' })).toBeVisible();
-    expect(fakeDocumentOpen()).toBe(false);
+    expect(fakeMenuState().documentOpen).toBe(false);
 });
 
 test('VIEW-6.4 Copy Link copies where the link right-clicked goes', async () => {

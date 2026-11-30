@@ -54,7 +54,7 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 | VIEW-5.1 | A change saved to an open document shall be on screen within 500 ms. | Implemented |
 | VIEW-5.2 | A reload shall keep the reader's place. The text at the top of the window stays there, even when content above it grew or shrank. If that text was removed, the nearest remaining part of the document takes its place. | Implemented |
 | VIEW-5.3 | A reload shall redraw only what changed, with no flash of a blank or unstyled page. | Implemented |
-| VIEW-5.4 | A document whose tab isn't active shall be brought up to date when its tab is shown, at its place. | Planned |
+| VIEW-5.4 | A document whose tab isn't active shall be brought up to date when its tab is shown, at its place. | Implemented |
 | VIEW-5.5 | A file caught mid-save (briefly empty, locked or half-written) shall not replace what's on screen: the read is retried for up to a second before the result is shown. | Implemented |
 
 ## VIEW-6 Text can be selected, copied and zoomed
@@ -78,7 +78,7 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 
 ## Known gaps
 
-- **Until tabs (M01 T6), a link to another document replaces the one shown** (VIEW-3.1). Ctrl+click and a middle click do the same as a click, and there's no history to go back through. VIEW-5.4 waits for tabs too.
+- **Until each tab's history (M01 T6b), a link to another document replaces the tab's own** (VIEW-3.1), or switches to the tab that has it open, and in a pinned tab it opens a new tab (TAB-2.7). Ctrl+click and a middle click do the same as a click, and there's no history to go back through.
 - **Preferences come in M02**, so until then **Web images** is changed back only from the web images bar, which shows while it's **Ask** (VIEW-4.4), and the body text has no serif (VIEW-2.1).
 - **A web image at an `http:` address loads over `https:`**, since the Content Security Policy lets only `https:` images in (VIEW-4.6). An image from a server without `https:` stays broken. GitHub shows it, through its own image proxy.
 - **A link or image on another computer** (`//server/a.md`, `file://server/a.png`) goes nowhere, unless the document is on that same share, so a document can't make the app reach the network (APP-5.2).

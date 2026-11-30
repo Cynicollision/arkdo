@@ -4,12 +4,12 @@
 //!
 //! The menu bar shows the settings it changes: **Width** and **Theme** check the one chosen, and the zoom's items are
 //! greyed out where they can't go further. The core keeps them in step itself, in [`sync`], whenever the settings
-//! change, and the front end says whether a document is open ([`set_document_open`]).
+//! change, and the front end says what the tabs' items depend on ([`set_state`]).
 
 use crate::settings::{Settings, Theme, Width, ZOOM_DEFAULT, ZOOM_MAX, ZOOM_MIN};
 use serde::Deserialize;
 use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
-use tauri::{AppHandle, Emitter, Manager, Runtime, Window};
+use tauri::{AppHandle, Emitter, LogicalPosition, Manager, Runtime, Window};
 
 /// The ids of the menu items the front end handles, the context menus' included.
 pub const OPEN_FILE: &str = "open-file";
@@ -23,6 +23,20 @@ pub const COPY_LINK: &str = "copy-link";
 pub const COPY_PATH: &str = "copy-path";
 pub const REVEAL_PATH: &str = "reveal-path";
 pub const COPY_SOURCE: &str = "copy-source";
+pub const CLOSE_TAB: &str = "close-tab";
+pub const NEXT_TAB: &str = "next-tab";
+pub const PREVIOUS_TAB: &str = "previous-tab";
+pub const REOPEN_TAB: &str = "reopen-tab";
+pub const TAB_CLOSE: &str = "tab-close";
+pub const TAB_CLOSE_OTHERS: &str = "tab-close-others";
+pub const TAB_CLOSE_RIGHT: &str = "tab-close-right";
+pub const TAB_CLOSE_ALL: &str = "tab-close-all";
+pub const TAB_PIN: &str = "tab-pin";
+pub const TAB_UNPIN: &str = "tab-unpin";
+pub const TAB_COPY_PATH: &str = "tab-copy-path";
+pub const TAB_REVEAL: &str = "tab-reveal";
+/// The ▾ list's items are `tab-list-0`, `tab-list-1` and so on, by the tab's place in the unpinned row.
+pub const TAB_LIST: &str = "tab-list-";
 const EXIT: &str = "exit";
 
 /// FILE-7.1's name for the system's file manager.
@@ -62,9 +76,18 @@ fn theme_label(theme: Theme) -> &'static str {
     }
 }
 
+/// A label that shows `text` as it is: `&` marks an access key, so a file name's own is doubled.
+pub fn literal_label(text: &str) -> String {
+    text.replace('&', "&&")
+}
+
 /// The menu bar's items that change as the app does.
 pub struct Menus<R: Runtime> {
     reveal: MenuItem<R>,
+    close_tab: MenuItem<R>,
+    next_tab: MenuItem<R>,
+    previous_tab: MenuItem<R>,
+    reopen_tab: MenuItem<R>,
     zoom_in: MenuItem<R>,
     zoom_out: MenuItem<R>,
     actual_size: MenuItem<R>,
@@ -75,12 +98,15 @@ pub struct Menus<R: Runtime> {
 /// Builds the menu bar, showing `settings`, and gives it to the app. `&` marks each item's access key on Windows.
 pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Result<()> {
     let reveal = MenuItem::with_id(app, REVEAL, REVEAL_LABEL, false, None::<&str>)?;
+    let close_tab = MenuItem::with_id(app, CLOSE_TAB, "&Close Tab", false, Some("CmdOrCtrl+W"))?;
     let file = Submenu::with_items(
         app,
         "&File",
         true,
         &[
             &MenuItem::with_id(app, OPEN_FILE, "&Open File…", true, Some("CmdOrCtrl+O"))?,
+            &PredefinedMenuItem::separator(app)?,
+            &close_tab,
             &PredefinedMenuItem::separator(app)?,
             &reveal,
             &PredefinedMenuItem::separator(app)?,
@@ -121,9 +147,28 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
         ],
     )?;
 
-    app.set_menu(Menu::with_items(app, &[&file, &view])?)?;
+    let next_tab = MenuItem::with_id(app, NEXT_TAB, "&Next Tab", false, Some("CmdOrCtrl+Tab"))?;
+    let previous_tab = MenuItem::with_id(app, PREVIOUS_TAB, "&Previous Tab", false, Some("CmdOrCtrl+Shift+Tab"))?;
+    let reopen_tab = MenuItem::with_id(app, REOPEN_TAB, "&Reopen Closed Tab", false, Some("CmdOrCtrl+Shift+T"))?;
+    let go = Submenu::with_items(
+        app,
+        "&Go",
+        true,
+        &[
+            &next_tab,
+            &previous_tab,
+            &PredefinedMenuItem::separator(app)?,
+            &reopen_tab,
+        ],
+    )?;
+
+    app.set_menu(Menu::with_items(app, &[&file, &view, &go])?)?;
     app.manage(Menus {
         reveal,
+        close_tab,
+        next_tab,
+        previous_tab,
+        reopen_tab,
         zoom_in,
         zoom_out,
         actual_size,
@@ -155,16 +200,32 @@ pub fn sync<R: Runtime>(app: &AppHandle<R>, settings: &Settings) {
     let _ = menus.actual_size.set_enabled(settings.zoom != ZOOM_DEFAULT);
 }
 
-/// Greys out what needs a document when none is open: **Reveal in File Explorer** (FILE-7.1).
-pub fn set_document_open<R: Runtime>(app: &AppHandle<R>, open: bool) {
+/// What the menu bar's greyed-out items depend on, as the front end says.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MenuState {
+    /// A document is open: **Close Tab** and **Reveal in File Explorer** (FILE-7.1, TAB-4.1).
+    pub document_open: bool,
+    /// More than one tab is open: **Next Tab** and **Previous Tab** (TAB-4.2).
+    pub several_tabs: bool,
+    /// A closed tab can be reopened: **Reopen Closed Tab** (TAB-4.3).
+    pub closed_tabs: bool,
+}
+
+/// Greys out the menu bar's items that can't apply.
+pub fn set_state<R: Runtime>(app: &AppHandle<R>, state: MenuState) {
     let Some(menus) = app.try_state::<Menus<R>>() else {
         return;
     };
-    let _ = menus.reveal.set_enabled(open);
+    let _ = menus.reveal.set_enabled(state.document_open);
+    let _ = menus.close_tab.set_enabled(state.document_open);
+    let _ = menus.next_tab.set_enabled(state.several_tabs);
+    let _ = menus.previous_tab.set_enabled(state.several_tabs);
+    let _ = menus.reopen_tab.set_enabled(state.closed_tabs);
 }
 
 /// The context menus the front end can ask for. Their items are the core's, so a document can't put its own in them.
-#[derive(Debug, Clone, Copy, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ContextMenu {
     /// Right-clicking the document (VIEW-6.4): **Copy** when there's a selection, **Select All**, **Copy Link** on
@@ -173,6 +234,19 @@ pub enum ContextMenu {
     Document { selection: bool, link: bool, diagram: bool },
     /// Right-clicking the status bar's path (APP-2.3).
     Path,
+    /// Right-clicking a tab (TAB-3): **Close Others** and **Close to the Right** only on an unpinned tab, greyed out
+    /// when there's nothing for them to close. **Copy Relative Path** comes with folders (M01 T7).
+    #[serde(rename_all = "camelCase")]
+    Tab { pinned: bool, others: bool, right: bool },
+    /// The ▾ list of the unpinned row's tabs (TAB-1.8), by name, with the active one checked, under the button at
+    /// `x` and `y`, in logical pixels from the window's top left.
+    #[serde(rename_all = "camelCase")]
+    TabList {
+        names: Vec<String>,
+        active: Option<usize>,
+        x: f64,
+        y: f64,
+    },
 }
 
 /// Opens a context menu at the pointer. The item chosen comes back as a menu event, as the menu bar's do.
@@ -208,6 +282,39 @@ pub fn popup<R: Runtime>(window: &Window<R>, menu: ContextMenu) -> tauri::Result
                 &MenuItem::with_id(app, REVEAL_PATH, REVEAL_LABEL, true, None::<&str>)?,
             ],
         )?,
+        ContextMenu::Tab { pinned, others, right } => {
+            let close = MenuItem::with_id(app, TAB_CLOSE, "&Close", true, None::<&str>)?;
+            let close_others = MenuItem::with_id(app, TAB_CLOSE_OTHERS, "Close &Others", others, None::<&str>)?;
+            let close_right = MenuItem::with_id(app, TAB_CLOSE_RIGHT, "Close to the &Right", right, None::<&str>)?;
+            let close_all = MenuItem::with_id(app, TAB_CLOSE_ALL, "Close &All", true, None::<&str>)?;
+            let pin = if pinned {
+                MenuItem::with_id(app, TAB_UNPIN, "&Unpin", true, None::<&str>)?
+            } else {
+                MenuItem::with_id(app, TAB_PIN, "&Pin", true, None::<&str>)?
+            };
+            let copy_path = MenuItem::with_id(app, TAB_COPY_PATH, "Copy &Path", true, None::<&str>)?;
+            let reveal = MenuItem::with_id(app, TAB_REVEAL, REVEAL_LABEL, true, None::<&str>)?;
+            let first = PredefinedMenuItem::separator(app)?;
+            let second = PredefinedMenuItem::separator(app)?;
+            let mut items: Vec<&dyn IsMenuItem<R>> = vec![&close];
+            if !pinned {
+                items.extend([&close_others as &dyn IsMenuItem<R>, &close_right, &close_all]);
+            }
+            items.extend([&first as &dyn IsMenuItem<R>, &pin, &second, &copy_path, &reveal]);
+            Menu::with_items(app, &items)?
+        }
+        ContextMenu::TabList { names, active, x, y } => {
+            let checks = names
+                .iter()
+                .enumerate()
+                .map(|(index, name)| {
+                    let id = format!("{TAB_LIST}{index}");
+                    CheckMenuItem::with_id(app, id, literal_label(name), true, active == Some(index), None::<&str>)
+                })
+                .collect::<tauri::Result<Vec<_>>>()?;
+            let items: Vec<&dyn IsMenuItem<R>> = checks.iter().map(|item| item as &dyn IsMenuItem<R>).collect();
+            return window.popup_menu_at(&Menu::with_items(app, &items)?, LogicalPosition::new(x, y));
+        }
     };
     window.popup_menu(&menu)
 }
@@ -239,5 +346,11 @@ mod tests {
         assert_eq!(width_id(Width::Share80), "width-80");
         assert_eq!(theme_id(Theme::System), "theme-system");
         assert_eq!(theme_id(Theme::Dark), "theme-dark");
+    }
+
+    #[test]
+    fn tab_1_8_the_tab_list_shows_a_file_name_with_an_ampersand_as_it_is() {
+        assert_eq!(literal_label("Q&A.md"), "Q&&A.md");
+        assert_eq!(literal_label("notes.md"), "notes.md");
     }
 }

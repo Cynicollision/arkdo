@@ -142,22 +142,51 @@ export type MenuItem =
     | 'copy-link'
     | 'copy-path'
     | 'reveal-path'
-    | 'copy-source';
+    | 'copy-source'
+    | 'close-tab'
+    | 'next-tab'
+    | 'previous-tab'
+    | 'reopen-tab'
+    | 'tab-close'
+    | 'tab-close-others'
+    | 'tab-close-right'
+    | 'tab-close-all'
+    | 'tab-pin'
+    | 'tab-unpin'
+    | 'tab-copy-path'
+    | 'tab-reveal'
+    | `tab-list-${number}`;
 
 /**
  * The context menus the core can show (APP-1.5): the document's (VIEW-6.4), with **Copy Source** on a diagram
- * (DIAG-4.3), and the status bar path's (APP-2.3).
+ * (DIAG-4.3); the status bar path's (APP-2.3); a tab's (TAB-3), with **Close Others** and **Close to the Right**
+ * greyed out when there's nothing to close; and the ▾ list of the unpinned row's tabs (TAB-1.8), under the button
+ * at `x` and `y` in the window, with the active one checked.
  */
-export type ContextMenu = { kind: 'document'; selection: boolean; link: boolean; diagram: boolean } | { kind: 'path' };
+export type ContextMenu =
+    | { kind: 'document'; selection: boolean; link: boolean; diagram: boolean }
+    | { kind: 'path' }
+    | { kind: 'tab'; pinned: boolean; others: boolean; right: boolean }
+    | { kind: 'tabList'; names: string[]; active: number | null; x: number; y: number };
 
 /** Opens a context menu at the pointer. The item chosen comes through {@link onMenu}. */
 export function showContextMenu(menu: ContextMenu): Promise<void> {
     return invoke('show_context_menu', { menu });
 }
 
-/** Says whether a document is open, for the menu items that need one (FILE-7.1). */
-export function setDocumentOpen(open: boolean): Promise<void> {
-    return invoke('set_document_open', { open });
+/** What the menu bar's greyed-out items depend on. */
+export interface MenuState {
+    /** A document is open, for **Close Tab**, **Reveal in File Explorer** and the tab items (FILE-7.1, TAB-4). */
+    documentOpen: boolean;
+    /** More than one tab is open, for **Next Tab** and **Previous Tab** (TAB-4.2). */
+    severalTabs: boolean;
+    /** A closed tab can be reopened (TAB-4.3). */
+    closedTabs: boolean;
+}
+
+/** Greys out the menu bar's items that can't apply. */
+export function setMenuState(state: MenuState): Promise<void> {
+    return invoke('set_menu_state', { state });
 }
 
 export function onMenu(handler: (item: MenuItem) => void): Promise<UnlistenFn> {

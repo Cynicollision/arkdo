@@ -15,6 +15,8 @@ const pairs: [text: string, background: string][] = [
     ['--ui-muted', '--ui-hover'],
     ['--ui-muted', '--ui-selected'],
     ['--ui-muted', '--doc-bg'],
+    // The active tab's name, which joins the document below it.
+    ['--ui-fg', '--doc-bg'],
     ['--accent', '--ui-surface'],
     ['--accent', '--doc-bg'],
     ['--on-accent', '--accent-emphasis'],

@@ -18,6 +18,8 @@
 
     let {
         document: open,
+        place: left,
+        oncapture,
         onclose,
         onfollow,
         onwebimages,
@@ -28,6 +30,10 @@
         oncontextmenu,
     }: {
         document: OpenDocument;
+        /** Where the reader left this document, to return to when it's shown (TAB-1.3). */
+        place?: Place | undefined;
+        /** Gives the window a way to ask where the reader is while this view is shown, and takes it back after. */
+        oncapture?: (capture: (() => Place | undefined) | undefined, gone?: () => Place | undefined) => void;
         /** The zoom, in percent (VIEW-6.3). */
         zoom: number;
         /** The column's width (VIEW-2.2). */
@@ -51,12 +57,22 @@
     let scroller = $state<HTMLElement>();
     let article = $state<HTMLElement>();
 
+    /** The place to return to the first time the document is shown, until then. */
+    let returning = untrack(() => left);
+
+    const capture = () => (scroller && article ? capturePlace(scroller, article) : undefined);
+    $effect(() => {
+        oncapture?.(capture);
+        return () => oncapture?.(undefined, capture);
+    });
+
     $effect(() => {
         const shown = open.shown;
         if (shown?.kind !== 'rendered' || !article || !scroller) return;
         const [area, target] = [scroller, article];
         untrack(() => {
-            const place = capturePlace(area, target);
+            const place = returning ?? capturePlace(area, target);
+            returning = undefined;
             patchDocument(target, shown.html);
             if (place) restorePlace(area, target, place);
         });
@@ -180,8 +196,8 @@
     }
 
     /**
-     * A middle click on a link would open it in a new window. Until tabs (M01 T6), where it opens a new tab
-     * (TAB-5.1), it follows the link as a click does.
+     * A middle click on a link would open it in a new window. Until each tab's history (M01 T6b), where it opens a
+     * new tab (TAB-5.1), it follows the link as a click does.
      */
     function auxclick(event: MouseEvent): void {
         const link = (event.target as Element | null)?.closest('a[href]');

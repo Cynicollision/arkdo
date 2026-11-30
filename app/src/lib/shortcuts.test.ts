@@ -35,3 +35,13 @@ test('VIEW-6.2 Ctrl+A is Select All', () => {
     expect(shortcutFor(press('a', { ctrlKey: true }), false)).toBe('select-all');
     expect(shortcutFor(press('a', { ctrlKey: true, shiftKey: true }), false)).toBeUndefined();
 });
+
+test('TAB-4 Ctrl+W closes the tab, Ctrl+Tab and Ctrl+PageDown go to the next, Ctrl+Shift+T reopens one', () => {
+    expect(shortcutFor(press('w', { ctrlKey: true }), false)).toBe('close-tab');
+    expect(shortcutFor(press('Tab', { ctrlKey: true }), false)).toBe('next-tab');
+    expect(shortcutFor(press('Tab', { ctrlKey: true, shiftKey: true }), false)).toBe('previous-tab');
+    expect(shortcutFor(press('PageDown', { ctrlKey: true }), false)).toBe('next-tab');
+    expect(shortcutFor(press('PageUp', { ctrlKey: true }), false)).toBe('previous-tab');
+    expect(shortcutFor(press('T', { ctrlKey: true, shiftKey: true }), false)).toBe('reopen-tab');
+    expect(shortcutFor(press('t', { ctrlKey: true }), false)).toBeUndefined();
+});

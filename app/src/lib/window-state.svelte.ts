@@ -2,10 +2,12 @@
  * The window's state: what it has open and what it shows. There's one per window, so nothing assumes a single
  * window (M01, decision 10).
  *
- * Until tabs (M01 T6) the window has at most one document open, and opening another replaces it.
+ * Each open document has a tab (TAB). Until each tab's history (M01 T6b), a link to another document shows it in
+ * place of the tab's own.
  */
 import type { Target } from '../document/addresses.ts';
 import { prepareImages } from '../document/images.ts';
+import type { Place } from '../document/place.ts';
 import { renderInWorker } from '../document/render-client.ts';
 import {
     allowImages,
@@ -23,6 +25,7 @@ import {
     type Width,
 } from './core.ts';
 import { Settings } from './settings.svelte.ts';
+import { pathKey } from './tabs.ts';
 
 /** A file over this many bytes is shown as plain text until the reader asks for it rendered (VIEW-7.4). */
 export const RENDER_LIMIT = 1024 * 1024;
@@ -184,9 +187,40 @@ export class OpenDocument {
     }
 }
 
+/** A tab: its document, whether it's pinned, and the reader's place while another tab is shown. */
+export class Tab {
+    document = $state() as OpenDocument;
+    pinned = $state(false);
+    /** Where the reader left it, so switching back returns there (TAB-1.3). */
+    place: Place | undefined;
+    /** Its file changed while another tab was shown, so it reloads when it's shown (VIEW-5.4). */
+    stale = false;
+
+    constructor(document: OpenDocument, pinned = false) {
+        this.document = document;
+        this.pinned = pinned;
+    }
+}
+
+/** A closed tab, for **Reopen Closed Tab** (TAB-4.3). */
+interface ClosedTab {
+    path: string;
+    pinned: boolean;
+    /** Its place in the tab order when it closed. */
+    index: number;
+    place: Place | undefined;
+}
+
+/** How many closed tabs can be reopened (TAB-4.3). */
+export const CLOSED_TABS = 20;
+
 export class WindowState {
     readonly settings: Settings;
-    document = $state<OpenDocument>();
+    /** The tabs in order: the pinned ones first, then the rest, which is also Ctrl+Tab's order (TAB-4.2). */
+    tabs = $state<Tab[]>([]);
+    active = $state<Tab>();
+    /** The most recently closed tab last (TAB-4.3). */
+    closed = $state<ClosedTab[]>([]);
     /** A one-line message about something that couldn't be opened (FILE-1.5). */
     notice = $state<string>();
     /** Where the link under the pointer goes, for the status bar (APP-2.4). */
@@ -195,9 +229,18 @@ export class WindowState {
     menuLink: string | undefined;
     /** The source of the diagram a context menu was opened on, for **Copy Source** (DIAG-4.3). */
     menuDiagram: string | undefined;
+    /** The tab a context menu was opened on, for the tab menu's items (TAB-3). */
+    menuTab: Tab | undefined;
+    /** Asks the document view for the reader's place in the tab shown. The view sets it while it's mounted. */
+    capturePlace: (() => Place | undefined) | undefined;
 
-    /** Counts calls to `open`, so an older one finishing late never replaces what a newer one opened. */
+    /** Counts calls to `open` and links followed, so a link finishing late never replaces what opened since. */
     #opening = 0;
+
+    /** The active tab's document. */
+    document = $derived(this.active?.document);
+    pinnedTabs = $derived(this.tabs.filter((tab) => tab.pinned));
+    unpinnedTabs = $derived(this.tabs.filter((tab) => !tab.pinned));
 
     /** The window's title (APP-2.1). Folders come with M01 T7. */
     title = $derived(this.document ? `${this.document.name} — Arkdo` : 'Arkdo');
@@ -207,47 +250,221 @@ export class WindowState {
     }
 
     /**
-     * Opens what the app was given: from the command line, the file dialog or a drop. Documents open, and anything
-     * else is refused with a notice (FILE-1.5). Until tabs, only the first document opens. Folders open from T7.
+     * Opens what the app was given: from the command line, the file dialog or a drop. Each document opens in a tab,
+     * in order, and the last becomes active (TAB-1.4), unless something else opened while these were looked at.
+     * Anything else is refused with a notice (FILE-1.5). Folders open from T7.
      */
     async open(paths: string[]): Promise<void> {
         if (paths.length === 0) return;
         const opening = ++this.#opening;
         const inspected = await inspectPaths(paths);
-        if (opening !== this.#opening) return;
-        const first = inspected.find(({ kind }) => kind === 'document');
         const missing = inspected.find(({ kind }) => kind === 'missing');
         if (inspected.some(({ kind }) => kind === 'other')) this.notice = 'Arkdo opens Markdown files (.md, .markdown)';
         else if (missing) this.notice = `File not found: ${missing.path}`;
         else this.notice = undefined;
-        if (first) await this.openDocument(first.path);
+        const latest = opening === this.#opening;
+        const loads = inspected
+            .filter(({ kind }) => kind === 'document')
+            .map(({ path }) => this.openDocument(path, undefined, latest));
+        await Promise.all(loads);
     }
 
-    /** Opens a document in place of the one shown, scrolled to `heading` if one is given (VIEW-3.1). */
-    async openDocument(path: string, heading?: string): Promise<void> {
-        if (this.document?.path === path) {
-            if (heading !== undefined) this.document.goToHeading(heading);
+    /** The tab that has this file open, if one does (FILE-1.4). */
+    tabOf(path: string): Tab | undefined {
+        const key = pathKey(path);
+        return this.tabs.find((tab) => pathKey(tab.document.path) === key);
+    }
+
+    /**
+     * Opens a document in a new tab to the right of the active one, or switches to its tab if it's open already
+     * (FILE-1.4), scrolled to `heading` if one is given (VIEW-3.1). With `activate` false, the tab opens behind.
+     */
+    async openDocument(path: string, heading?: string, activate = true): Promise<void> {
+        const existing = this.tabOf(path);
+        if (existing) {
+            if (activate) this.activate(existing);
+            if (heading !== undefined) existing.document.goToHeading(heading);
             return;
         }
-        this.close();
         const opened = new OpenDocument(path, this.settings);
         if (heading !== undefined) opened.goToHeading(heading);
-        this.document = opened;
-        await watchDocument(path).catch(() => undefined);
-        // Another document may have taken its place while the watching started. Its close ran before this watch
-        // existed, so the watch is stopped here, unless the same file was opened again and shares it.
-        if (this.document !== opened) {
-            if (this.document?.path !== path) void unwatchDocument(path).catch(() => undefined);
+        const tab = new Tab(opened);
+        this.#insert(tab, this.#newTabIndex());
+        if (activate) this.activate(tab);
+        await this.#watchAndLoad(tab, opened);
+    }
+
+    /** Where a new tab goes: right of the active one, or first in the unpinned row when a pinned one is active. */
+    #newTabIndex(): number {
+        if (!this.active) return this.tabs.length;
+        if (this.active.pinned) return this.pinnedTabs.length;
+        return this.tabs.indexOf(this.active) + 1;
+    }
+
+    #insert(tab: Tab, index: number): void {
+        const tabs = [...this.tabs];
+        tabs.splice(index, 0, tab);
+        this.tabs = tabs;
+    }
+
+    async #watchAndLoad(tab: Tab, opened: OpenDocument): Promise<void> {
+        await watchDocument(opened.path).catch(() => undefined);
+        // The tab may have closed, or moved on to another document, while the watching started. Its close ran before
+        // this watch existed, so the watch is stopped here, unless another tab has the same file open and shares it.
+        if (tab.document !== opened || !this.tabs.includes(tab)) {
+            if (!this.tabOf(opened.path)) void unwatchDocument(opened.path).catch(() => undefined);
             return;
         }
         await opened.load(false);
     }
 
-    close(): void {
-        if (!this.document) return;
-        void unwatchDocument(this.document.path).catch(() => undefined);
-        this.document = undefined;
+    /** Shows a tab, at the place it was left (TAB-1.3), brought up to date if its file changed meanwhile (VIEW-5.4). */
+    activate(tab: Tab): void {
+        if (tab === this.active) return;
+        if (this.active) this.active.place = this.capturePlace?.();
+        this.active = tab;
         this.hoveredLink = undefined;
+        if (tab.stale) {
+            tab.stale = false;
+            void tab.document.load(true);
+        }
+    }
+
+    /** **Next Tab** and **Previous Tab**: through the pinned tabs, then the rest, wrapping around (TAB-4.2). */
+    cycle(by: 1 | -1): void {
+        if (!this.active || this.tabs.length < 2) return;
+        const index = this.tabs.indexOf(this.active);
+        const next = this.tabs[(index + by + this.tabs.length) % this.tabs.length];
+        if (next) this.activate(next);
+    }
+
+    /**
+     * Closes a tab, pinned or not (TAB-1.6, TAB-4.1). If it's the active one, the tab to its right takes over, or
+     * else the one to its left (TAB-1.7).
+     */
+    closeTab(tab: Tab | undefined = this.active): void {
+        if (tab) this.#close([tab]);
+    }
+
+    /** **Close Others**: every unpinned tab but this one (TAB-3.2). */
+    closeOthers(tab: Tab): void {
+        this.#close(
+            this.unpinnedTabs.filter((other) => other !== tab),
+            tab,
+        );
+    }
+
+    /** **Close to the Right**: the unpinned tabs right of this one (TAB-3.2). */
+    closeToRight(tab: Tab): void {
+        const unpinned = this.unpinnedTabs;
+        this.#close(unpinned.slice(unpinned.indexOf(tab) + 1), tab);
+    }
+
+    /** **Close All**: every unpinned tab (TAB-3.2). */
+    closeAll(): void {
+        this.#close(this.unpinnedTabs, this.pinnedTabs.at(-1));
+    }
+
+    /**
+     * Closes tabs, remembering each for **Reopen Closed Tab**. If the active one goes, `fallback` takes over, or
+     * else the tab that was to its right, or else the one to its left (TAB-1.7). With none left, nothing is open.
+     */
+    #close(closing: Tab[], fallback?: Tab): void {
+        if (closing.length === 0) return;
+        const active = this.active;
+        if (active) active.place = this.capturePlace?.();
+        const activeIndex = active ? this.tabs.indexOf(active) : -1;
+        const closed = [...this.closed];
+        for (const tab of closing) {
+            closed.push({
+                path: tab.document.path,
+                pinned: tab.pinned,
+                index: this.tabs.indexOf(tab),
+                place: tab.place,
+            });
+        }
+        this.closed = closed.slice(-CLOSED_TABS);
+        const staying = (tab: Tab) => !closing.includes(tab);
+        // The tabs that stay left of the active one: the next after them was to its right, or else the last to its left.
+        const before = this.tabs.slice(0, activeIndex).filter(staying).length;
+        const tabs = this.tabs.filter(staying);
+        this.tabs = tabs;
+        for (const tab of closing) {
+            if (!this.tabOf(tab.document.path)) void unwatchDocument(tab.document.path).catch(() => undefined);
+        }
+        if (!active || !closing.includes(active)) return;
+        const neighbour = tabs[Math.min(before, tabs.length - 1)];
+        const next = fallback && tabs.includes(fallback) ? fallback : neighbour;
+        this.active = undefined;
+        this.hoveredLink = undefined;
+        if (next) this.activate(next);
+    }
+
+    /**
+     * **Reopen Closed Tab**: the most recently closed tab, pinned if it was, where it was and at its place (TAB-4.3).
+     * A file that's open again meanwhile is switched to.
+     */
+    async reopenClosed(): Promise<void> {
+        const last = this.closed.at(-1);
+        if (!last) return;
+        this.closed = this.closed.slice(0, -1);
+        const existing = this.tabOf(last.path);
+        if (existing) {
+            this.activate(existing);
+            return;
+        }
+        const opened = new OpenDocument(last.path, this.settings);
+        const tab = new Tab(opened, last.pinned);
+        tab.place = last.place;
+        const pinned = this.pinnedTabs.length;
+        const index = last.pinned
+            ? Math.min(last.index, pinned)
+            : Math.min(Math.max(last.index, pinned), this.tabs.length);
+        this.#insert(tab, index);
+        this.activate(tab);
+        await this.#watchAndLoad(tab, opened);
+    }
+
+    /** **Pin**: to the end of the pinned row (TAB-2.1). */
+    pin(tab: Tab): void {
+        this.move(tab, true, Number.MAX_SAFE_INTEGER);
+    }
+
+    /** **Unpin**: to the start of the unpinned row (TAB-2.1). */
+    unpin(tab: Tab): void {
+        this.move(tab, false, 0);
+    }
+
+    /** Moves a tab to `index` in the pinned row or the unpinned one, pinning or unpinning it (TAB-1.5, TAB-2.5). */
+    move(tab: Tab, pinned: boolean, index: number): void {
+        const rest = this.tabs.filter((other) => other !== tab);
+        const pinnedRow = rest.filter((other) => other.pinned);
+        const unpinnedRow = rest.filter((other) => !other.pinned);
+        const row = pinned ? pinnedRow : unpinnedRow;
+        row.splice(Math.max(0, Math.min(index, row.length)), 0, tab);
+        tab.pinned = pinned;
+        this.tabs = [...pinnedRow, ...unpinnedRow];
+    }
+
+    /**
+     * Opens a document from a link. A pinned tab keeps its document, so the link opens a new tab (TAB-2.7), and a
+     * document open in a tab already is switched to (FILE-1.4). Otherwise the tab shows it in place of its own.
+     */
+    async #openFromLink(path: string, heading: string | undefined): Promise<void> {
+        const tab = this.active;
+        if (!tab || tab.pinned || this.tabOf(path)) {
+            await this.openDocument(path, heading);
+            return;
+        }
+        const previous = tab.document;
+        const opened = new OpenDocument(path, this.settings);
+        if (heading !== undefined) opened.goToHeading(heading);
+        tab.document = opened;
+        tab.place = undefined;
+        tab.stale = false;
+        this.hoveredLink = undefined;
+        if (!this.tabOf(previous.path)) void unwatchDocument(previous.path).catch(() => undefined);
+        await this.#watchAndLoad(tab, opened);
     }
 
     /**
@@ -270,23 +487,21 @@ export class WindowState {
         switch (inspected?.kind) {
             case 'document':
                 this.notice = undefined;
-                await this.openDocument(target.path, target.heading);
+                await this.#openFromLink(target.path, target.heading);
                 return;
             case 'folder':
             case 'other':
-                await revealPath(target.path).catch((error: unknown) => {
-                    this.notice = `This couldn't be shown in the file manager: ${String(error)}`;
-                });
+                await this.reveal(target.path);
                 return;
             default:
                 this.notice = `File not found: ${target.path}`;
         }
     }
 
-    /** Changes **Web images** (VIEW-4.4), and loads or holds back the open document's images to match. */
+    /** Changes **Web images** (VIEW-4.4), and loads or holds back every open document's images to match. */
     async setWebImages(value: WebImages): Promise<void> {
         const stored = this.settings.setWebImages(value);
-        const settled = this.document?.settleImages();
+        const settled = Promise.all(this.tabs.map((tab) => tab.document.settleImages()));
         await this.#saving(stored);
         await settled;
     }
@@ -314,19 +529,25 @@ export class WindowState {
         }
     }
 
-    /** **Reveal in File Explorer** for the document shown (FILE-7.1). */
-    async revealDocument(): Promise<void> {
-        if (!this.document) return;
-        await revealPath(this.document.path).catch((error: unknown) => {
+    /** **Reveal in File Explorer** (FILE-7.1): the document shown, or another path. */
+    async reveal(path: string | undefined = this.document?.path): Promise<void> {
+        if (path === undefined) return;
+        await revealPath(path).catch((error: unknown) => {
             this.notice = `This couldn't be shown in the file manager: ${String(error)}`;
         });
     }
 
-    /** A watched document changed on disk: reload it, or mark it deleted and keep what's shown (FILE-6.3). */
+    /**
+     * A watched document changed on disk. The active tab reloads it, and another tab does when it's shown
+     * (VIEW-5.4). A deleted one is marked straight away and keeps what's shown (FILE-6.3, TAB-1.9), and one that's
+     * back again reloads straight away, so its mark goes.
+     */
     async changed({ path, exists }: DocumentChanged): Promise<void> {
-        const changed = this.document;
-        if (changed?.path !== path) return;
-        if (exists) await changed.load(true);
-        else changed.markDeleted();
+        const tab = this.tabs.find((open) => open.document.path === path);
+        if (!tab) return;
+        const changed = tab.document;
+        if (!exists) changed.markDeleted();
+        else if (tab === this.active || changed.deleted) await changed.load(true);
+        else tab.stale = true;
     }
 }
