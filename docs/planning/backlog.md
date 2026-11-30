@@ -19,6 +19,7 @@ An item is one bullet: a bold title, what's wrong or wanted, and where (file and
 
 - **Keep the text in place when a bar appears.** A bar shown over a document, such as **This file was deleted or moved.**, pushes the document down by its height, so the text being read moves (VIEW-5.2's spirit). Scrolling by the bar's height as it appears, or laying bars over the document, would fix it. `app/src/document/DocumentView.svelte`. (noticed in T4a)
 - **Report micromark's slowdown on long documents.** Parsing does more work for each list item or quote the longer the document is (in `micromark/lib/initialize/document.js`, `EditMap.consume`), and the GFM footnote extension more for each footnote, so a 1 MB document of lists takes about 4 s. Worth an issue upstream with the measurements from T3b. A fix there would let VIEW-7.4's 1 MB limit rise. (noticed in T3b)
+- **Check copying from the native menus on the Mac.** The context menus' **Copy**, **Copy Link** and **Copy Path** write the clipboard from the webview when the menu's choice arrives as an event (`copySelection` in `app/src/document/selection.ts`, `copyText` in `app/src/App.svelte`). WebView2 allows that, but WKWebView may refuse a clipboard write without a user gesture. If it does on the Mac, a core command that writes plain text and HTML to the clipboard would make both platforms the same. (PR 8 review, gemini)
 - **Move to TypeScript 7.** TypeScript is held at `~6.0` in the root `package.json`, because typescript-eslint and svelte-check don't support 7 yet. Move up once both do. (noticed in T1)
 
 ---
