@@ -1,0 +1,18 @@
+<!doctype html>
+<!--
+    The hidden page Mermaid draws diagrams in (src/document/diagrams.ts). Its policy, on top of the app's, lets nothing
+    load from outside the app, so whatever Mermaid does while drawing, a diagram can't reach the web (DIAG-1.7).
+-->
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta
+            http-equiv="Content-Security-Policy"
+            content="img-src data:; font-src 'self' data:; media-src 'none'; object-src 'none'; frame-src 'none'"
+        />
+        <title>Arkdo diagrams</title>
+    </head>
+    <body>
+        <script type="module" src="/src/document/diagram-frame.ts"></script>
+    </body>
+</html>

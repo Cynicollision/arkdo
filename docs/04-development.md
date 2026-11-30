@@ -75,6 +75,7 @@ The folders are in [02-architecture.md](02-architecture.md), Repository layout. 
 | `app/src-tauri/capabilities/` | Which commands the window may call |
 | `app/src-tauri/icons/` | The app's icons, made from `icon.svg` with `npx tauri icon src-tauri/icons/icon.svg` (run in `app/`). It also writes Android, iOS and Windows Store icons, which aren't kept: keep only the files `bundle.icon` in `tauri.conf.json` lists |
 | `app/src/theme.css` | The design tokens: colors for light and dark, fonts and sizes ([M01-design.md](planning/milestones/M01-design.md)) |
+| `app/diagram.html` | The hidden page Mermaid draws diagrams in, the app's second page, which `app/vite.config.ts` builds beside `index.html` |
 | `packages/render/src/document.css` | How a rendered document looks, using the design tokens, with KaTeX's styles |
 | `packages/render/vite.ts` | `renderAliases`, which every Vite build that bundles the renderer uses, so it runs in a worker |
 | `packages/render/fixtures/` | The renderer's fixtures ([05-testing.md](05-testing.md)) |
@@ -86,6 +87,8 @@ The folders are in [02-architecture.md](02-architecture.md), Repository layout. 
 - **A dev server left running holds port 5173**, and the next `npm run dev` fails with "Port 5173 is already in use". Stop the old one.
 - **A Vite build that bundles `@arkdo/render` needs `renderAliases`** from `@arkdo/render/vite` (`app/vite.config.ts` and `vitest.config.ts` have it). Without it, the renderer fails in a Web Worker with "document is not defined".
 - **The root `package.json` overrides KaTeX** to the version the renderer ships, since remark-math's tokenizer asks for an older one it never uses in Arkdo. Move both together.
+- **Editing `diagrams.ts` while `npm run dev:web` is open** hot-reloads it beside the old copy, with a second diagrams' page, and diagrams stop redrawing. Reload the page.
+- **Vitest's browser mode rewrites dynamic imports** to go through a runner only the test's page has. The diagrams' page borrows it from its parent under test (`diagram-frame.ts`), or Mermaid can't load its kinds of diagram.
 - **Prettier leaves the renderer's fixtures alone** (`.prettierignore`), since their expected HTML is the renderer's exact output.
 - **The dialog plugin is built without GTK** (`default-features = false` in `app/src-tauri/Cargo.toml`), since the GTK version its dialogs use clashes with Tauri's. Only Linux used it, and Linux isn't a target.
 - **The version is in three places:** `app/package.json` (Tauri reads it from there), `app/src-tauri/Cargo.toml` and `Cargo.lock`. A Rust test fails if the first two differ.

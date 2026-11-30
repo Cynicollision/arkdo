@@ -64,7 +64,8 @@ Each was an open question, decided by the owner on 2026-11-29:
 - **A code block's Copy button** (VIEW-1.4) sits at its top right: 28 px, with `--doc-border` and `--doc-subtle`. It shows while the block is hovered or the button is focused, as on GitHub.
 - **Code** is colored with the `--code-*` tokens, one for each kind of token (keyword, string and so on), in GitHub's colors.
 - **Math that fails** (VIEW-1.5) shows its source in `--alert-caution`, with KaTeX's message as its tooltip.
-- **A diagram** (DIAG-4.1) has an expand button at its top right. **A diagram that doesn't parse** (DIAG-2.1) is framed in `--bar-danger-border`: Mermaid's error comes first, on `--bar-danger` after an error icon, with the source below it as a code block.
+- **A diagram** (DIAG-4.1) has an expand button at its top right, styled and shown as a code block's Copy button is. **A diagram that doesn't parse** (DIAG-2.1) is framed in `--bar-danger-border`: Mermaid's error comes first, in `--font-mono` on `--bar-danger` after a `--alert-caution` stop icon, with the source below it as a code block.
+- **The expanded diagram** (DIAG-4.1) covers the whole window on `--doc-bg`, fitted with 32 px around it. Its tools float at the top right on `--ui-surface` with a `--ui-border` outline and `--radius-panel` corners: −, the zoom in `--ui-muted`, +, **Fit** and ×, as 28 px buttons. The diagram is dragged with a grab cursor.
 - **Web images held back** (VIEW-4.2) are placeholders: a dashed `--doc-border` box on `--doc-subtle`, with an image icon and the alt text in `--doc-muted`. An inline image's placeholder is inline, and one in a paragraph of its own is a block 140 px high. **A missing image** (VIEW-3.6) is the same placeholder with an alert icon in `--alert-caution` and **(not found)** after its alt text.
 - **An empty file** (VIEW-7.3) is one line, **This file is empty.**, in `--doc-muted`.
 

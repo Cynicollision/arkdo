@@ -141,10 +141,14 @@ export type MenuItem =
     | 'select-all'
     | 'copy-link'
     | 'copy-path'
-    | 'reveal-path';
+    | 'reveal-path'
+    | 'copy-source';
 
-/** The context menus the core can show (APP-1.5): the document's (VIEW-6.4) and the status bar path's (APP-2.3). */
-export type ContextMenu = { kind: 'document'; selection: boolean; link: boolean } | { kind: 'path' };
+/**
+ * The context menus the core can show (APP-1.5): the document's (VIEW-6.4), with **Copy Source** on a diagram
+ * (DIAG-4.3), and the status bar path's (APP-2.3).
+ */
+export type ContextMenu = { kind: 'document'; selection: boolean; link: boolean; diagram: boolean } | { kind: 'path' };
 
 /** Opens a context menu at the pointer. The item chosen comes through {@link onMenu}. */
 export function showContextMenu(menu: ContextMenu): Promise<void> {

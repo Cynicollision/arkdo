@@ -7,6 +7,7 @@ import type { WebImages, Width } from '../lib/core.ts';
 import { Settings } from '../lib/settings.svelte.ts';
 import { OpenDocument } from '../lib/window-state.svelte.ts';
 import type { Target } from './addresses.ts';
+import type { DiagramTheme } from './diagrams.ts';
 import DocumentView from './DocumentView.svelte';
 
 afterEach(() => {
@@ -20,6 +21,8 @@ function paragraphs(from: number, to: number): string {
     );
 }
 
+type Menu = { link: string | undefined; selection: boolean; diagram: string | undefined };
+
 interface Shown {
     open: OpenDocument;
     scroller: HTMLElement;
@@ -27,35 +30,36 @@ interface Shown {
     followed: Target[];
     chosen: WebImages[];
     hovered: (string | undefined)[];
-    menus: { link: string | undefined; selection: boolean }[];
-    /** Changes the zoom and width, as the View menu does. */
-    view: (change: { zoom?: number; width?: Width }) => Promise<void>;
+    menus: Menu[];
+    /** Changes the zoom, width and theme, as the View menu does. */
+    view: (change: { zoom?: number; width?: Width; theme?: DiagramTheme }) => Promise<void>;
 }
 
 /** Shows the renderer's HTML as it comes, without settling its images, which `images.test.ts` covers. */
 async function show(
     markdown: string,
     settings = new Settings(),
-    { zoom = 100, width = '80' }: { zoom?: number; width?: Width } = {},
+    { zoom = 100, width = '80', theme = 'light' }: { zoom?: number; width?: Width; theme?: DiagramTheme } = {},
 ): Promise<Shown> {
     const open = new OpenDocument('C:\\docs\\a.md', settings);
     open.shown = { kind: 'rendered', ...(await renderMarkdown(markdown)) };
     const followed: Target[] = [];
     const chosen: WebImages[] = [];
     const hovered: (string | undefined)[] = [];
-    const menus: { link: string | undefined; selection: boolean }[] = [];
+    const menus: Menu[] = [];
     const props = {
         document: open,
         zoom,
         width,
+        theme,
         onclose: () => undefined,
         onfollow: (target: Target) => followed.push(target),
         onwebimages: (value: WebImages) => chosen.push(value),
         onhover: (address: string | undefined) => hovered.push(address),
-        oncontextmenu: (menu: { link: string | undefined; selection: boolean }) => menus.push(menu),
+        oncontextmenu: (menu: Menu) => menus.push(menu),
     };
     const screen = await render(DocumentView, props);
-    const view = async (change: { zoom?: number; width?: Width }) => {
+    const view = async (change: { zoom?: number; width?: Width; theme?: DiagramTheme }) => {
         await screen.rerender({ ...props, ...change });
         await tick();
     };
@@ -317,4 +321,262 @@ test('VIEW-6.4 right-clicking the margin beside or below a short document opens 
     scroller.dispatchEvent(margin);
     expect(margin.defaultPrevented).toBe(true);
     expect(menus).toEqual([{ link: undefined, selection: false }]);
+});
+
+// Diagrams (DIAG). Mermaid draws in the page, a diagram at a time, after the text is shown.
+
+const fixtures = import.meta.glob<string>('../../../packages/render/fixtures/mermaid.md', {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+});
+const diagramsFixture = Object.values(fixtures)[0] ?? '';
+
+function diagrams(scroller: HTMLElement): HTMLElement[] {
+    return [...scroller.querySelectorAll<HTMLElement>('.arkdo-mermaid')];
+}
+
+/** Waits until this many diagrams in the document are drawn, or show their error. */
+async function drawn(scroller: HTMLElement, count: number): Promise<void> {
+    await expect
+        .poll(() => diagrams(scroller).filter((diagram) => diagram.hasAttribute('data-drawn')).length, {
+            timeout: 30_000,
+        })
+        .toBe(count);
+}
+
+const flowchart = (label: string) => `\`\`\`mermaid\ngraph TD\n    A[${label}] --> B[End]\n\`\`\``;
+
+function expandedView(): HTMLElement {
+    const expanded = document.querySelector<HTMLElement>('[role="dialog"]');
+    if (!expanded) throw new Error('not expanded');
+    return expanded;
+}
+
+test('DIAG-1.1 DIAG-1.6 a mermaid block draws as a diagram, after the text around it shows', async () => {
+    const { scroller } = await show(`Before.\n\n${flowchart('Start')}\n\nAfter.`);
+    expect(scroller.textContent).toContain('After.');
+    await drawn(scroller, 1);
+    const svg = scroller.querySelector('.arkdo-mermaid .arkdo-diagram > svg');
+    expect(svg?.textContent).toContain('Start');
+    expect(scroller.querySelector('.arkdo-mermaid pre')).toBeNull();
+});
+
+test('DIAG-1.2 every kind of diagram in the fixtures draws, and only the ones meant to fail show an error', async () => {
+    const { scroller } = await show(diagramsFixture);
+    await drawn(scroller, diagrams(scroller).length);
+    const failed = diagrams(scroller).filter((diagram) => diagram.querySelector('.arkdo-diagram-error'));
+    expect(failed.map((diagram) => diagram.querySelector('code')?.textContent.split('\n')[0])).toEqual([
+        'graph TD',
+        'not a diagram',
+        'flowchart LR',
+    ]);
+}, 90_000);
+
+test('DIAG-1.3 a diagram is drawn in the theme shown, and again when it changes', async () => {
+    const { scroller, view } = await show(flowchart('Start'));
+    await drawn(scroller, 1);
+    const style = () => scroller.querySelector('.arkdo-diagram style')?.textContent.toLowerCase() ?? '';
+    // Mermaid's default theme fills a node with #ececff, and its dark theme with #1f2020.
+    expect(style()).toMatch(/#ececff|rgb\(236, 236, 255\)/);
+    await view({ theme: 'dark' });
+    await expect.poll(style, { timeout: 10_000 }).toMatch(/#1f2020|rgb\(31, 32, 32\)/);
+    expect(style()).not.toMatch(/#ececff|rgb\(236, 236, 255\)/);
+});
+
+test('DIAG-1.4 a diagram runs no click handlers or scripts, and HTML in a label is cleaned', async () => {
+    const { scroller } = await show(
+        '```mermaid\nflowchart LR\n    A["<b>Bold</b> <img src=x onerror=alert(1)> <script>alert(1)</script>"] --> B[Link]\n' +
+            '    click A callback "A tooltip"\n    click B "javascript:alert(1)"\n```',
+    );
+    await drawn(scroller, 1);
+    const svg = scroller.querySelector('.arkdo-diagram > svg');
+    expect(svg?.querySelector('b')?.textContent).toBe('Bold');
+    expect(svg?.querySelector('script')).toBeNull();
+    const attributes = [...(svg?.querySelectorAll('*') ?? [])].flatMap((element) => [...element.attributes]);
+    expect(attributes.filter(({ name }) => name.startsWith('on'))).toEqual([]);
+    expect(attributes.filter(({ value }) => value.includes('javascript:'))).toEqual([]);
+});
+
+test('DIAG-1.4 Markdown strings in labels work', async () => {
+    const { scroller } = await show('```mermaid\nflowchart LR\n    A["`**Bold** and _italic_`"] --> B\n```');
+    await drawn(scroller, 1);
+    const svg = scroller.querySelector('.arkdo-diagram > svg');
+    expect(svg?.querySelector('strong')?.textContent).toBe('Bold');
+    expect(svg?.querySelector('em')?.textContent).toBe('italic');
+});
+
+test('DIAG-1.5 a diagram is centered, and shrinks to fit the document but is never enlarged', async () => {
+    const wide = Array.from({ length: 30 }, (_, i) => `N${i}[A node with a long label ${i}]`).join(' --> ');
+    const { scroller } = await show(`${flowchart('Small')}\n\n\`\`\`mermaid\ngraph LR\n    ${wide}\n\`\`\``);
+    await drawn(scroller, 2);
+    const [small, large] = [...scroller.querySelectorAll<SVGSVGElement>('.arkdo-diagram > svg')];
+    const article = scroller.querySelector('article')?.getBoundingClientRect();
+    if (!small || !large || !article) throw new Error('no diagrams');
+    const smallBox = small.getBoundingClientRect();
+    expect(smallBox.width).toBeCloseTo(small.viewBox.baseVal.width, 0);
+    expect(smallBox.left - article.left).toBeCloseTo(article.right - smallBox.right, 0);
+    expect(large.getBoundingClientRect().width).toBeCloseTo(article.width, 0);
+    expect(large.viewBox.baseVal.width).toBeGreaterThan(article.width);
+    expect(scroller.scrollWidth).toBe(scroller.clientWidth);
+});
+
+/**
+ * What the page and the diagrams' page loaded from this host. A request the policy blocked never left, and is listed
+ * with no time and nothing transferred, if at all.
+ */
+function loaded(host: string): string[] {
+    const pages = [window, ...[...document.querySelectorAll('iframe')].map((frame) => frame.contentWindow)];
+    return pages.flatMap((page) =>
+        (page?.performance.getEntriesByType('resource') ?? [])
+            .filter((entry) => entry.name.includes(host))
+            .filter((entry) => entry.duration > 0 || (entry as PerformanceResourceTiming).transferSize > 0)
+            .map(({ name }) => name),
+    );
+}
+
+test('DIAG-1.7 nothing in a diagram loads from the web, neither while it’s drawn nor once it’s shown', async () => {
+    const { scroller } = await show(
+        [
+            '```mermaid',
+            '%%{init: {"themeCSS": ".node rect { fill: url(https://example.com/css.png) }"}}%%',
+            'flowchart LR',
+            `    A["An image: <img src='https://example.com/label.png'>"] --> B`,
+            '```',
+            '',
+            '```mermaid',
+            'flowchart LR',
+            '    A@{ img: "https://example.com/node.png", label: "An image", pos: "b", w: 60, h: 60 }',
+            '```',
+        ].join('\n'),
+    );
+    await drawn(scroller, 2);
+    const [labelled, node] = diagrams(scroller);
+    expect(labelled?.querySelector('.arkdo-diagram > svg')).not.toBeNull();
+    expect(labelled?.innerHTML).not.toContain('example.com');
+    // The drawing's references within itself stay, such as its arrowheads.
+    expect(labelled?.innerHTML).toMatch(/url\(["']?#/);
+    expect(node?.querySelector('.arkdo-diagram-error')).not.toBeNull();
+    expect(loaded('example.com')).toEqual([]);
+});
+
+test('DIAG-2.1 DIAG-2.2 a diagram that doesn’t parse shows the error above its source, and the others still draw', async () => {
+    const broken = '```mermaid\ngraph TD\n    A --> B -->\n```';
+    const { scroller } = await show(`${flowchart('One')}\n\n${broken}\n\n${flowchart('Two')}\n\nThe end.`);
+    await drawn(scroller, 3);
+    const [one, failed, two] = diagrams(scroller);
+    expect(one?.querySelector('svg')?.textContent).toContain('One');
+    expect(two?.querySelector('svg')?.textContent).toContain('Two');
+    expect(failed?.querySelector('.arkdo-diagram-message')?.textContent).toMatch(/^Parse error on line \d+:/);
+    expect(failed?.querySelector('.arkdo-diagram-message + pre code')?.textContent).toBe('graph TD\n    A --> B -->');
+    expect(scroller.textContent).toContain('The end.');
+});
+
+test('DIAG-3.1 editing one diagram of five redraws only that one', async () => {
+    const markdown = (third: string) =>
+        ['One', 'Two', third, 'Four', 'Five']
+            .map((label) => `${flowchart(label)}\n\nText after ${label}.`)
+            .join('\n\n');
+    const { open, scroller } = await show(markdown('Three'));
+    await drawn(scroller, 5);
+    const before = diagrams(scroller).map((diagram) => diagram.querySelector('svg'));
+    await reload(open, markdown('Three, edited'));
+    // Until it's drawn again, the edited diagram keeps its old drawing rather than showing its source.
+    expect(diagrams(scroller)[2]?.querySelector('svg')).toBe(before[2]);
+    await expect.poll(() => diagrams(scroller)[2]?.querySelector('svg')?.textContent).toContain('Three, edited');
+    const after = diagrams(scroller).map((diagram) => diagram.querySelector('svg'));
+    expect(after.map((svg, index) => svg === before[index])).toEqual([true, true, false, true, true]);
+});
+
+test('DIAG-3.2 a diagram growing above the reader’s place doesn’t move the text being read', async () => {
+    const nodes = (count: number) => Array.from({ length: count }, (_, i) => `    N${i} --> N${i + 1}`).join('\n');
+    const markdown = (count: number) => `\`\`\`mermaid\ngraph TD\n${nodes(count)}\n\`\`\`\n\n${paragraphs(1, 12)}`;
+    const { open, scroller } = await show(markdown(2));
+    await drawn(scroller, 1);
+    const paragraph = () => [...scroller.querySelectorAll('p')].find((p) => p.textContent.startsWith('Paragraph 4.'));
+    const offset = () => (paragraph()?.getBoundingClientRect().top ?? 0) - scroller.getBoundingClientRect().top;
+    scroller.scrollTop += offset() - 10;
+    const before = offset();
+    const height = () => diagrams(scroller)[0]?.getBoundingClientRect().height ?? 0;
+    const small = height();
+    await reload(open, markdown(6));
+    await expect.poll(height).toBeGreaterThan(small + 100);
+    expect(offset()).toBeCloseTo(before, 0);
+});
+
+test('DIAG-4.1 the expand button opens the diagram filling the window, which zooms, fits and closes with Esc', async () => {
+    const { scroller } = await show(flowchart('Start'));
+    await drawn(scroller, 1);
+    scroller.querySelector<HTMLElement>('.arkdo-expand')?.click();
+    await tick();
+    const expanded = expandedView();
+    expect(expanded.querySelector('.canvas > svg')?.textContent).toContain('Start');
+    const zoom = () => parseInt(expanded.querySelector('.zoom')?.textContent ?? '');
+    const fitted = zoom();
+    expanded.querySelector<HTMLElement>('[aria-label="Zoom in"]')?.click();
+    await tick();
+    expect(zoom()).toBeGreaterThan(fitted);
+    expanded.dispatchEvent(new KeyboardEvent('keydown', { key: '-', bubbles: true }));
+    expanded.dispatchEvent(new KeyboardEvent('keydown', { key: '-', bubbles: true }));
+    await tick();
+    expect(zoom()).toBeLessThan(fitted);
+    [...expanded.querySelectorAll<HTMLElement>('button')].find((button) => button.textContent === 'Fit')?.click();
+    await tick();
+    expect(zoom()).toBe(fitted);
+    expanded.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await tick();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.activeElement).toBe(scroller.querySelector('.arkdo-expand'));
+});
+
+test('DIAG-4.1 dragging pans the expanded diagram, and the wheel zooms it', async () => {
+    const { scroller } = await show(flowchart('Start'));
+    await drawn(scroller, 1);
+    scroller.querySelector<HTMLElement>('.arkdo-expand')?.click();
+    await tick();
+    const expanded = expandedView();
+    const stage = expanded.querySelector<HTMLElement>('.stage');
+    const svg = () => expanded.querySelector('.canvas > svg')?.getBoundingClientRect();
+    if (!stage) throw new Error('no stage');
+    const start = svg();
+    stage.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, button: 0, clientX: 100, clientY: 100 }),
+    );
+    stage.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 1, clientX: 140, clientY: 130 }));
+    stage.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1, clientX: 140, clientY: 130 }));
+    await tick();
+    expect((svg()?.left ?? 0) - (start?.left ?? 0)).toBeCloseTo(40, 0);
+    expect((svg()?.top ?? 0) - (start?.top ?? 0)).toBeCloseTo(30, 0);
+    const width = svg()?.width ?? 0;
+    const wheel = new WheelEvent('wheel', {
+        deltaY: -100,
+        clientX: 200,
+        clientY: 200,
+        bubbles: true,
+        cancelable: true,
+    });
+    stage.dispatchEvent(wheel);
+    await tick();
+    expect(wheel.defaultPrevented).toBe(true);
+    expect(svg()?.width).toBeGreaterThan(width);
+});
+
+test('DIAG-4.2 the expanded view updates when the diagram changes on disk', async () => {
+    const { open, scroller } = await show(flowchart('Start'));
+    await drawn(scroller, 1);
+    scroller.querySelector<HTMLElement>('.arkdo-expand')?.click();
+    await tick();
+    await reload(open, flowchart('Edited'));
+    await expect
+        .poll(() => expandedView().querySelector('.canvas > svg')?.textContent, { timeout: 10_000 })
+        .toContain('Edited');
+});
+
+test('DIAG-4.3 right-clicking a diagram says so, with its source', async () => {
+    const { scroller, menus } = await show(flowchart('Start'));
+    await drawn(scroller, 1);
+    scroller
+        .querySelector('.arkdo-diagram svg')
+        ?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    expect(menus).toEqual([{ link: undefined, selection: false, diagram: 'graph TD\n    A[Start] --> B[End]\n' }]);
 });

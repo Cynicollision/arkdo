@@ -1,0 +1,55 @@
+import { expect, test } from 'vitest';
+import { withoutWebAddresses } from './diagrams.ts';
+
+function cleaned(svg: string): DocumentFragment {
+    const template = document.createElement('template');
+    template.innerHTML = withoutWebAddresses(svg);
+    return template.content;
+}
+
+test('DIAG-1.7 a drawing’s stylesheet keeps its own references and loses every address and image', () => {
+    const svg = cleaned(
+        '<svg><style>' +
+            '@import url(https://example.com/a.css);' +
+            '#d .node { fill: #f96; stroke: url(#d-gradient); }' +
+            '#d .a { background: red url(https://example.com/b.png); }' +
+            '#d .b { background-image: u\\72l(https://example.com/c.png); }' +
+            '#d .c { background-image: image-set("https://example.com/d.png" 1x); }' +
+            '@media screen { #d .e { cursor: url(https://example.com/e.cur), auto; } }' +
+            '@font-face { font-family: x; src: url(https://example.com/f.woff); }' +
+            '</style></svg>',
+    );
+    const css = svg.querySelector('style')?.textContent ?? '';
+    expect(css).not.toContain('example.com');
+    expect(css).not.toContain('@import');
+    expect(css).toMatch(/fill: (#f96|rgb\(255, 153, 102\))/);
+    expect(css).toMatch(/stroke: url\("?#d-gradient"?\)/);
+    expect(css).toMatch(/background-color: red|background: red/);
+});
+
+test('DIAG-1.7 a drawing’s attributes lose every address but its own, and its links stay', () => {
+    const svg = cleaned(
+        '<svg>' +
+            '<image href="https://example.com/a.png"/>' +
+            '<image href="data:image/png;base64,AAAA"/>' +
+            '<use href="#d-marker"/>' +
+            '<rect fill="url(https://example.com/b.svg#p)" stroke="url(#d-gradient)" style="fill: url(https://example.com/c.png); stroke: blue"/>' +
+            '<rect fill="u\\72l(https://example.com/d.svg)"/>' +
+            '<foreignObject><div xmlns="http://www.w3.org/1999/xhtml"><img src="https://example.com/e.png" srcset="https://example.com/f.png 2x"></div></foreignObject>' +
+            '<a href="https://example.com/page"><text>A link</text></a>' +
+            '</svg>',
+    );
+    const [web, data] = [...svg.querySelectorAll('image')];
+    expect(web?.hasAttribute('href')).toBe(false);
+    expect(data?.getAttribute('href')).toBe('data:image/png;base64,AAAA');
+    expect(svg.querySelector('use')?.getAttribute('href')).toBe('#d-marker');
+    const [rect, escaped] = [...svg.querySelectorAll('rect')];
+    expect(rect?.hasAttribute('fill')).toBe(false);
+    expect(rect?.getAttribute('stroke')).toBe('url(#d-gradient)');
+    expect(rect?.getAttribute('style')).toBe('stroke: blue;');
+    expect(escaped?.hasAttribute('fill')).toBe(false);
+    const img = svg.querySelector('img');
+    expect(img?.hasAttribute('src')).toBe(false);
+    expect(img?.hasAttribute('srcset')).toBe(false);
+    expect(svg.querySelector('a')?.getAttribute('href')).toBe('https://example.com/page');
+});

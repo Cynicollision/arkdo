@@ -1,6 +1,6 @@
 <!--
     The document area: its bars, then the document itself. A reload is patched into the page in place, keeping the
-    reader's place (VIEW-5.2, VIEW-5.3).
+    reader's place (VIEW-5.2, VIEW-5.3), and its diagrams are drawn once it's shown (DIAG).
 -->
 <script lang="ts">
     import '@arkdo/render/document.css';
@@ -9,6 +9,9 @@
     import type { WebImages, Width } from '../lib/core.ts';
     import type { OpenDocument } from '../lib/window-state.svelte.ts';
     import { ID_PREFIX, linkAddress, linkTarget, type Target } from './addresses.ts';
+    import DiagramView from './DiagramView.svelte';
+    import { drawDiagrams, drawingOf, sourceOf, type DiagramTheme, type Drawing } from './diagrams.ts';
+    import './diagrams.css';
     import { patchDocument } from './patch.ts';
     import { capturePlace, restorePlace, type Place } from './place.ts';
     import { hasSelection } from './selection.ts';
@@ -20,6 +23,7 @@
         onwebimages,
         zoom,
         width,
+        theme,
         onhover,
         oncontextmenu,
     }: {
@@ -28,10 +32,15 @@
         zoom: number;
         /** The column's width (VIEW-2.2). */
         width: Width;
+        /** Light or dark, as the window shows it, for the diagrams (DIAG-1.3). */
+        theme: DiagramTheme;
         /** The pointer moved onto a link, with where it goes, or off one (APP-2.4). */
         onhover: (address: string | undefined) => void;
-        /** The document was right-clicked, on a link (where it goes) or not, with text selected or not (VIEW-6.4). */
-        oncontextmenu: (menu: { link: string | undefined; selection: boolean }) => void;
+        /**
+         * The document was right-clicked, on a link (where it goes) or not, with text selected or not (VIEW-6.4), and
+         * on a diagram (its source) or not (DIAG-4.3).
+         */
+        oncontextmenu: (menu: { link: string | undefined; selection: boolean; diagram: string | undefined }) => void;
         onclose: () => void;
         /** A link to outside the document was followed (VIEW-3). */
         onfollow: (target: Target) => void;
@@ -52,6 +61,47 @@
             if (place) restorePlace(area, target, place);
         });
     });
+
+    // The diagrams are drawn after each patch, and again in the other theme when it changes (DIAG-1.3, DIAG-3.1).
+    // Each is put in its place keeping the reader's (DIAG-3.2). A newer pass stops an older one.
+    let passes = 0;
+    /** Counts drawings put in place, so the expanded view shows the newest (DIAG-4.2). */
+    let drawings = $state(0);
+    $effect(() => {
+        void open.shown;
+        const shown = theme;
+        if (!article || !scroller) return;
+        const [area, target] = [scroller, article];
+        const pass = ++passes;
+        untrack(() => {
+            void drawDiagrams(
+                target,
+                shown,
+                () => pass === passes,
+                (put) => {
+                    const place = capturePlace(area, target);
+                    put();
+                    if (place) restorePlace(area, target, place);
+                    drawings++;
+                },
+            );
+        });
+    });
+
+    /** The diagram expanded to fill the window (DIAG-4.1), until it's closed. */
+    let expanded = $state<HTMLElement>();
+    const expandedDrawing = $derived.by((): { drawing: Drawing; source: string } | undefined => {
+        void drawings;
+        const drawing = expanded && drawingOf(expanded);
+        return expanded && drawing ? { drawing, source: sourceOf(expanded) } : undefined;
+    });
+
+    /** Closes the expanded view, and gives the focus back to its diagram's expand button, if it's still there. */
+    function closeExpanded(): void {
+        const diagram = expanded;
+        expanded = undefined;
+        diagram?.querySelector<HTMLElement>('.arkdo-expand')?.focus();
+    }
 
     // A new zoom or width moves the text, so the reader's place is kept across it, as across a reload.
     let place: Place | undefined;
@@ -100,7 +150,8 @@
 
     /**
      * A click in the document. A link is followed by the app, and never navigates the window, which would leave the
-     * app (APP-5.5). A code block's **Copy** button copies its code (VIEW-1.4).
+     * app (APP-5.5). A code block's **Copy** button copies its code (VIEW-1.4), and a diagram's expand button
+     * expands it (DIAG-4.1).
      */
     function click(event: MouseEvent): void {
         const target = event.target as Element | null;
@@ -112,6 +163,8 @@
         }
         const code = target?.closest('.arkdo-copy')?.closest('.arkdo-code')?.querySelector('code');
         if (code) void navigator.clipboard.writeText(code.textContent);
+        const diagram = target?.closest('.arkdo-expand')?.closest<HTMLElement>('.arkdo-mermaid');
+        if (diagram) expanded = diagram;
     }
 
     /**
@@ -137,9 +190,11 @@
         const shown = scroller?.querySelector<HTMLElement>('article');
         if (!shown) return;
         const link = (event.target as Element | null)?.closest('a[href]');
+        const diagram = (event.target as Element | null)?.closest('.arkdo-mermaid');
         oncontextmenu({
             link: link ? linkAddress(link.getAttribute('href') ?? '', open.path) : undefined,
             selection: hasSelection(shown),
+            diagram: diagram ? sourceOf(diagram) : undefined,
         });
     }
 
@@ -210,6 +265,15 @@
         </div>
     </div>
 </div>
+
+{#if expandedDrawing}
+    <DiagramView
+        drawing={expandedDrawing.drawing}
+        source={expandedDrawing.source}
+        onclose={closeExpanded}
+        oncontextmenu={() => oncontextmenu({ link: undefined, selection: false, diagram: expandedDrawing?.source })}
+    />
+{/if}
 
 <style>
     .area {

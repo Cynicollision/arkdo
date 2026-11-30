@@ -1,6 +1,6 @@
 # Arkdo
 
-A desktop Markdown viewer, and only a viewer: double-click a `.md` file and see it rendered as GitHub would, with Mermaid, live reload, tabs with pinning, and a tree of the open folder. It's a Tauri 2 app with a Rust core, a Svelte 5 front end, and a framework-free renderer package (`@arkdo/render`). Windows first, the Mac in M03. M01 is being built: the renderer is done, and the window shows one document, live, with its links and images, without tabs or a folder yet.
+A desktop Markdown viewer, and only a viewer: double-click a `.md` file and see it rendered as GitHub would, with Mermaid, live reload, tabs with pinning, and a tree of the open folder. It's a Tauri 2 app with a Rust core, a Svelte 5 front end, and a framework-free renderer package (`@arkdo/render`). Windows first, the Mac in M03. M01 is being built: the renderer is done, and the window shows one document, live, with its links, images and diagrams, without tabs or a folder yet.
 
 Read the doc that fits the task before starting. The top-level docs are numbered in reading order:
 
@@ -25,7 +25,7 @@ Where the workflow's pieces live:
 - **Checks**: `npm run check` from the root, which runs every check in [04-development.md](docs/04-development.md), Checks: format, lint, type check, tests in Node, Chromium and WebKit, `cargo fmt`, `clippy` and `cargo test`. CI runs the same and builds the app on Windows and the Mac
 - **Upkeep**: none yet
 - **Try it**: [04-development.md](docs/04-development.md), Try it: `npm run dev` for the app's dev build on Windows, and `npm run dev:web` for the front end in a browser against the fake core
-- **Second review**: anything that decides what a document may load or run (the renderer's sanitizing, the Content Security Policy, the asset protocol's scope, link handling, Mermaid's security level); the Rust core's file reading, folder walk and watcher; anything that stores or migrates settings, recents or sessions; the updater and its signing; and `.github/workflows/`
+- **Second review**: anything that decides what a document may load or run (the renderer's sanitizing, the Content Security Policy, the asset protocol's scope, link handling, Mermaid's security level, the diagrams' page and the cleaning of its drawings); the Rust core's file reading, folder walk and watcher; anything that stores or migrates settings, recents or sessions; the updater and its signing; and `.github/workflows/`
 
 Rules for every change:
 

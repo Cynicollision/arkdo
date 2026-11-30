@@ -193,6 +193,8 @@ export class WindowState {
     hoveredLink = $state<string>();
     /** Where the link a context menu was opened on goes, for **Copy Link** (VIEW-6.4). */
     menuLink: string | undefined;
+    /** The source of the diagram a context menu was opened on, for **Copy Source** (DIAG-4.3). */
+    menuDiagram: string | undefined;
 
     /** Counts calls to `open`, so an older one finishing late never replaces what a newer one opened. */
     #opening = 0;

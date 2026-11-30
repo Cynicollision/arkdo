@@ -1,0 +1,280 @@
+<!--
+    A diagram expanded to fill the window (DIAG-4.1): dragged to pan, zoomed with the wheel, + and −, and Fit. Esc
+    closes it. The arrow keys pan it too. It shows the diagram's drawing as it is now, so a save while it's open shows
+    here too (DIAG-4.2).
+-->
+<script lang="ts">
+    import Icon from '../lib/Icon.svelte';
+    import type { Drawing } from './diagrams.ts';
+
+    let {
+        drawing,
+        source,
+        onclose,
+        oncontextmenu,
+    }: {
+        drawing: Drawing;
+        source: string;
+        onclose: () => void;
+        /** Right-clicking the diagram, for **Copy Source** (DIAG-4.3). */
+        oncontextmenu: () => void;
+    } = $props();
+
+    const MIN = 0.1;
+    const MAX = 10;
+    const STEP = 1.25;
+    /** How far an arrow key pans, in pixels. */
+    const PAN = 40;
+    /** Space kept around the diagram when it's fitted, in pixels. */
+    const MARGIN = 32;
+
+    let dialog = $state<HTMLElement>();
+    let stage = $state<HTMLElement>();
+    let canvas = $state<HTMLElement>();
+    let scale = $state(1);
+    let x = $state(0);
+    let y = $state(0);
+    /** The drawing's own size, from its view box. */
+    let natural = { width: 0, height: 0 };
+    let fitted = false;
+
+    // Each new drawing is sized to its view box, so the canvas's scale is the only zoom. The first one is fitted.
+    $effect(() => {
+        void drawing;
+        const svg = canvas?.querySelector('svg');
+        if (!svg) {
+            natural = { width: canvas?.offsetWidth ?? 0, height: canvas?.offsetHeight ?? 0 };
+        } else {
+            const box = svg.viewBox.baseVal;
+            const rect = svg.getBoundingClientRect();
+            natural = {
+                width: box.width > 0 ? box.width : rect.width / scale,
+                height: box.height > 0 ? box.height : rect.height / scale,
+            };
+            svg.style.maxWidth = 'none';
+            svg.setAttribute('width', String(natural.width));
+            svg.setAttribute('height', String(natural.height));
+        }
+        if (!fitted) {
+            fitted = true;
+            fit();
+        }
+    });
+
+    $effect(() => {
+        dialog?.focus();
+    });
+
+    function fit(): void {
+        if (!stage || natural.width === 0 || natural.height === 0) return;
+        const { width, height } = stage.getBoundingClientRect();
+        scale = clamp(Math.min((width - 2 * MARGIN) / natural.width, (height - 2 * MARGIN) / natural.height));
+        x = (width - natural.width * scale) / 2;
+        y = (height - natural.height * scale) / 2;
+    }
+
+    function clamp(value: number): number {
+        return Math.min(MAX, Math.max(MIN, value));
+    }
+
+    /** Zooms by `factor` around a point of the stage, its middle by default, which stays where it is. */
+    function zoomBy(factor: number, around?: { x: number; y: number }): void {
+        if (!stage) return;
+        const rect = stage.getBoundingClientRect();
+        const point = around ?? { x: rect.width / 2, y: rect.height / 2 };
+        const next = clamp(scale * factor);
+        x = point.x - ((point.x - x) * next) / scale;
+        y = point.y - ((point.y - y) * next) / scale;
+        scale = next;
+    }
+
+    // The wheel zooms, and never reaches the window, where Ctrl + wheel zooms the document.
+    $effect(() => {
+        const area = stage;
+        if (!area) return;
+        const wheel = (event: WheelEvent) => {
+            event.preventDefault();
+            event.stopPropagation();
+            const rect = area.getBoundingClientRect();
+            const delta = event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? event.deltaY : event.deltaY * 100;
+            zoomBy(Math.pow(STEP, -delta / 100), { x: event.clientX - rect.left, y: event.clientY - rect.top });
+        };
+        area.addEventListener('wheel', wheel, { passive: false });
+        return () => area.removeEventListener('wheel', wheel);
+    });
+
+    let dragging = $state<{ pointer: number; x: number; y: number }>();
+
+    function pointerdown(event: PointerEvent): void {
+        if (event.button !== 0) return;
+        // The drag goes on outside the stage. A pointer that's already gone can't be captured, and still drags.
+        try {
+            stage?.setPointerCapture(event.pointerId);
+        } catch {
+            // Nothing to capture.
+        }
+        dragging = { pointer: event.pointerId, x: event.clientX - x, y: event.clientY - y };
+    }
+
+    function pointermove(event: PointerEvent): void {
+        if (dragging?.pointer !== event.pointerId) return;
+        x = event.clientX - dragging.x;
+        y = event.clientY - dragging.y;
+    }
+
+    function pointerup(event: PointerEvent): void {
+        if (dragging?.pointer === event.pointerId) dragging = undefined;
+    }
+
+    function keydown(event: KeyboardEvent): void {
+        if (event.ctrlKey || event.metaKey || event.altKey) return;
+        if (event.key === 'Escape') onclose();
+        else if (event.key === '+' || event.key === '=') zoomBy(STEP);
+        else if (event.key === '-' || event.key === '−') zoomBy(1 / STEP);
+        else if (event.key === 'ArrowLeft') x += PAN;
+        else if (event.key === 'ArrowRight') x -= PAN;
+        else if (event.key === 'ArrowUp') y += PAN;
+        else if (event.key === 'ArrowDown') y -= PAN;
+        else return;
+        event.preventDefault();
+        event.stopPropagation();
+    }
+
+    function contextmenu(event: MouseEvent): void {
+        event.preventDefault();
+        oncontextmenu();
+    }
+</script>
+
+<div
+    class="expanded"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Diagram"
+    tabindex="-1"
+    bind:this={dialog}
+    onkeydown={keydown}
+    oncontextmenu={contextmenu}
+>
+    <div class="tools">
+        <button type="button" aria-label="Zoom out" title="Zoom out" onclick={() => zoomBy(1 / STEP)}>
+            <Icon name="dash" />
+        </button>
+        <span class="zoom" aria-live="polite">{Math.round(scale * 100)}%</span>
+        <button type="button" aria-label="Zoom in" title="Zoom in" onclick={() => zoomBy(STEP)}>
+            <Icon name="plus" />
+        </button>
+        <button type="button" class="text" onclick={fit}>Fit</button>
+        <button type="button" aria-label="Close" title="Close (Esc)" onclick={onclose}><Icon name="x" /></button>
+    </div>
+    <!-- Dragging pans, as the arrow keys do on the dialog, so the stage itself needs no role. -->
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div
+        class="stage"
+        class:dragging
+        bind:this={stage}
+        onpointerdown={pointerdown}
+        onpointermove={pointermove}
+        onpointerup={pointerup}
+        onpointercancel={pointerup}
+    >
+        <div class="canvas arkdo-document" bind:this={canvas} style:transform="translate({x}px, {y}px) scale({scale})">
+            {#if drawing.kind === 'svg'}
+                <!-- Mermaid's drawing, in strict mode and without web addresses (diagrams.ts). -->
+                <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+                {@html drawing.svg}
+            {:else}
+                <div class="arkdo-diagram-error">
+                    <div class="arkdo-diagram-message"><Icon name="stop" /><span>{drawing.message}</span></div>
+                    <pre><code>{source.replace(/\n$/, '')}</code></pre>
+                </div>
+            {/if}
+        </div>
+    </div>
+</div>
+
+<style>
+    .expanded {
+        position: fixed;
+        inset: 0;
+        z-index: 10;
+        display: flex;
+        flex-direction: column;
+        background: var(--doc-bg);
+        outline: none;
+    }
+
+    .tools {
+        position: absolute;
+        top: 12px;
+        right: 12px;
+        z-index: 1;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding: 4px;
+        font-size: var(--ui-text);
+        color: var(--ui-fg);
+        background: var(--ui-surface);
+        border: 1px solid var(--ui-border);
+        border-radius: var(--radius-panel);
+    }
+
+    button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 28px;
+        height: 28px;
+        padding: 0;
+        font: inherit;
+        color: inherit;
+        background: var(--button);
+        border: 1px solid var(--button-border);
+        border-radius: var(--radius);
+    }
+
+    button.text {
+        padding: 0 10px;
+    }
+
+    button:hover {
+        background: var(--ui-hover);
+    }
+
+    button:focus-visible {
+        outline: 2px solid var(--focus);
+        outline-offset: 2px;
+    }
+
+    .zoom {
+        min-width: 44px;
+        text-align: center;
+        color: var(--ui-muted);
+        font-variant-numeric: tabular-nums;
+    }
+
+    .stage {
+        position: relative;
+        flex: 1;
+        overflow: hidden;
+        cursor: grab;
+        touch-action: none;
+    }
+
+    .stage.dragging {
+        cursor: grabbing;
+    }
+
+    .canvas {
+        position: absolute;
+        top: 0;
+        left: 0;
+        transform-origin: 0 0;
+        background: transparent;
+    }
+
+    .canvas :global(svg) {
+        display: block;
+    }
+</style>

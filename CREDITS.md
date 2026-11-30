@@ -38,6 +38,7 @@ The libraries below are the ones Arkdo uses directly. Each brings in libraries o
 | hast-util-from-html | 2.1.0 | MIT | https://github.com/syntax-tree/hast-util-from-html | Reads KaTeX's output without a DOM |
 | decode-named-character-reference | 1.3.0 | MIT | https://github.com/wooorm/decode-named-character-reference | Decodes HTML entities in Markdown, without a DOM |
 | Octicons | 19.43.0 | MIT | https://github.com/primer/octicons | Icons: the alerts' icons in documents, and the interface's, such as the bars' |
+| Mermaid | 12.4.0 | MIT | https://github.com/mermaid-js/mermaid | Draws diagrams. It brings its own libraries for layout and drawing, such as d3, dagre, cytoscape and DOMPurify |
 | morphdom | 2.7.8 | MIT | https://github.com/patrick-steele-idem/morphdom | Puts a reloaded document into the page, changing only what changed |
 | notify | 9.0.0 | CC0-1.0 | https://github.com/notify-rs/notify | Watches open documents for changes |
 | notify-debouncer-full | 0.8.0 | MIT or Apache-2.0, used under MIT | https://github.com/notify-rs/notify | Gathers a save's file system events into one change |
@@ -53,7 +54,7 @@ The app's icon was drawn for Arkdo, and is under Arkdo's MIT licence.
 
 ### MIT
 
-Tauri, wry, `@tauri-apps/api`, `tauri-plugin-dialog`, `tauri-plugin-opener`, open, Svelte, serde, serde_json, Octicons, morphdom, notify-debouncer-full, rfd, Shiki, oniguruma-to-es, KaTeX, and unified with the remark, rehype and syntax-tree libraries above, are used under the MIT licence, with these copyright notices:
+Tauri, wry, `@tauri-apps/api`, `tauri-plugin-dialog`, `tauri-plugin-opener`, open, Svelte, serde, serde_json, Octicons, Mermaid, morphdom, notify-debouncer-full, rfd, Shiki, oniguruma-to-es, KaTeX, and unified with the remark, rehype and syntax-tree libraries above, are used under the MIT licence, with these copyright notices:
 
 - Tauri, `@tauri-apps/api`, `tauri-plugin-dialog` and `tauri-plugin-opener`: Copyright (c) 2017 - Present Tauri Apps Contributors
 - wry: Copyright (c) 2020-2023 Ngo Iok Ui & Tauri Programme within The Commons Conservancy
@@ -61,6 +62,7 @@ Tauri, wry, `@tauri-apps/api`, `tauri-plugin-dialog`, `tauri-plugin-opener`, ope
 - serde and serde_json: the serde authors (their licence files name no holder)
 - open: Copyright (c) 2015 Sebastian Thiel
 - Octicons: Copyright (c) 2026 GitHub Inc.
+- Mermaid: Copyright (c) 2014 - 2022 Knut Sveidqvist
 - morphdom: Copyright (c) Patrick Steele-Idem
 - notify-debouncer-full: Copyright (c) 2023 Notify Contributors
 - rfd: Copyright (c) 2022 Bartłomiej Maryńczak

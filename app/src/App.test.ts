@@ -285,9 +285,20 @@ test('VIEW-6.4 Copy Link copies where the link right-clicked goes', async () => 
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
     const screen = await opened('# Notes\n\n[Web](https://example.com/a)');
     await screen.getByRole('link', { name: 'Web' }).click({ button: 'right' });
-    expect(fakeContextMenus()).toEqual([{ kind: 'document', selection: false, link: true }]);
+    expect(fakeContextMenus()).toEqual([{ kind: 'document', selection: false, link: true, diagram: false }]);
     await chooseFakeMenuItem('copy-link');
     expect(writeText).toHaveBeenCalledWith('https://example.com/a');
+});
+
+test('DIAG-4.3 right-clicking a diagram offers Copy Source, which copies its Mermaid text', async () => {
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+    const screen = await opened('# Notes\n\n```mermaid\ngraph TD\n    A --> B\n```');
+    const diagram = screen.container.querySelector('.arkdo-mermaid');
+    await expect.poll(() => diagram?.querySelector('svg')).toBeTruthy();
+    diagram?.querySelector('svg')?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    expect(fakeContextMenus()).toEqual([{ kind: 'document', selection: false, link: false, diagram: true }]);
+    await chooseFakeMenuItem('copy-source');
+    expect(writeText).toHaveBeenCalledWith('graph TD\n    A --> B\n');
 });
 
 test('VIEW-6.2 Ctrl+A and Select All select the whole document and nothing outside it', async () => {

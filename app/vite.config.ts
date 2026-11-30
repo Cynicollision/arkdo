@@ -1,5 +1,6 @@
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { renderAliases } from '@arkdo/render/vite';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 
 // Tauri's dev window loads the front end from this server, at the address in tauri.conf.json's `devUrl`.
@@ -17,5 +18,12 @@ export default defineConfig({
     build: {
         outDir: 'dist',
         emptyOutDir: true,
+        // The window, and the hidden page diagrams are drawn in (src/document/diagrams.ts).
+        rollupOptions: {
+            input: {
+                main: fileURLToPath(new URL('index.html', import.meta.url)),
+                diagram: fileURLToPath(new URL('diagram.html', import.meta.url)),
+            },
+        },
     },
 });
