@@ -210,6 +210,12 @@ export class Tab {
     }
 }
 
+/** The document view shown, which says where the reader is in its document. */
+export interface Reader {
+    document: OpenDocument;
+    place: () => Place | undefined;
+}
+
 /** A closed tab, for **Reopen Closed Tab** (TAB-4.3). */
 interface ClosedTab {
     path: string;
@@ -248,8 +254,11 @@ export class WindowState {
     menuDiagram: string | undefined;
     /** The tab a context menu was opened on, for the tab menu's items (TAB-3). */
     menuTab: Tab | undefined;
-    /** Asks the document view for the reader's place in the tab shown. The view sets it while it's mounted. */
-    capturePlace: (() => Place | undefined) | undefined;
+    /**
+     * Asks the document view for the reader's place in its document. The view sets it while it's mounted, so for a
+     * moment after a switch it's still the last tab's view, whose place isn't the tab's shown.
+     */
+    reader: Reader | undefined;
 
     /** Counts calls to `open` and links followed, so a link finishing late never replaces what opened since. */
     #opening = 0;
@@ -374,11 +383,15 @@ export class WindowState {
         this.#visit(tab.document.path, false);
     }
 
-    /** Notes the reader's place in the tab shown, and in the visit shown, as the window leaves them. */
+    /**
+     * Notes the reader's place in the tab shown, and in the visit shown, as the window leaves them. A tab left before
+     * its view took over (a second step before the page caught up, or several documents opened at once) keeps the
+     * place it had.
+     */
     #leave(): void {
         const active = this.active;
-        if (!active) return;
-        const place = this.capturePlace?.();
+        if (!active || this.reader?.document !== active.document) return;
+        const place = this.reader.place();
         active.place = place;
         const visit = this.#history[this.#at];
         if (visit && pathKey(visit.path) === pathKey(active.document.path)) visit.place = place;
@@ -513,6 +526,12 @@ export class WindowState {
         this.active = undefined;
         this.hoveredLink = undefined;
         if (next) this.activate(next);
+        else {
+            // Nothing is shown, so the history steps past its end: Back opens the last document shown again, and
+            // Forward has nowhere to go.
+            this.#history = this.#history.slice(0, this.#at + 1);
+            this.#at = this.#history.length;
+        }
     }
 
     /**

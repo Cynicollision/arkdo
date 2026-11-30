@@ -5,7 +5,7 @@ import { cleanup, render } from 'vitest-browser-svelte';
 import '../theme.css';
 import type { WebImages, Width } from '../lib/core.ts';
 import { Settings } from '../lib/settings.svelte.ts';
-import { OpenDocument } from '../lib/window-state.svelte.ts';
+import { OpenDocument, type Reader } from '../lib/window-state.svelte.ts';
 import type { Target } from './addresses.ts';
 import type { DiagramTheme } from './diagrams.ts';
 import DocumentView from './DocumentView.svelte';
@@ -643,4 +643,39 @@ test('DIAG-4.2 the expanded view closes when its diagram is removed on disk', as
     expect(document.querySelector('[role="dialog"]')).not.toBeNull();
     await reload(open, 'Text.');
     expect(document.querySelector('[role="dialog"]')).toBeNull();
+});
+
+test('TAB-1.3 until the document is first shown, the view says the reader is at the place it will return to', async () => {
+    const { scroller, open } = await show(paragraphs(1, 40));
+    scrollTo(scroller, 'Paragraph 20.', 10);
+    const article = scroller.querySelector('article');
+    if (!article) throw new Error('no document');
+    const left = capturePlace(scroller, article);
+    cleanup();
+
+    const again = new OpenDocument(open.path);
+    const readers: (Reader | undefined)[] = [];
+    const screen = await render(DocumentView, {
+        document: again,
+        place: left,
+        oncapture: (reader: Reader | undefined) => readers.push(reader),
+        zoom: 100,
+        width: '80',
+        theme: 'light',
+        onclose: () => undefined,
+        onfollow: () => undefined,
+        onheading: () => undefined,
+        onwebimages: () => undefined,
+        onhover: () => undefined,
+        oncontextmenu: () => undefined,
+    });
+    screen.container.style.height = '400px';
+    screen.container.style.width = '600px';
+    await tick();
+    const reader = readers.at(-1);
+    expect(reader?.document).toBe(again);
+    expect(reader?.place()).toEqual(left);
+    again.shown = { kind: 'rendered', ...(await renderMarkdown(paragraphs(1, 40))) };
+    await tick();
+    expect(reader?.place()?.text).toBe(left?.text);
 });

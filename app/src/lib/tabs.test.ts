@@ -2,7 +2,8 @@ import { clearMocks } from '@tauri-apps/api/mocks';
 import { afterEach, expect, test } from 'vitest';
 import { deleteFakeFile, fakeWatched, installFakeCore, setFakeDelay, setFakeFile } from '../fake/fake-core.ts';
 import { pathKey, tabLabels } from './tabs.ts';
-import { CLOSED_TABS, HISTORY, WindowState } from './window-state.svelte.ts';
+import type { Place } from '../document/place.ts';
+import { CLOSED_TABS, HISTORY, WindowState, type OpenDocument } from './window-state.svelte.ts';
 
 afterEach(() => {
     clearMocks();
@@ -15,6 +16,19 @@ async function withTabs(...paths: string[]): Promise<WindowState> {
     const state = new WindowState();
     for (const path of paths) await state.openDocument(path);
     return state;
+}
+
+/**
+ * Stands in for the document view, saying where the reader is in whichever document is shown, or that no view is
+ * mounted.
+ */
+function reading(state: WindowState, place: (() => Place | undefined) | undefined): void {
+    state.reader = place && {
+        get document() {
+            return state.document as OpenDocument;
+        },
+        place,
+    };
 }
 
 function order(state: WindowState): string[] {
@@ -187,9 +201,9 @@ test('TAB-4.3 Reopen Closed Tab keeps the last 20 closed tabs, and their places'
 test('TAB-4.3 a reopened tab comes back at the place it was closed at', async () => {
     const state = await withTabs(a, b);
     const place = { line: 3, tag: 'P', text: 'x', offset: -20, height: 10 };
-    state.capturePlace = () => place;
+    reading(state, () => place);
     state.closeTab();
-    state.capturePlace = undefined;
+    reading(state, undefined);
     await state.reopenClosed();
     expect(state.document?.path).toBe(b);
     expect(state.active?.place).toBe(place);
@@ -235,7 +249,7 @@ test('VIEW-3.1 a link doesn’t open in another tab switched to while it was loo
 test('TAB-1.3 a tab keeps the place it was left at while another is shown', async () => {
     const state = await withTabs(a, b);
     const place = { line: 3, tag: 'P', text: 'x', offset: 0, height: 10 };
-    state.capturePlace = () => place;
+    reading(state, () => place);
     state.activate(tab(state, a));
     expect(tab(state, b).place).toBe(place);
 });
@@ -295,15 +309,15 @@ function placeAt(line: number) {
 
 test('TAB-5.3 Back and Forward go through the tabs shown, returning each to the place it was left at', async () => {
     const state = await withTabs(a);
-    let reading = placeAt(1);
-    state.capturePlace = () => reading;
+    let at = placeAt(1);
+    reading(state, () => at);
     await setFakeFile(b, '# B');
     await state.follow({ kind: 'local', path: b, heading: undefined });
-    reading = placeAt(2);
+    at = placeAt(2);
     state.pin(tab(state, b));
     await setFakeFile(c, '# C');
     await state.follow({ kind: 'local', path: c, heading: undefined });
-    reading = placeAt(3);
+    at = placeAt(3);
     expect(state.canGoBack).toBe(true);
     expect(state.canGoForward).toBe(false);
 
@@ -317,7 +331,7 @@ test('TAB-5.3 Back and Forward go through the tabs shown, returning each to the 
     await state.goBy(-1);
     expect(state.document?.path).toBe(a);
 
-    reading = placeAt(10);
+    at = placeAt(10);
     await state.goBy(1);
     await state.goBy(1);
     expect(state.document?.path).toBe(c);
@@ -343,10 +357,10 @@ test('TAB-5.3 switching tabs adds to the history, and a new step drops what Forw
 
 test('TAB-5.2 a #heading link adds to the history, and Back returns to the place it was followed from', async () => {
     const state = await withTabs(a);
-    state.capturePlace = () => placeAt(4);
+    reading(state, () => placeAt(4));
     state.goToHeading('user-content-x');
     expect(state.document?.scrollTo).toEqual({ id: 'user-content-x' });
-    state.capturePlace = () => placeAt(40);
+    reading(state, () => placeAt(40));
     await state.goBy(-1);
     expect(state.document?.scrollTo).toEqual({ place: placeAt(4) });
     await state.goBy(1);
@@ -364,9 +378,9 @@ test('TAB-5.3 Back to a document whose tab has closed opens it again, pinned and
     const state = await withTabs(a, b, c);
     state.pin(tab(state, a));
     state.activate(tab(state, a));
-    state.capturePlace = () => placeAt(7);
+    reading(state, () => placeAt(7));
     state.activate(tab(state, b));
-    state.capturePlace = () => undefined;
+    reading(state, () => undefined);
     state.closeTab(tab(state, a));
     await state.goBy(-1);
     expect(order(state)).toEqual(['a (pinned)', 'b', 'c']);
@@ -386,4 +400,33 @@ test('TAB-5.4 the history starts empty and keeps the last 100 documents shown', 
         back++;
     }
     expect(back).toBe(HISTORY - 1);
+});
+
+test('TAB-1.3 TAB-5.3 a tab left before its view took over keeps its place, and isn’t given the last view’s', async () => {
+    const state = await withTabs(a, b, c);
+    // c's view stays shown while Back steps through b and a before the page catches up.
+    const view = tab(state, c).document;
+    state.reader = { document: view, place: () => placeAt(30) };
+    await state.goBy(-1);
+    await state.goBy(-1);
+    expect(tab(state, c).place).toEqual(placeAt(30));
+    expect(tab(state, b).place).toBeUndefined();
+    expect(tab(state, a).place).toBeUndefined();
+    await state.goBy(1);
+    expect(tab(state, b).place).toBeUndefined();
+});
+
+test('TAB-5.3 with the last tab closed, Back opens the last document shown again, and Forward has nowhere to go', async () => {
+    const state = await withTabs(a, b);
+    state.activate(tab(state, a));
+    state.closeTab(tab(state, b));
+    state.closeTab(tab(state, a));
+    expect(state.canGoBack).toBe(true);
+    expect(state.canGoForward).toBe(false);
+    await state.goBy(-1);
+    expect(order(state)).toEqual(['a']);
+    expect(state.canGoForward).toBe(false);
+    await state.goBy(-1);
+    expect(order(state)).toEqual(['a', 'b']);
+    expect(state.document?.path).toBe(b);
 });

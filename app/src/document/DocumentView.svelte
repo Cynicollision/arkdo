@@ -7,7 +7,7 @@
     import { untrack } from 'svelte';
     import Bar from '../lib/Bar.svelte';
     import type { WebImages, Width } from '../lib/core.ts';
-    import type { OpenDocument } from '../lib/window-state.svelte.ts';
+    import type { OpenDocument, Reader } from '../lib/window-state.svelte.ts';
     import { ID_PREFIX, linkAddress, linkTarget, type Target } from './addresses.ts';
     import DiagramView from './DiagramView.svelte';
     import { drawDiagrams, drawingOf, sourceOf, type DiagramTheme, type Drawing } from './diagrams.ts';
@@ -34,7 +34,7 @@
         /** Where the reader left this document, to return to when it's shown (TAB-1.3). */
         place?: Place | undefined;
         /** Gives the window a way to ask where the reader is while this view is shown, and takes it back after. */
-        oncapture?: (capture: (() => Place | undefined) | undefined, gone?: () => Place | undefined) => void;
+        oncapture?: (reader: Reader | undefined, gone?: Reader) => void;
         /** The zoom, in percent (VIEW-6.3). */
         zoom: number;
         /** The column's width (VIEW-2.2). */
@@ -62,11 +62,20 @@
 
     /** The place to return to the first time the document is shown, until then. */
     let returning = untrack(() => left);
+    /** Whether the document has been shown, and `returning` returned to. */
+    let returned = false;
 
-    const capture = () => (scroller && article ? capturePlace(scroller, article) : undefined);
+    /** Where the reader is: until the document is first shown, the place it will return to. */
+    const reader: Reader = {
+        document: untrack(() => open),
+        place: () => {
+            if (!returned && open.shown?.kind !== 'plain' && open.shown?.kind !== 'empty') return returning;
+            return scroller && article ? capturePlace(scroller, article) : undefined;
+        },
+    };
     $effect(() => {
-        oncapture?.(capture);
-        return () => oncapture?.(undefined, capture);
+        oncapture?.(reader);
+        return () => oncapture?.(undefined, reader);
     });
 
     $effect(() => {
@@ -76,6 +85,7 @@
         untrack(() => {
             const place = returning ?? capturePlace(area, target);
             returning = undefined;
+            returned = true;
             patchDocument(target, shown.html);
             if (place) restorePlace(area, target, place);
         });

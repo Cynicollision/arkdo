@@ -313,9 +313,9 @@
             <DocumentView
                 document={windowState.document}
                 place={windowState.active.place}
-                oncapture={(capture, gone) => {
-                    if (capture) windowState.capturePlace = capture;
-                    else if (windowState.capturePlace === gone) windowState.capturePlace = undefined;
+                oncapture={(reader, gone) => {
+                    if (reader) windowState.reader = reader;
+                    else if (windowState.reader === gone) windowState.reader = undefined;
                 }}
                 onclose={() => windowState.closeTab()}
                 onfollow={(target) => void windowState.follow(target)}
