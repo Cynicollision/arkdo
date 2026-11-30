@@ -29,7 +29,7 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 |---|---|---|
 | APP-3.1 | The menus shall be:<br>**File**: **Open File…** (Ctrl+O), **Open Folder…** (Ctrl+Shift+O), **Open Recent ▸**, **Close Tab** (Ctrl+W), **Close Folder**, **Reveal in File Explorer**, **Preferences…** (Ctrl+,), **Exit**.<br>**View**: **Zoom In** (Ctrl+=), **Zoom Out** (Ctrl+−), **Actual Size** (Ctrl+0), **Width ▸**, **Theme ▸**, **Show Sidebar** (Ctrl+B), **Expand All**, **Collapse All**.<br>**Go**: **Back** (Alt+←), **Forward** (Alt+→), **Quick Open…** (Ctrl+P), **Next Tab** (Ctrl+Tab), **Previous Tab** (Ctrl+Shift+Tab), **Reopen Closed Tab** (Ctrl+Shift+T).<br>**Find**: **Find…** (Ctrl+F), **Find Next** (F3), **Find Previous** (Shift+F3), **Search Folder…** (Ctrl+Shift+F).<br>**Help**: **About Arkdo**, **Credits and Licences**, **Check for Updates…**, **Arkdo on GitHub**.<br>An item appears once the milestone that builds its feature does, and is greyed out when it can't apply. | Partial |
 | APP-3.2 | Every action shall be reachable from the keyboard. The tabs, the tree, Home, the find bar, the search results and dialogs shall all be usable without a mouse. | Planned |
-| APP-3.3 | Ctrl + mouse wheel shall zoom the document, and the mouse's back and forward buttons shall go back and forward in the tab (TAB-5). | Partial |
+| APP-3.3 | Ctrl + mouse wheel shall zoom the document, and the mouse's back and forward buttons shall go back and forward through the window's history (TAB-5.3). | Implemented |
 | APP-3.4 | On the Mac, shortcuts shall use ⌘ in place of Ctrl, **Preferences…** shall be **Settings…** (⌘,) in the app menu with **About Arkdo** and **Quit**, and Back and Forward shall be ⌘[ and ⌘]. | Planned |
 | APP-3.5 | On Windows, the menus shall be the system's own menu bar, under the system's title bar, with access keys (Alt+F opens **File**) (owner, 2026-11-29, was APP-Q1). | Implemented |
 
@@ -88,7 +88,6 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 
 ## Known gaps
 
-- **The menus have only File, View and Go** (APP-3.1): **Open File…**, **Close Tab**, **Reveal in File Explorer** and **Exit**; the zoom, **Width** and **Theme**; and **Next Tab**, **Previous Tab** and **Reopen Closed Tab**. The rest arrive with the tasks that build them, from M01 T6b.
+- **The menus have only File, View and Go** (APP-3.1): **Open File…**, **Close Tab**, **Reveal in File Explorer** and **Exit**; the zoom, **Width** and **Theme**; and **Back**, **Forward**, **Next Tab**, **Previous Tab** and **Reopen Closed Tab**. The rest arrive with the tasks that build them, from M01 T7.
 - **The title has no folder** until folders open (M01 T7), so it's `file.md — Arkdo` or `Arkdo` (APP-2.1). Nor does the status bar's menu have **Copy Relative Path** yet (APP-2.3).
-- **The mouse's back and forward buttons** come with each tab's history (M01 T6b). Ctrl + mouse wheel zooms (APP-3.3).
 - **Only reading and watching a document are off the main thread so far** (APP-4.1). Scanning a folder and searching come with M01 T7 and M02.

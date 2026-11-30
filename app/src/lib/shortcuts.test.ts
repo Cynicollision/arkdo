@@ -45,3 +45,17 @@ test('TAB-4 Ctrl+W closes the tab, Ctrl+Tab and Ctrl+PageDown go to the next, Ct
     expect(shortcutFor(press('T', { ctrlKey: true, shiftKey: true }), false)).toBe('reopen-tab');
     expect(shortcutFor(press('t', { ctrlKey: true }), false)).toBeUndefined();
 });
+
+test('TAB-5.3 Alt+← and Alt+→ are Back and Forward on Windows', () => {
+    expect(shortcutFor(press('ArrowLeft', { altKey: true }), false)).toBe('back');
+    expect(shortcutFor(press('ArrowRight', { altKey: true }), false)).toBe('forward');
+    expect(shortcutFor(press('ArrowLeft', { altKey: true, ctrlKey: true }), false)).toBeUndefined();
+    expect(shortcutFor(press('ArrowLeft', { ctrlKey: true }), false)).toBeUndefined();
+    expect(shortcutFor(press('[', { ctrlKey: true }), false)).toBeUndefined();
+});
+
+test('APP-3.4 ⌘[ and ⌘] are Back and Forward on the Mac', () => {
+    expect(shortcutFor(press('[', { metaKey: true }), true)).toBe('back');
+    expect(shortcutFor(press(']', { metaKey: true }), true)).toBe('forward');
+    expect(shortcutFor(press('ArrowLeft', { altKey: true }), true)).toBeUndefined();
+});

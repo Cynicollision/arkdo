@@ -29,7 +29,7 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 
 | ID | Requirement | Status |
 |---|---|---|
-| VIEW-3.1 | A link to another document, relative to this one or absolute, shall open it as TAB-5.1 says, scrolled to its `#heading` if the link names one. | Partial |
+| VIEW-3.1 | A link to another document, relative to this one or absolute, shall open it as TAB-5.1 says, scrolled to its `#heading` if the link names one. | Implemented |
 | VIEW-3.2 | A `#heading` link shall scroll to that heading in the document. | Implemented |
 | VIEW-3.3 | Web links (`http:`, `https:`) and `mailto:` links shall open in the system's default browser or mail app. | Implemented |
 | VIEW-3.4 | A link to any other local file or folder shall reveal it in the file manager (FILE-7) rather than open it, so a link can never launch a program. | Implemented |
@@ -78,7 +78,6 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 
 ## Known gaps
 
-- **Until each tab's history (M01 T6b), a link to another document replaces the tab's own** (VIEW-3.1), or switches to the tab that has it open, and in a pinned tab it opens a new tab (TAB-2.7). Ctrl+click and a middle click do the same as a click, and there's no history to go back through.
 - **Preferences come in M02**, so until then **Web images** is changed back only from the web images bar, which shows while it's **Ask** (VIEW-4.4), and the body text has no serif (VIEW-2.1).
 - **A web image at an `http:` address loads over `https:`**, since the Content Security Policy lets only `https:` images in (VIEW-4.6). An image from a server without `https:` stays broken. GitHub shows it, through its own image proxy.
 - **A link or image on another computer** (`//server/a.md`, `file://server/a.png`) goes nowhere, unless the document is on that same share, so a document can't make the app reach the network (APP-5.2).

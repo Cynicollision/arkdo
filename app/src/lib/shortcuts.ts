@@ -13,6 +13,10 @@ interface Shortcut {
     key: string;
     /** Whether Shift is held, or either for a key that some keyboards need Shift to type (`+`). */
     shift?: boolean | 'either';
+    /** The key held with it: the command key (Ctrl, or ⌘ on the Mac) unless it's Alt alone. */
+    with?: 'command' | 'alt';
+    /** Only on the Mac, or only elsewhere, for a shortcut the Mac has its own of (APP-3.4). */
+    mac?: boolean;
     action: Action;
 }
 
@@ -32,6 +36,11 @@ const SHORTCUTS: readonly Shortcut[] = [
     { key: 'pagedown', action: 'next-tab' },
     { key: 'pageup', action: 'previous-tab' },
     { key: 't', shift: true, action: 'reopen-tab' },
+    // Back and Forward are Alt+← and Alt+→, and ⌘[ and ⌘] on the Mac (TAB-5.3, APP-3.4).
+    { key: 'arrowleft', with: 'alt', mac: false, action: 'back' },
+    { key: 'arrowright', with: 'alt', mac: false, action: 'forward' },
+    { key: '[', mac: true, action: 'back' },
+    { key: ']', mac: true, action: 'forward' },
 ];
 
 export function isMac(): boolean {
@@ -43,12 +52,22 @@ export function commandHeld(event: KeyboardEvent | MouseEvent, mac = isMac()): b
     return mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
 }
 
+/** Whether Alt is held alone, of Alt, Ctrl and ⌘. */
+function altHeld(event: KeyboardEvent): boolean {
+    return event.altKey && !event.ctrlKey && !event.metaKey;
+}
+
 /** The action a key press asks for, if it's one of the app's shortcuts. */
 export function shortcutFor(event: KeyboardEvent, mac = isMac()): Action | undefined {
-    if (!commandHeld(event, mac) || event.altKey) return undefined;
+    const command = commandHeld(event, mac) && !event.altKey;
+    const alt = altHeld(event);
+    if (!command && !alt) return undefined;
     const key = event.key.toLowerCase();
     return SHORTCUTS.find(
         (shortcut) =>
-            shortcut.key === key && (shortcut.shift === 'either' || (shortcut.shift ?? false) === event.shiftKey),
+            shortcut.key === key &&
+            (shortcut.with === 'alt' ? alt : command) &&
+            (shortcut.mac ?? mac) === mac &&
+            (shortcut.shift === 'either' || (shortcut.shift ?? false) === event.shiftKey),
     )?.action;
 }

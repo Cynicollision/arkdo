@@ -11,7 +11,7 @@ A domain may end with **Open questions**, each with a **default**: what gets bui
 | `APP` | The app as a whole: feeling native, the title and status bar, menus and keys, never freezing, privacy and safety, About and credits, installing and updating, platforms, accessibility | [app.md](app.md) |
 | `FILE` | Opening files and folders: double-click, single instance, dialogs, drag and drop, one folder at a time, big folders, watching, reveal | [files.md](files.md) |
 | `TREE` | The file tree in the sidebar | [tree.md](tree.md) |
-| `TAB` | Tabs, pinned tabs, the tab menu, history in a tab | [tabs.md](tabs.md) |
+| `TAB` | Tabs, pinned tabs, the tab menu, the window's history | [tabs.md](tabs.md) |
 | `VIEW` | The rendered document: Markdown as GitHub renders it, links and images, web images, live reload, select and copy, zoom and width, odd files | [view.md](view.md) |
 | `DIAG` | Mermaid diagrams | [diagrams.md](diagrams.md) |
 | `SRCH` | Find in the document, search the folder, Quick Open | [search.md](search.md) |

@@ -147,6 +147,8 @@ export type MenuItem =
     | 'next-tab'
     | 'previous-tab'
     | 'reopen-tab'
+    | 'back'
+    | 'forward'
     | 'tab-close'
     | 'tab-close-others'
     | 'tab-close-right'
@@ -182,6 +184,10 @@ export interface MenuState {
     severalTabs: boolean;
     /** A closed tab can be reopened (TAB-4.3). */
     closedTabs: boolean;
+    /** **Back** has somewhere to go (TAB-5.3). */
+    canGoBack: boolean;
+    /** **Forward** has somewhere to go (TAB-5.3). */
+    canGoForward: boolean;
 }
 
 /** Greys out the menu bar's items that can't apply. */

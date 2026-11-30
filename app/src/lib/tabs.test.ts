@@ -2,7 +2,7 @@ import { clearMocks } from '@tauri-apps/api/mocks';
 import { afterEach, expect, test } from 'vitest';
 import { deleteFakeFile, fakeWatched, installFakeCore, setFakeDelay, setFakeFile } from '../fake/fake-core.ts';
 import { pathKey, tabLabels } from './tabs.ts';
-import { CLOSED_TABS, WindowState } from './window-state.svelte.ts';
+import { CLOSED_TABS, HISTORY, WindowState } from './window-state.svelte.ts';
 
 afterEach(() => {
     clearMocks();
@@ -265,7 +265,7 @@ test('TAB-1.9 a document deleted while its tab isn’t active is marked straight
     expect(tab(state, a).document.deleted).toBe(false);
 });
 
-test('TAB-2.7 a link followed in a pinned tab opens a new tab, and the pinned one keeps its document', async () => {
+test('TAB-5.1 TAB-2.7 a link opens its document in a new tab, from a pinned tab or not, and each tab keeps its own', async () => {
     const state = await withTabs(a, b);
     state.pin(tab(state, a));
     state.activate(tab(state, a));
@@ -273,20 +273,117 @@ test('TAB-2.7 a link followed in a pinned tab opens a new tab, and the pinned on
     await state.follow({ kind: 'local', path: c, heading: undefined });
     expect(order(state)).toEqual(['a (pinned)', 'c', 'b']);
     expect(state.document?.path).toBe(c);
-});
-
-test('VIEW-3.1 a link in an unpinned tab shows the document in that tab, and stops watching the one it left', async () => {
-    const state = await withTabs(a, b);
-    await setFakeFile(c, '# C');
-    await state.follow({ kind: 'local', path: c, heading: undefined });
-    expect(order(state)).toEqual(['a', 'c']);
-    expect(fakeWatched().has(b)).toBe(false);
+    await setFakeFile(d, '# D');
+    await state.follow({ kind: 'local', path: d, heading: undefined });
+    expect(order(state)).toEqual(['a (pinned)', 'c', 'd', 'b']);
     expect(fakeWatched().has(c)).toBe(true);
+    expect(fakeWatched().has(d)).toBe(true);
 });
 
-test('FILE-1.4 a link to a document open in another tab switches to it', async () => {
+test('FILE-1.4 a link to a document open in another tab switches to it, at its heading if it names one', async () => {
     const state = await withTabs(a, b);
-    await state.follow({ kind: 'local', path: a, heading: undefined });
+    await state.follow({ kind: 'local', path: a, heading: 'user-content-x' });
     expect(order(state)).toEqual(['a', 'b']);
     expect(state.document?.path).toBe(a);
+    expect(state.document?.scrollTo).toEqual({ id: 'user-content-x' });
+});
+
+/** A place in a document, told apart by its line. */
+function placeAt(line: number) {
+    return { line, tag: 'P', text: String(line), offset: 0, height: 10 };
+}
+
+test('TAB-5.3 Back and Forward go through the tabs shown, returning each to the place it was left at', async () => {
+    const state = await withTabs(a);
+    let reading = placeAt(1);
+    state.capturePlace = () => reading;
+    await setFakeFile(b, '# B');
+    await state.follow({ kind: 'local', path: b, heading: undefined });
+    reading = placeAt(2);
+    state.pin(tab(state, b));
+    await setFakeFile(c, '# C');
+    await state.follow({ kind: 'local', path: c, heading: undefined });
+    reading = placeAt(3);
+    expect(state.canGoBack).toBe(true);
+    expect(state.canGoForward).toBe(false);
+
+    await state.goBy(-1);
+    expect(state.document?.path).toBe(b);
+    expect(tab(state, b).place).toEqual(placeAt(2));
+    await state.goBy(-1);
+    expect(state.document?.path).toBe(a);
+    expect(tab(state, a).place).toEqual(placeAt(1));
+    expect(state.canGoBack).toBe(false);
+    await state.goBy(-1);
+    expect(state.document?.path).toBe(a);
+
+    reading = placeAt(10);
+    await state.goBy(1);
+    await state.goBy(1);
+    expect(state.document?.path).toBe(c);
+    expect(tab(state, c).place).toEqual(placeAt(3));
+    expect(state.canGoForward).toBe(false);
+    await state.goBy(-1);
+    await state.goBy(-1);
+    expect(tab(state, a).place).toEqual(placeAt(10));
+});
+
+test('TAB-5.3 switching tabs adds to the history, and a new step drops what Forward would have gone to', async () => {
+    const state = await withTabs(a, b, c);
+    state.activate(tab(state, a));
+    await state.goBy(-1);
+    expect(state.document?.path).toBe(c);
+    state.activate(tab(state, b));
+    expect(state.canGoForward).toBe(false);
+    await state.goBy(-1);
+    expect(state.document?.path).toBe(c);
+    await state.goBy(-1);
+    expect(state.document?.path).toBe(b);
+});
+
+test('TAB-5.2 a #heading link adds to the history, and Back returns to the place it was followed from', async () => {
+    const state = await withTabs(a);
+    state.capturePlace = () => placeAt(4);
+    state.goToHeading('user-content-x');
+    expect(state.document?.scrollTo).toEqual({ id: 'user-content-x' });
+    state.capturePlace = () => placeAt(40);
+    await state.goBy(-1);
+    expect(state.document?.scrollTo).toEqual({ place: placeAt(4) });
+    await state.goBy(1);
+    expect(state.document?.scrollTo).toEqual({ place: placeAt(40) });
+});
+
+test('TAB-5.2 a link to the document shown that names a heading adds to the history too', async () => {
+    const state = await withTabs(a);
+    await state.follow({ kind: 'local', path: a, heading: 'user-content-x' });
+    expect(state.document?.scrollTo).toEqual({ id: 'user-content-x' });
+    expect(state.canGoBack).toBe(true);
+});
+
+test('TAB-5.3 Back to a document whose tab has closed opens it again, pinned and where it was', async () => {
+    const state = await withTabs(a, b, c);
+    state.pin(tab(state, a));
+    state.activate(tab(state, a));
+    state.capturePlace = () => placeAt(7);
+    state.activate(tab(state, b));
+    state.capturePlace = () => undefined;
+    state.closeTab(tab(state, a));
+    await state.goBy(-1);
+    expect(order(state)).toEqual(['a (pinned)', 'b', 'c']);
+    expect(state.document?.path).toBe(a);
+    expect(tab(state, a).place).toEqual(placeAt(7));
+    expect(state.closed).toEqual([]);
+    expect(fakeWatched().has(a)).toBe(true);
+});
+
+test('TAB-5.4 the history starts empty and keeps the last 100 documents shown', async () => {
+    const state = await withTabs(a, b);
+    expect(new WindowState().canGoBack).toBe(false);
+    for (let step = 0; step < HISTORY + 10; step++) state.activate(tab(state, step % 2 === 0 ? a : b));
+    let back = 0;
+    while (state.canGoBack) {
+        await state.goBy(-1);
+        back++;
+    }
+    expect(back).toBe(HISTORY - 1);
 });
