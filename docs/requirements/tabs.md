@@ -1,6 +1,6 @@
 # Tabs (`TAB`)
 
-The row of open documents across the top, the separate row of pinned tabs above it, the tab menu, the keyboard, and going back and forward within a tab.
+The row of open documents across the top, the separate row of pinned tabs above it, the tab menu, the keyboard, and going back and forward through what the window showed.
 
 ## TAB-1 Each open document has a tab
 
@@ -44,18 +44,19 @@ The row of open documents across the top, the separate row of pinned tabs above 
 | TAB-4.2 | Ctrl+Tab and Ctrl+Shift+Tab (and Ctrl+PageDown and Ctrl+PageUp) shall move to the next and previous tab, through the pinned row first and then the unpinned row, wrapping around. | Implemented |
 | TAB-4.3 | Ctrl+Shift+T shall reopen the most recently closed tab at its scroll place, as many times as there are closed tabs, up to the last 20. | Implemented |
 
-## TAB-5 A tab keeps its own history
+## TAB-5 The window keeps a history
+
+Arkdo isn't a web browser: a tab keeps its document for as long as it's open, and the history is of what the window showed, across its tabs (owner, 2026-11-30).
 
 | ID | Requirement | Status |
 |---|---|---|
-| TAB-5.1 | Clicking a link to another document shall open it in the same tab, adding to that tab's history. Ctrl+click or middle-click opens it in a new tab. In a pinned tab a click always opens a new tab (TAB-2.7). | Planned |
-| TAB-5.2 | Following a `#heading` link within the document shall add to the tab's history too. | Planned |
-| TAB-5.3 | **Back** and **Forward** (Alt+← and Alt+→, the mouse's back and forward buttons, and buttons the design pass places) shall step through the tab's history, each step returning to the scroll place it was left at. | Planned |
-| TAB-5.4 | A tab's history lasts while the tab is open. It isn't saved with the session. | Planned |
+| TAB-5.1 | A tab shall keep its document for as long as it's open. Clicking a link to another document, in a pinned tab or not, shall open it in a new tab (TAB-1.4), or switch to the tab that has it open (FILE-1.4). Ctrl+click and a middle click do what a click does (owner, 2026-11-30). | Implemented |
+| TAB-5.2 | Showing another tab, by any means, shall add it to the window's history, and so shall following a `#heading` link within the document. | Implemented |
+| TAB-5.3 | **Back** and **Forward** (Alt+← and Alt+→, the mouse's back and forward buttons, the Go menu, and the buttons that start the tab row) shall step through the window's history, each step showing its tab at the scroll place it was left at. A step to a document whose tab has closed opens it again, pinned and where it was if **Reopen Closed Tab** still has it (TAB-4.3). | Implemented |
+| TAB-5.4 | The history shall last while the window is open, up to its last 100 steps. It isn't saved with the session. | Implemented |
 
 ## Known gaps
 
-- **Each tab's history comes with M01 T6b** (TAB-5). Until then a link to another document shows it in place of the tab's own, or switches to the tab that has it open (FILE-1.4), and a pinned tab opens it in a new tab (TAB-2.7). Ctrl+click and a middle click on a link do what a click does.
 - **Copy Relative Path** waits for folders (M01 T7), so the tab menus don't have it yet (TAB-3.1, TAB-3.3).
 - **Closing the last tab shows Open File…** until Home (M01 T8) and the folder with no tab (M01 T7) (TAB-1.7). Pinned tabs come back with the session from M01 T8 (TAB-2.6).
 - **A tab is dragged with the pointer only.** From the keyboard, a tab is pinned or unpinned from its menu (Shift+F10), but not moved along its row.

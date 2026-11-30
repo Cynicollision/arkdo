@@ -2,8 +2,9 @@
  * The window's state: what it has open and what it shows. There's one per window, so nothing assumes a single
  * window (M01, decision 10).
  *
- * Each open document has a tab (TAB). Until each tab's history (M01 T6b), a link to another document shows it in
- * place of the tab's own.
+ * Each open document has a tab (TAB), which keeps it for as long as it's open: a link opens its document in a tab of
+ * its own, or switches to the tab that has it (TAB-5.1). The window remembers what it showed, for **Back** and
+ * **Forward** (TAB-5).
  */
 import type { Target } from '../document/addresses.ts';
 import { prepareImages } from '../document/images.ts';
@@ -54,10 +55,11 @@ export class OpenDocument {
     /** The reader chose **Load Images**, which holds for as long as it's open, reloads included (VIEW-4.3). */
     loadWebImages = $state(false);
     /**
-     * A heading to scroll to, by its id, or the top for none. The document view scrolls there once the document is
-     * shown, then clears it. A new object each time, so going to the same heading again scrolls again.
+     * Where to scroll to: a heading, by its id, or the top for none; or a place the reader left, or the top for none.
+     * The document view scrolls there once the document is shown, then clears it. A new object each time, so going
+     * to the same heading again scrolls again.
      */
-    scrollTo = $state<{ id: string | undefined }>();
+    scrollTo = $state<{ id: string | undefined } | { place: Place | undefined }>();
 
     /** Counts reads, so an older one finishing late never replaces a newer one. */
     #version = 0;
@@ -94,6 +96,11 @@ export class OpenDocument {
 
     goToHeading(id: string | undefined): void {
         this.scrollTo = { id };
+    }
+
+    /** Returns to a place the reader left, or the top for none (TAB-5.3). */
+    goToPlace(place: Place | undefined): void {
+        this.scrollTo = { place };
     }
 
     /** **Load Images**: this document's web images load while it's open (VIEW-4.3). */
@@ -189,7 +196,8 @@ export class OpenDocument {
 
 /** A tab: its document, whether it's pinned, and the reader's place while another tab is shown. */
 export class Tab {
-    document = $state() as OpenDocument;
+    /** A tab keeps its document for as long as it's open (TAB-5.1). */
+    readonly document: OpenDocument;
     pinned = $state(false);
     /** Where the reader left it, so switching back returns there (TAB-1.3). */
     place: Place | undefined;
@@ -200,6 +208,12 @@ export class Tab {
         this.document = document;
         this.pinned = pinned;
     }
+}
+
+/** The document view shown, which says where the reader is in its document. */
+export interface Reader {
+    document: OpenDocument;
+    place: () => Place | undefined;
 }
 
 /** A closed tab, for **Reopen Closed Tab** (TAB-4.3). */
@@ -213,6 +227,15 @@ interface ClosedTab {
 
 /** How many closed tabs can be reopened (TAB-4.3). */
 export const CLOSED_TABS = 20;
+
+/** Something the window showed, for **Back** and **Forward** (TAB-5): a document, and the place it was left at. */
+interface Visit {
+    path: string;
+    place: Place | undefined;
+}
+
+/** How many things shown the history keeps (TAB-5.4). */
+export const HISTORY = 100;
 
 export class WindowState {
     readonly settings: Settings;
@@ -231,11 +254,27 @@ export class WindowState {
     menuDiagram: string | undefined;
     /** The tab a context menu was opened on, for the tab menu's items (TAB-3). */
     menuTab: Tab | undefined;
-    /** Asks the document view for the reader's place in the tab shown. The view sets it while it's mounted. */
-    capturePlace: (() => Place | undefined) | undefined;
+    /**
+     * Asks the document view for the reader's place in its document. The view sets it while it's mounted, so for a
+     * moment after a switch it's still the last tab's view, whose place isn't the tab's shown.
+     */
+    reader: Reader | undefined;
 
     /** Counts calls to `open` and links followed, so a link finishing late never replaces what opened since. */
     #opening = 0;
+
+    /**
+     * What the window showed, oldest first, for **Back** and **Forward** (TAB-5). It lasts while the window is open
+     * and isn't saved (TAB-5.4). Each visit's place is noted as the window leaves it.
+     */
+    #history = $state.raw<Visit[]>([]);
+    /** The visit shown, in the history. */
+    #at = $state(-1);
+
+    /** Whether **Back** has somewhere to go (TAB-5.3). */
+    canGoBack = $derived(this.#at > 0);
+    /** Whether **Forward** has somewhere to go (TAB-5.3). */
+    canGoForward = $derived(this.#at < this.#history.length - 1);
 
     /** The active tab's document. */
     document = $derived(this.active?.document);
@@ -324,25 +363,99 @@ export class WindowState {
 
     async #watchAndLoad(tab: Tab, opened: OpenDocument): Promise<void> {
         await watchDocument(opened.path).catch(() => undefined);
-        // The tab may have closed, or moved on to another document, while the watching started. Its close ran before
-        // this watch existed, so the watch is stopped here, unless another tab has the same file open and shares it.
-        if (tab.document !== opened || !this.tabs.includes(tab)) {
+        // The tab may have closed while the watching started. Its close ran before this watch existed, so the watch is
+        // stopped here, unless the file has been opened again meanwhile.
+        if (!this.tabs.includes(tab)) {
             if (!this.tabOf(opened.path)) void unwatchDocument(opened.path).catch(() => undefined);
             return;
         }
         await opened.load(false);
     }
 
-    /** Shows a tab, at the place it was left (TAB-1.3), brought up to date if its file changed meanwhile (VIEW-5.4). */
+    /**
+     * Shows a tab, at the place it was left (TAB-1.3), brought up to date if its file changed meanwhile (VIEW-5.4),
+     * and adds it to what the window showed (TAB-5).
+     */
     activate(tab: Tab): void {
         if (tab === this.active) return;
-        if (this.active) this.active.place = this.capturePlace?.();
+        this.#leave();
+        this.#show(tab);
+        this.#visit(tab.document.path, false);
+    }
+
+    /**
+     * Notes the reader's place in the tab shown, and in the visit shown, as the window leaves them. A tab left before
+     * its view took over (a second step before the page caught up, or several documents opened at once) keeps the
+     * place it had.
+     */
+    #leave(): void {
+        const active = this.active;
+        if (!active || this.reader?.document !== active.document) return;
+        const place = this.reader.place();
+        active.place = place;
+        const visit = this.#history[this.#at];
+        if (visit && pathKey(visit.path) === pathKey(active.document.path)) visit.place = place;
+    }
+
+    /** Shows a tab, without noting the place left, which the caller has done. */
+    #show(tab: Tab): void {
         this.active = tab;
         this.hoveredLink = undefined;
         if (tab.stale) {
             tab.stale = false;
             void tab.document.load(true);
         }
+    }
+
+    /**
+     * Adds a document shown to the history after the visit shown, dropping the ones **Forward** would have gone to.
+     * The same document again is a new visit only when `again` says so, for a heading followed in it (TAB-5.2).
+     */
+    #visit(path: string, again: boolean): void {
+        const shown = this.#history[this.#at];
+        if (!again && shown && pathKey(shown.path) === pathKey(path)) return;
+        const history = [...this.#history.slice(0, this.#at + 1), { path, place: undefined }].slice(-HISTORY);
+        this.#history = history;
+        this.#at = history.length - 1;
+    }
+
+    /** Follows a link to a heading in the document shown, or to its top, adding to the history (TAB-5.2, VIEW-3.2). */
+    goToHeading(id: string | undefined): void {
+        const tab = this.active;
+        if (!tab) return;
+        this.#leave();
+        this.#visit(tab.document.path, true);
+        tab.document.goToHeading(id);
+    }
+
+    /**
+     * **Back** and **Forward**: shows what the window showed before or after, at the place it was left (TAB-5.3).
+     * A document whose tab has closed since opens again, pinned and where it was if it's among the closed tabs
+     * (TAB-4.3), or else as a new tab.
+     */
+    async goBy(by: 1 | -1): Promise<void> {
+        const to = this.#at + by;
+        const visit = this.#history[to];
+        if (!visit) return;
+        // A link still being looked at is outdone by this.
+        this.#opening++;
+        this.#leave();
+        this.#at = to;
+        const tab = this.tabOf(visit.path);
+        if (tab && tab === this.active) {
+            tab.document.goToPlace(visit.place);
+            return;
+        }
+        if (tab) {
+            tab.place = visit.place;
+            tab.document.scrollTo = undefined;
+            this.#show(tab);
+            return;
+        }
+        const closed = this.closed.findLastIndex((record) => pathKey(record.path) === pathKey(visit.path));
+        const record = this.closed[closed];
+        if (record) this.closed = this.closed.toSpliced(closed, 1);
+        await this.#reopen(visit.path, record?.pinned ?? false, record?.index ?? this.#newTabIndex(), visit.place);
     }
 
     /** **Next Tab** and **Previous Tab**: through the pinned tabs, then the rest, wrapping around (TAB-4.2). */
@@ -387,7 +500,7 @@ export class WindowState {
     #close(closing: Tab[], fallback?: Tab): void {
         if (closing.length === 0) return;
         const active = this.active;
-        if (active) active.place = this.capturePlace?.();
+        this.#leave();
         const activeIndex = active ? this.tabs.indexOf(active) : -1;
         const closed = [...this.closed];
         for (const tab of closing) {
@@ -413,6 +526,12 @@ export class WindowState {
         this.active = undefined;
         this.hoveredLink = undefined;
         if (next) this.activate(next);
+        else {
+            // Nothing is shown, so the history steps past its end: Back opens the last document shown again, and
+            // Forward has nowhere to go.
+            this.#history = this.#history.slice(0, this.#at + 1);
+            this.#at = this.#history.length;
+        }
     }
 
     /**
@@ -428,15 +547,28 @@ export class WindowState {
             this.activate(existing);
             return;
         }
-        const opened = new OpenDocument(last.path, this.settings);
-        const tab = new Tab(opened, last.pinned);
-        tab.place = last.place;
-        const pinned = this.pinnedTabs.length;
-        const index = last.pinned
-            ? Math.min(last.index, pinned)
-            : Math.min(Math.max(last.index, pinned), this.tabs.length);
-        this.#insert(tab, index);
-        this.activate(tab);
+        await this.#reopen(last.path, last.pinned, last.index, last.place, true);
+    }
+
+    /**
+     * Opens a closed document again in a tab, pinned or not, as near `index` as its row allows, at `place`. With
+     * `visit`, it's added to the history; without, **Back** or **Forward** is showing it.
+     */
+    async #reopen(
+        path: string,
+        pinned: boolean,
+        index: number,
+        place: Place | undefined,
+        visit = false,
+    ): Promise<void> {
+        const opened = new OpenDocument(path, this.settings);
+        const tab = new Tab(opened, pinned);
+        tab.place = place;
+        const pinnedCount = this.pinnedTabs.length;
+        const at = pinned ? Math.min(index, pinnedCount) : Math.min(Math.max(index, pinnedCount), this.tabs.length);
+        this.#insert(tab, at);
+        if (visit) this.activate(tab);
+        else this.#show(tab);
         await this.#watchAndLoad(tab, opened);
     }
 
@@ -462,30 +594,10 @@ export class WindowState {
     }
 
     /**
-     * Opens a document from a link. A pinned tab keeps its document, so the link opens a new tab (TAB-2.7), and a
-     * document open in a tab already is switched to (FILE-1.4). Otherwise the tab shows it in place of its own.
-     */
-    async #openFromLink(path: string, heading: string | undefined): Promise<void> {
-        const tab = this.active;
-        if (!tab || tab.pinned || this.tabOf(path)) {
-            await this.openDocument(path, heading);
-            return;
-        }
-        const previous = tab.document;
-        const opened = new OpenDocument(path, this.settings);
-        if (heading !== undefined) opened.goToHeading(heading);
-        tab.document = opened;
-        tab.place = undefined;
-        tab.stale = false;
-        this.hoveredLink = undefined;
-        if (!this.tabOf(previous.path)) void unwatchDocument(previous.path).catch(() => undefined);
-        await this.#watchAndLoad(tab, opened);
-    }
-
-    /**
      * Follows a link from the document to outside it (VIEW-3): a web or mail link opens in the system's app, a
-     * document opens in the window, any other file or folder is shown in the file manager, and a file that isn't
-     * there says so. A heading in the document itself is the document view's to scroll to.
+     * document opens in a new tab or switches to the tab that has it (TAB-5.1, FILE-1.4), any other file or folder
+     * is shown in the file manager, and a file that isn't there says so. A link naming a heading in the document
+     * shown goes there as a `#heading` link does (TAB-5.2).
      */
     async follow(target: Target): Promise<void> {
         if (target.kind === 'web') {
@@ -504,7 +616,9 @@ export class WindowState {
         switch (inspected?.kind) {
             case 'document':
                 this.notice = undefined;
-                await this.#openFromLink(target.path, target.heading);
+                if (target.heading !== undefined && from && pathKey(from.document.path) === pathKey(target.path)) {
+                    this.goToHeading(target.heading);
+                } else await this.openDocument(target.path, target.heading);
                 return;
             case 'folder':
             case 'other':

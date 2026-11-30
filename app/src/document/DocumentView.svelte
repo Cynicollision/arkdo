@@ -7,7 +7,7 @@
     import { untrack } from 'svelte';
     import Bar from '../lib/Bar.svelte';
     import type { WebImages, Width } from '../lib/core.ts';
-    import type { OpenDocument } from '../lib/window-state.svelte.ts';
+    import type { OpenDocument, Reader } from '../lib/window-state.svelte.ts';
     import { ID_PREFIX, linkAddress, linkTarget, type Target } from './addresses.ts';
     import DiagramView from './DiagramView.svelte';
     import { drawDiagrams, drawingOf, sourceOf, type DiagramTheme, type Drawing } from './diagrams.ts';
@@ -22,6 +22,7 @@
         oncapture,
         onclose,
         onfollow,
+        onheading,
         onwebimages,
         zoom,
         width,
@@ -33,7 +34,7 @@
         /** Where the reader left this document, to return to when it's shown (TAB-1.3). */
         place?: Place | undefined;
         /** Gives the window a way to ask where the reader is while this view is shown, and takes it back after. */
-        oncapture?: (capture: (() => Place | undefined) | undefined, gone?: () => Place | undefined) => void;
+        oncapture?: (reader: Reader | undefined, gone?: Reader) => void;
         /** The zoom, in percent (VIEW-6.3). */
         zoom: number;
         /** The column's width (VIEW-2.2). */
@@ -50,6 +51,8 @@
         onclose: () => void;
         /** A link to outside the document was followed (VIEW-3). */
         onfollow: (target: Target) => void;
+        /** A link to a heading in the document, or its top for none, was followed (VIEW-3.2, TAB-5.2). */
+        onheading: (id: string | undefined) => void;
         /** **Always Load** or **Don't Ask Again** in the web images bar (VIEW-4.4). */
         onwebimages: (value: WebImages) => void;
     } = $props();
@@ -59,11 +62,20 @@
 
     /** The place to return to the first time the document is shown, until then. */
     let returning = untrack(() => left);
+    /** Whether the document has been shown, and `returning` returned to. */
+    let returned = false;
 
-    const capture = () => (scroller && article ? capturePlace(scroller, article) : undefined);
+    /** Where the reader is: until the document is first shown, the place it will return to. */
+    const reader: Reader = {
+        document: untrack(() => open),
+        place: () => {
+            if (!returned && open.shown?.kind !== 'plain' && open.shown?.kind !== 'empty') return returning;
+            return scroller && article ? capturePlace(scroller, article) : undefined;
+        },
+    };
     $effect(() => {
-        oncapture?.(capture);
-        return () => oncapture?.(undefined, capture);
+        oncapture?.(reader);
+        return () => oncapture?.(undefined, reader);
     });
 
     $effect(() => {
@@ -73,6 +85,7 @@
         untrack(() => {
             const place = returning ?? capturePlace(area, target);
             returning = undefined;
+            returned = true;
             patchDocument(target, shown.html);
             if (place) restorePlace(area, target, place);
         });
@@ -147,13 +160,16 @@
         });
     });
 
-    // Scrolls to the heading asked for, once the document is shown (VIEW-3.1, VIEW-3.2).
+    // Scrolls to the heading asked for, once the document is shown (VIEW-3.1, VIEW-3.2), or back to a place left
+    // (TAB-5.3).
     $effect(() => {
         const request = open.scrollTo;
         if (!request || open.shown?.kind !== 'rendered' || !article || !scroller) return;
         const [area, target] = [scroller, article];
         untrack(() => {
-            scrollToHeading(area, target, request.id);
+            if ('id' in request) scrollToHeading(area, target, request.id);
+            else if (request.place) restorePlace(area, target, request.place);
+            else area.scrollTop = 0;
             open.scrollTo = undefined;
         });
     });
@@ -178,8 +194,9 @@
 
     /**
      * A click in the document. A link is followed by the app, and never navigates the window, which would leave the
-     * app (APP-5.5). A code block's **Copy** button copies its code (VIEW-1.4), and a diagram's expand button
-     * expands it (DIAG-4.1).
+     * app (APP-5.5). A link to another document always opens it in a tab of its own (TAB-5.1), so a Ctrl+click
+     * does what a click does. A code block's **Copy** button copies its code (VIEW-1.4), and a diagram's expand
+     * button expands it (DIAG-4.1).
      */
     function click(event: MouseEvent): void {
         const target = event.target as Element | null;
@@ -196,8 +213,8 @@
     }
 
     /**
-     * A middle click on a link would open it in a new window. Until each tab's history (M01 T6b), where it opens a
-     * new tab (TAB-5.1), it follows the link as a click does.
+     * A middle click on a link would open it in a new window. It follows the link as a click does, which opens a
+     * document in a tab of its own (TAB-5.1).
      */
     function auxclick(event: MouseEvent): void {
         const link = (event.target as Element | null)?.closest('a[href]');
@@ -228,7 +245,7 @@
 
     function follow(href: string): void {
         const target = linkTarget(href, open.path);
-        if (target.kind === 'heading') open.goToHeading(target.id);
+        if (target.kind === 'heading') onheading(target.id);
         else onfollow(target);
     }
 </script>

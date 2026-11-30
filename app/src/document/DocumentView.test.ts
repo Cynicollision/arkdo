@@ -5,10 +5,11 @@ import { cleanup, render } from 'vitest-browser-svelte';
 import '../theme.css';
 import type { WebImages, Width } from '../lib/core.ts';
 import { Settings } from '../lib/settings.svelte.ts';
-import { OpenDocument } from '../lib/window-state.svelte.ts';
+import { OpenDocument, type Reader } from '../lib/window-state.svelte.ts';
 import type { Target } from './addresses.ts';
 import type { DiagramTheme } from './diagrams.ts';
 import DocumentView from './DocumentView.svelte';
+import { capturePlace } from './place.ts';
 
 afterEach(() => {
     cleanup();
@@ -54,6 +55,8 @@ async function show(
         theme,
         onclose: () => undefined,
         onfollow: (target: Target) => followed.push(target),
+        // The window adds the heading to its history, then asks the document to scroll there (TAB-5.2).
+        onheading: (id: string | undefined) => open.goToHeading(id),
         onwebimages: (value: WebImages) => chosen.push(value),
         onhover: (address: string | undefined) => hovered.push(address),
         oncontextmenu: (menu: Menu) => menus.push(menu),
@@ -202,11 +205,33 @@ test('VIEW-3.1 VIEW-3.3 a link out of the document is followed by the window, re
     ]);
 });
 
-test('TAB-5.1 until tabs, a middle click follows a link as a click does', async () => {
+test('TAB-5.1 a middle click and a Ctrl+click follow a link as a click does, which opens it in a tab', async () => {
     const { scroller, followed } = await show('[Next](next.md)');
     const link = scroller.querySelector('a');
     link?.dispatchEvent(new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }));
-    expect(followed).toEqual([{ kind: 'local', path: 'C:\\docs\\next.md', heading: undefined }]);
+    const ctrlClick = new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true });
+    link?.dispatchEvent(ctrlClick);
+    expect(ctrlClick.defaultPrevented).toBe(true);
+    expect(followed).toEqual([
+        { kind: 'local', path: 'C:\\docs\\next.md', heading: undefined },
+        { kind: 'local', path: 'C:\\docs\\next.md', heading: undefined },
+    ]);
+});
+
+test('TAB-5.3 the document returns to a place it was left at, or to its top for none', async () => {
+    const { scroller, open } = await show(paragraphs(1, 40));
+    scrollTo(scroller, 'Paragraph 20.', 10);
+    const article = scroller.querySelector('article');
+    if (!article) throw new Error('no document');
+    const place = capturePlace(scroller, article);
+    scroller.scrollTop = 0;
+    open.goToPlace(place);
+    await tick();
+    expectNear(topOf(scroller, 'Paragraph 20.'), 10);
+    open.goToPlace(undefined);
+    await tick();
+    expect(scroller.scrollTop).toBe(0);
+    expect(open.scrollTo).toBeUndefined();
 });
 
 test('VIEW-4.2 a document with web images asks, with three answers', async () => {
@@ -618,4 +643,39 @@ test('DIAG-4.2 the expanded view closes when its diagram is removed on disk', as
     expect(document.querySelector('[role="dialog"]')).not.toBeNull();
     await reload(open, 'Text.');
     expect(document.querySelector('[role="dialog"]')).toBeNull();
+});
+
+test('TAB-1.3 until the document is first shown, the view says the reader is at the place it will return to', async () => {
+    const { scroller, open } = await show(paragraphs(1, 40));
+    scrollTo(scroller, 'Paragraph 20.', 10);
+    const article = scroller.querySelector('article');
+    if (!article) throw new Error('no document');
+    const left = capturePlace(scroller, article);
+    cleanup();
+
+    const again = new OpenDocument(open.path);
+    const readers: (Reader | undefined)[] = [];
+    const screen = await render(DocumentView, {
+        document: again,
+        place: left,
+        oncapture: (reader: Reader | undefined) => readers.push(reader),
+        zoom: 100,
+        width: '80',
+        theme: 'light',
+        onclose: () => undefined,
+        onfollow: () => undefined,
+        onheading: () => undefined,
+        onwebimages: () => undefined,
+        onhover: () => undefined,
+        oncontextmenu: () => undefined,
+    });
+    screen.container.style.height = '400px';
+    screen.container.style.width = '600px';
+    await tick();
+    const reader = readers.at(-1);
+    expect(reader?.document).toBe(again);
+    expect(reader?.place()).toEqual(left);
+    again.shown = { kind: 'rendered', ...(await renderMarkdown(paragraphs(1, 40))) };
+    await tick();
+    expect(reader?.place()?.text).toBe(left?.text);
 });

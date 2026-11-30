@@ -1,10 +1,11 @@
 <!--
     The tabs over the document (M01-design.md, Tabs): the pinned row, shown while a tab is pinned, and the row of the
-    rest, which scrolls sideways and ends with ▾ (TAB-1, TAB-2). A tab is dragged within its row or to the other one
+    rest, which starts with Back and Forward (TAB-5.3), scrolls sideways and ends with ▾ (TAB-1, TAB-2). A tab is dragged within its row or to the other one
     with the pointer, since the window's file drop takes the webview's own drag and drop on Windows.
 -->
 <script lang="ts">
     import Icon from './Icon.svelte';
+    import { isMac } from './shortcuts.ts';
     import { tabLabels, type TabLabel } from './tabs.ts';
     import type { Tab } from './window-state.svelte.ts';
 
@@ -16,6 +17,10 @@
         onmove,
         onmenu,
         onlist,
+        canGoBack,
+        canGoForward,
+        onback,
+        onforward,
     }: {
         /** Every tab, the pinned ones first. */
         tabs: Tab[];
@@ -28,7 +33,14 @@
         onmenu: (tab: Tab) => void;
         /** ▾ was pressed, to list the unpinned row's tabs under it at `x` and `y` in the window (TAB-1.8). */
         onlist: (x: number, y: number) => void;
+        /** Whether **Back** and **Forward** have somewhere to go (TAB-5.3). */
+        canGoBack: boolean;
+        canGoForward: boolean;
+        onback: () => void;
+        onforward: () => void;
     } = $props();
+
+    const [backKey, forwardKey] = isMac() ? ['⌘[', '⌘]'] : ['Alt+←', 'Alt+→'];
 
     const pinned = $derived(tabs.filter((tab) => tab.pinned));
     const unpinned = $derived(tabs.filter((tab) => !tab.pinned));
@@ -258,6 +270,28 @@
         </div>
     {/if}
     <div class="tab-row">
+        <div class="history">
+            <button
+                type="button"
+                class="icon-button"
+                aria-label="Back"
+                title={`Back (${backKey})`}
+                disabled={!canGoBack}
+                onclick={onback}
+            >
+                <Icon name="arrow-left" />
+            </button>
+            <button
+                type="button"
+                class="icon-button"
+                aria-label="Forward"
+                title={`Forward (${forwardKey})`}
+                disabled={!canGoForward}
+                onclick={onforward}
+            >
+                <Icon name="arrow-right" />
+            </button>
+        </div>
         <div
             class="scroller"
             class:overflowing
@@ -274,7 +308,7 @@
         </div>
         <button
             type="button"
-            class="list"
+            class="icon-button list"
             aria-label="All tabs"
             title="All tabs"
             disabled={unpinned.length === 0}
@@ -472,7 +506,16 @@
         background: var(--ui-hover);
     }
 
-    .list {
+    /* Back and Forward start the row (TAB-5.3), and ▾ ends it (TAB-1.8). */
+    .history {
+        display: flex;
+        flex: none;
+        align-self: center;
+        gap: 2px;
+        margin: 0 4px;
+    }
+
+    .icon-button {
         display: flex;
         flex: none;
         align-items: center;
@@ -480,7 +523,6 @@
         align-self: center;
         width: 26px;
         height: 26px;
-        margin: 0 4px;
         padding: 0;
         color: var(--ui-muted);
         background: none;
@@ -488,15 +530,19 @@
         border-radius: var(--radius);
     }
 
-    .list:hover:not(:disabled) {
+    .list {
+        margin: 0 4px;
+    }
+
+    .icon-button:hover:not(:disabled) {
         background: var(--ui-hover);
     }
 
-    .list:disabled {
+    .icon-button:disabled {
         color: var(--ui-faint);
     }
 
-    .list:focus-visible {
+    .icon-button:focus-visible {
         outline: 2px solid var(--focus);
         outline-offset: 2px;
     }

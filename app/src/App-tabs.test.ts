@@ -206,7 +206,7 @@ test('TAB-1.8 ▾ is greyed out when every tab is pinned', async () => {
     await expect.element(screen.getByRole('button', { name: 'All tabs' })).toBeDisabled();
 });
 
-test('APP-3.2 Enter shows the tab focused, and an arrow with Alt is left to the window', async () => {
+test('APP-3.2 Enter shows the tab focused, and an arrow with Alt is left to the window, as Back or Forward', async () => {
     const screen = await started();
     tabElement('c.md').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     await chooseFakeMenuItem('tab-pin');
@@ -214,7 +214,8 @@ test('APP-3.2 Enter shows the tab focused, and an arrow with Alt is left to the 
     const first = tabElement('a.md');
     const alt = new KeyboardEvent('keydown', { key: 'ArrowRight', altKey: true, bubbles: true, cancelable: true });
     first.dispatchEvent(alt);
-    expect(alt.defaultPrevented).toBe(false);
+    // The window takes it as Forward, which is Alt+→ but on the Mac (TAB-5.3).
+    expect(alt.defaultPrevented).toBe(!isMac());
     first.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
     await expect.element(screen.getByRole('heading', { name: 'a' })).toBeVisible();
 });
@@ -224,4 +225,76 @@ test('TAB-1.9 the tab of a deleted document is marked', async () => {
     await deleteFakeFile(a);
     await expect.poll(() => tabElement('a.md').querySelector('.deleted')).toBeTruthy();
     expect(tabElement('a.md').title).toBe(`${a} (deleted or moved)`);
+});
+
+/** Back or Forward from the keyboard: Alt+← and Alt+→, or ⌘[ and ⌘] on the Mac (TAB-5.3, APP-3.4). */
+function pressHistory(by: 'back' | 'forward'): void {
+    const init = isMac()
+        ? { key: by === 'back' ? '[' : ']', metaKey: true }
+        : { key: by === 'back' ? 'ArrowLeft' : 'ArrowRight', altKey: true };
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true }));
+}
+
+/** The mouse's back (3) or forward (4) button. */
+function mouseButton(button: 3 | 4): void {
+    for (const type of ['mousedown', 'mouseup']) {
+        document.body.dispatchEvent(new MouseEvent(type, { button, bubbles: true, cancelable: true }));
+    }
+}
+
+test('TAB-5.3 APP-3.3 Back and Forward, from the tab row, the keys, the Go menu and the mouse, return to the place left', async () => {
+    const screen = await started();
+    const back = screen.getByRole('button', { name: 'Back' });
+    const forward = screen.getByRole('button', { name: 'Forward' });
+    await expect.element(forward).toBeDisabled();
+    documentArea().scrollTop = 600;
+    await expect.poll(() => documentArea().scrollTop).toBe(600);
+    await screen.getByRole('tab', { name: 'a.md' }).click();
+    await expect.element(screen.getByRole('heading', { name: 'a' })).toBeVisible();
+    await expect.poll(() => fakeMenuState().canGoBack).toBe(true);
+
+    pressHistory('back');
+    await expect.element(screen.getByText('Paragraph 0 of c.')).toBeInTheDocument();
+    await expect.poll(() => Math.abs(documentArea().scrollTop - 600)).toBeLessThan(2);
+    await expect.element(forward).toBeEnabled();
+    await expect.poll(() => fakeMenuState().canGoForward).toBe(true);
+
+    await forward.click();
+    await expect.element(screen.getByRole('heading', { name: 'a' })).toBeVisible();
+    await chooseFakeMenuItem('back');
+    await expect.element(screen.getByText('Paragraph 0 of c.')).toBeInTheDocument();
+    mouseButton(4);
+    await expect.element(screen.getByRole('heading', { name: 'a' })).toBeVisible();
+    mouseButton(3);
+    await expect.element(screen.getByText('Paragraph 0 of c.')).toBeInTheDocument();
+    await back.click();
+    await expect.element(screen.getByRole('heading', { name: 'b' })).toBeVisible();
+    pressHistory('forward');
+    await expect.element(screen.getByText('Paragraph 0 of c.')).toBeInTheDocument();
+    await expect.poll(() => Math.abs(documentArea().scrollTop - 600)).toBeLessThan(2);
+});
+
+test('TAB-5.1 a link opens its document in a tab of its own, and Back returns to the tab it was followed from', async () => {
+    installFakeCore({ files: { [a]: '# a\n\n[To b](b.md)', [b]: '# b' }, startupPaths: [a] });
+    const screen = await render(App);
+    await screen.getByRole('link', { name: 'To b' }).click();
+    await expect.element(screen.getByRole('heading', { name: 'b' })).toBeVisible();
+    expect(tabNames()).toEqual(['a.md', 'b.md *']);
+    pressHistory('back');
+    await expect.element(screen.getByRole('heading', { name: 'a' })).toBeVisible();
+    expect(tabNames()).toEqual(['a.md *', 'b.md']);
+});
+
+test('TAB-5.2 a #heading link adds to the history, so Back returns to where it was followed from', async () => {
+    const text = `# a\n\n[Down](#far-below)\n\n${long('x').slice(4)}\n\n## Far below\n\nThe end.`;
+    installFakeCore({ files: { [a]: text }, startupPaths: [a] });
+    const screen = await render(App);
+    screen.container.style.height = '500px';
+    await screen.getByRole('link', { name: 'Down' }).click();
+    await expect.poll(() => documentArea().scrollTop).toBeGreaterThan(0);
+    const far = documentArea().scrollTop;
+    await screen.getByRole('button', { name: 'Back' }).click();
+    await expect.poll(() => documentArea().scrollTop).toBe(0);
+    await screen.getByRole('button', { name: 'Forward' }).click();
+    await expect.poll(() => Math.abs(documentArea().scrollTop - far)).toBeLessThan(2);
 });

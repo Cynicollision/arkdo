@@ -75,6 +75,12 @@
             case 'reopen-tab':
                 void windowState.reopenClosed();
                 return;
+            case 'back':
+                void windowState.goBy(-1);
+                return;
+            case 'forward':
+                void windowState.goBy(1);
+                return;
             case 'zoom-in':
                 void windowState.zoom(1);
                 return;
@@ -194,6 +200,20 @@
         void windowState.zoom(-steps);
     }
 
+    /**
+     * The mouse's back and forward buttons go back and forward (APP-3.3, TAB-5.3). Their press is stopped too, so the
+     * webview never goes back itself.
+     */
+    function mousedown(event: MouseEvent): void {
+        if (event.button === 3 || event.button === 4) event.preventDefault();
+    }
+
+    function mouseup(event: MouseEvent): void {
+        if (event.button !== 3 && event.button !== 4) return;
+        event.preventDefault();
+        void windowState.goBy(event.button === 3 ? -1 : 1);
+    }
+
     /** The webview's own context menu never shows (APP-1.5): the document and the status bar have the app's. */
     function contextmenu(event: MouseEvent): void {
         event.preventDefault();
@@ -240,6 +260,8 @@
         documentOpen: windowState.document !== undefined,
         severalTabs: windowState.tabs.length > 1,
         closedTabs: windowState.closed.length > 0,
+        canGoBack: windowState.canGoBack,
+        canGoForward: windowState.canGoForward,
     });
     $effect(() => {
         void setMenuState(menuState).catch(() => undefined);
@@ -259,7 +281,7 @@
     });
 </script>
 
-<svelte:window onkeydown={keydown} oncontextmenu={contextmenu} />
+<svelte:window onkeydown={keydown} oncontextmenu={contextmenu} onmousedown={mousedown} onmouseup={mouseup} />
 
 <div class="window">
     {#if failed !== undefined}
@@ -280,6 +302,10 @@
             onmove={(tab, pinned, index) => windowState.move(tab, pinned, index)}
             onmenu={tabMenu}
             onlist={tabList}
+            canGoBack={windowState.canGoBack}
+            canGoForward={windowState.canGoForward}
+            onback={() => void windowState.goBy(-1)}
+            onforward={() => void windowState.goBy(1)}
         />
     {/if}
     {#if windowState.active && windowState.document}
@@ -287,12 +313,13 @@
             <DocumentView
                 document={windowState.document}
                 place={windowState.active.place}
-                oncapture={(capture, gone) => {
-                    if (capture) windowState.capturePlace = capture;
-                    else if (windowState.capturePlace === gone) windowState.capturePlace = undefined;
+                oncapture={(reader, gone) => {
+                    if (reader) windowState.reader = reader;
+                    else if (windowState.reader === gone) windowState.reader = undefined;
                 }}
                 onclose={() => windowState.closeTab()}
                 onfollow={(target) => void windowState.follow(target)}
+                onheading={(id) => windowState.goToHeading(id)}
                 onwebimages={(value) => void windowState.setWebImages(value)}
                 zoom={windowState.settings.zoom}
                 width={windowState.settings.width}

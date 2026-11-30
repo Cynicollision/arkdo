@@ -27,6 +27,8 @@ pub const CLOSE_TAB: &str = "close-tab";
 pub const NEXT_TAB: &str = "next-tab";
 pub const PREVIOUS_TAB: &str = "previous-tab";
 pub const REOPEN_TAB: &str = "reopen-tab";
+pub const BACK: &str = "back";
+pub const FORWARD: &str = "forward";
 pub const TAB_CLOSE: &str = "tab-close";
 pub const TAB_CLOSE_OTHERS: &str = "tab-close-others";
 pub const TAB_CLOSE_RIGHT: &str = "tab-close-right";
@@ -44,6 +46,12 @@ const EXIT: &str = "exit";
 const REVEAL_LABEL: &str = "Reveal in &Finder";
 #[cfg(not(target_os = "macos"))]
 const REVEAL_LABEL: &str = "Reveal in File &Explorer";
+
+/// **Back** and **Forward**'s keys: ⌘[ and ⌘] on the Mac, and Alt+← and Alt+→ elsewhere (APP-3.4, TAB-5.3).
+#[cfg(target_os = "macos")]
+const BACK_KEYS: (&str, &str) = ("Cmd+[", "Cmd+]");
+#[cfg(not(target_os = "macos"))]
+const BACK_KEYS: (&str, &str) = ("Alt+Left", "Alt+Right");
 
 /// The id of **Width**'s item for a width: `width-full`, `width-80`.
 pub fn width_id(width: Width) -> String {
@@ -85,6 +93,8 @@ pub fn literal_label(text: &str) -> String {
 pub struct Menus<R: Runtime> {
     reveal: MenuItem<R>,
     close_tab: MenuItem<R>,
+    back: MenuItem<R>,
+    forward: MenuItem<R>,
     next_tab: MenuItem<R>,
     previous_tab: MenuItem<R>,
     reopen_tab: MenuItem<R>,
@@ -147,6 +157,8 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
         ],
     )?;
 
+    let back = MenuItem::with_id(app, BACK, "&Back", false, Some(BACK_KEYS.0))?;
+    let forward = MenuItem::with_id(app, FORWARD, "&Forward", false, Some(BACK_KEYS.1))?;
     let next_tab = MenuItem::with_id(app, NEXT_TAB, "&Next Tab", false, Some("CmdOrCtrl+Tab"))?;
     let previous_tab = MenuItem::with_id(app, PREVIOUS_TAB, "&Previous Tab", false, Some("CmdOrCtrl+Shift+Tab"))?;
     let reopen_tab = MenuItem::with_id(app, REOPEN_TAB, "&Reopen Closed Tab", false, Some("CmdOrCtrl+Shift+T"))?;
@@ -155,6 +167,9 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
         "&Go",
         true,
         &[
+            &back,
+            &forward,
+            &PredefinedMenuItem::separator(app)?,
             &next_tab,
             &previous_tab,
             &PredefinedMenuItem::separator(app)?,
@@ -166,6 +181,8 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
     app.manage(Menus {
         reveal,
         close_tab,
+        back,
+        forward,
         next_tab,
         previous_tab,
         reopen_tab,
@@ -210,6 +227,10 @@ pub struct MenuState {
     pub several_tabs: bool,
     /// A closed tab can be reopened: **Reopen Closed Tab** (TAB-4.3).
     pub closed_tabs: bool,
+    /// **Back** has somewhere to go (TAB-5.3).
+    pub can_go_back: bool,
+    /// **Forward** has somewhere to go (TAB-5.3).
+    pub can_go_forward: bool,
 }
 
 /// Greys out the menu bar's items that can't apply.
@@ -222,6 +243,8 @@ pub fn set_state<R: Runtime>(app: &AppHandle<R>, state: MenuState) {
     let _ = menus.next_tab.set_enabled(state.several_tabs);
     let _ = menus.previous_tab.set_enabled(state.several_tabs);
     let _ = menus.reopen_tab.set_enabled(state.closed_tabs);
+    let _ = menus.back.set_enabled(state.can_go_back);
+    let _ = menus.forward.set_enabled(state.can_go_forward);
 }
 
 /// The context menus the front end can ask for. Their items are the core's, so a document can't put its own in them.

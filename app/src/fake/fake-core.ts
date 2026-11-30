@@ -54,7 +54,13 @@ let settingsFail: string | undefined;
 let opened: string[] = [];
 let revealed: string[] = [];
 let menus: ContextMenu[] = [];
-const noMenuState: MenuState = { documentOpen: false, severalTabs: false, closedTabs: false };
+const noMenuState: MenuState = {
+    documentOpen: false,
+    severalTabs: false,
+    closedTabs: false,
+    canGoBack: false,
+    canGoForward: false,
+};
 let menuState: MenuState = { ...noMenuState };
 
 export interface FakeCoreOptions {
