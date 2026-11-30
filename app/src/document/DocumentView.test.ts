@@ -3,7 +3,7 @@ import { tick } from 'svelte';
 import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, render } from 'vitest-browser-svelte';
 import '../theme.css';
-import type { WebImages } from '../lib/core.ts';
+import type { WebImages, Width } from '../lib/core.ts';
 import { Settings } from '../lib/settings.svelte.ts';
 import { OpenDocument } from '../lib/window-state.svelte.ts';
 import type { Target } from './addresses.ts';
@@ -26,26 +26,45 @@ interface Shown {
     container: HTMLElement;
     followed: Target[];
     chosen: WebImages[];
+    hovered: (string | undefined)[];
+    menus: { link: string | undefined; selection: boolean }[];
+    /** Changes the zoom and width, as the View menu does. */
+    view: (change: { zoom?: number; width?: Width }) => Promise<void>;
 }
 
 /** Shows the renderer's HTML as it comes, without settling its images, which `images.test.ts` covers. */
-async function show(markdown: string, settings = new Settings()): Promise<Shown> {
+async function show(
+    markdown: string,
+    settings = new Settings(),
+    { zoom = 100, width = '80' }: { zoom?: number; width?: Width } = {},
+): Promise<Shown> {
     const open = new OpenDocument('C:\\docs\\a.md', settings);
     open.shown = { kind: 'rendered', ...(await renderMarkdown(markdown)) };
     const followed: Target[] = [];
     const chosen: WebImages[] = [];
-    const screen = await render(DocumentView, {
+    const hovered: (string | undefined)[] = [];
+    const menus: { link: string | undefined; selection: boolean }[] = [];
+    const props = {
         document: open,
+        zoom,
+        width,
         onclose: () => undefined,
-        onfollow: (target) => followed.push(target),
-        onwebimages: (value) => chosen.push(value),
-    });
+        onfollow: (target: Target) => followed.push(target),
+        onwebimages: (value: WebImages) => chosen.push(value),
+        onhover: (address: string | undefined) => hovered.push(address),
+        oncontextmenu: (menu: { link: string | undefined; selection: boolean }) => menus.push(menu),
+    };
+    const screen = await render(DocumentView, props);
+    const view = async (change: { zoom?: number; width?: Width }) => {
+        await screen.rerender({ ...props, ...change });
+        await tick();
+    };
     screen.container.style.height = '400px';
     screen.container.style.width = '600px';
     await tick();
     const scroller = screen.container.querySelector<HTMLElement>('.scroller');
     if (!scroller) throw new Error('no scrolling area');
-    return { open, scroller, container: screen.container, followed, chosen };
+    return { open, scroller, container: screen.container, followed, chosen, hovered, menus, view };
 }
 
 async function reload(open: OpenDocument, markdown: string): Promise<void> {
@@ -211,4 +230,91 @@ test('VIEW-4.5 with Never load, or Always load, no bar asks', async () => {
 test('VIEW-4.2 a document without web images doesn’t ask', async () => {
     const { container } = await show('![Local](a.png)');
     expect(container.textContent).not.toContain('images from the web');
+});
+
+function column(container: HTMLElement): HTMLElement {
+    const found = container.querySelector<HTMLElement>('.column');
+    if (!found) throw new Error('no column');
+    return found;
+}
+
+test('VIEW-2.2 the column is its share of the area, and Full is the whole area', async () => {
+    const { container, view } = await show('# Width\n\nSome text.');
+    const area = container.querySelector<HTMLElement>('.scroller')?.clientWidth ?? 0;
+    const outer = () => column(container).getBoundingClientRect().width;
+    expect(outer()).toBeCloseTo(area * 0.8, 0);
+    await view({ width: '50' });
+    expect(outer()).toBeCloseTo(area * 0.5, 0);
+    await view({ width: 'full' });
+    expect(outer()).toBeCloseTo(area, 0);
+});
+
+test('VIEW-2.2 the text is never wider than 980 px at 100% zoom, and the cap grows with the zoom', async () => {
+    const { container, view } = await show('# Wide\n\nSome text.');
+    container.style.width = '3000px';
+    await tick();
+    const text = () => column(container).clientWidth - 2 * 32;
+    expect(text()).toBeCloseTo(980, 0);
+    await view({ zoom: 150 });
+    expect(text()).toBeCloseTo(1470, 0);
+});
+
+test('VIEW-6.3 the zoom applies to the document', async () => {
+    const { container, view } = await show('# Zoomed\n\nSome text.');
+    const heading = () => container.querySelector('h1')?.getBoundingClientRect().height ?? 0;
+    const before = heading();
+    await view({ zoom: 200 });
+    expect(heading()).toBeCloseTo(before * 2, 0);
+});
+
+test('APP-2.4 hovering a link says where it goes, and leaving it says so too', async () => {
+    const { scroller, hovered } = await show('[Setup](../setup.md#install) and [web](https://example.com/)');
+    const link = [...scroller.querySelectorAll('a')].find((a) => a.textContent === 'Setup');
+    link?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+    scroller.querySelector('p')?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+    expect(hovered).toEqual(['C:\\setup.md#install', undefined]);
+});
+
+test('VIEW-6.4 right-clicking says whether it was on a link and whether text is selected', async () => {
+    const { scroller, menus } = await show('Some [text](https://example.com/) here.');
+    const link = scroller.querySelector('a');
+    const menu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    link?.dispatchEvent(menu);
+    expect(menu.defaultPrevented).toBe(true);
+    window.getSelection()?.selectAllChildren(scroller.querySelector('p') ?? scroller);
+    scroller.querySelector('p')?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    expect(menus).toEqual([
+        { link: 'https://example.com/', selection: false },
+        { link: undefined, selection: true },
+    ]);
+});
+
+test('VIEW-6.3 a block partway read keeps the same share of it read when the zoom changes', async () => {
+    const long = `Start of the long one. ${'More words in the same paragraph. '.repeat(200)}`;
+    const { scroller, view } = await show(`${paragraphs(1, 3)}\n\n${long}\n\n${paragraphs(4, 8)}`, undefined, {
+        zoom: 200,
+    });
+    const block = () => {
+        const found = [...scroller.querySelectorAll('p')].find((p) => p.textContent.startsWith('Start of the long'));
+        if (!found) throw new Error('no long paragraph');
+        return found.getBoundingClientRect();
+    };
+    const share = () => (scroller.getBoundingClientRect().top - block().top) / block().height;
+    scroller.scrollTop += block().top - scroller.getBoundingClientRect().top + block().height * 0.6;
+    const before = share();
+    expect(before).toBeCloseTo(0.6, 1);
+    await view({ zoom: 100 });
+    expect(share()).toBeCloseTo(before, 1);
+    await view({ width: 'full' });
+    expect(share()).toBeCloseTo(before, 1);
+});
+
+test('VIEW-6.4 right-clicking the margin beside or below a short document opens the document’s menu', async () => {
+    const { container, scroller, menus } = await show('A short document.');
+    container.style.width = '1600px';
+    await tick();
+    const margin = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    scroller.dispatchEvent(margin);
+    expect(margin.defaultPrevented).toBe(true);
+    expect(menus).toEqual([{ link: undefined, selection: false }]);
 });

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { fileUrl, imagePath, linkTarget, webImageAddress, webImageSrcset } from './addresses.ts';
+import { fileUrl, imagePath, linkAddress, linkTarget, webImageAddress, webImageSrcset } from './addresses.ts';
 
 const doc = 'C:\\docs\\guide\\a.md';
 
@@ -77,4 +77,15 @@ test('fileUrl writes a path as a file URL', () => {
     expect(fileUrl('C:\\docs\\a b.md')).toBe('file:///C:/docs/a%20b.md');
     expect(fileUrl('\\\\server\\share\\a.md')).toBe('file://server/share/a.md');
     expect(fileUrl('/Users/me/a.md')).toBe('file:///Users/me/a.md');
+});
+
+test('APP-2.4 a link’s address is shown as a browser shows it', () => {
+    const doc = 'C:\\docs\\guide\\intro.md';
+    expect(linkAddress('https://example.com/a?b#c', doc)).toBe('https://example.com/a?b#c');
+    expect(linkAddress('mailto:a@example.com', doc)).toBe('mailto:a@example.com');
+    expect(linkAddress('../setup.md#install-it', doc)).toBe('C:\\docs\\setup.md#install-it');
+    expect(linkAddress('#usage', doc)).toBe('C:\\docs\\guide\\intro.md#usage');
+    expect(linkAddress('#', doc)).toBe('C:\\docs\\guide\\intro.md');
+    expect(linkAddress('pics/', doc)).toBe('C:\\docs\\guide\\pics\\');
+    expect(linkAddress('file://server/share/a.md', doc)).toBe('file://server/share/a.md');
 });

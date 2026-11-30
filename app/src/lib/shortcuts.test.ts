@@ -21,3 +21,17 @@ test('other keys and modifiers are no shortcut', () => {
     expect(shortcutFor(press('o', { ctrlKey: true, altKey: true }), false)).toBeUndefined();
     expect(shortcutFor(press('p', { ctrlKey: true }), false)).toBeUndefined();
 });
+
+test('VIEW-6.3 Ctrl+= and Ctrl++ zoom in, Ctrl+− zooms out and Ctrl+0 is Actual Size', () => {
+    expect(shortcutFor(press('=', { ctrlKey: true }), false)).toBe('zoom-in');
+    expect(shortcutFor(press('+', { ctrlKey: true, shiftKey: true }), false)).toBe('zoom-in');
+    expect(shortcutFor(press('+', { ctrlKey: true }), false)).toBe('zoom-in');
+    expect(shortcutFor(press('-', { ctrlKey: true }), false)).toBe('zoom-out');
+    expect(shortcutFor(press('0', { ctrlKey: true }), false)).toBe('actual-size');
+    expect(shortcutFor(press('=', { metaKey: true }), true)).toBe('zoom-in');
+});
+
+test('VIEW-6.2 Ctrl+A is Select All', () => {
+    expect(shortcutFor(press('a', { ctrlKey: true }), false)).toBe('select-all');
+    expect(shortcutFor(press('a', { ctrlKey: true, shiftKey: true }), false)).toBeUndefined();
+});

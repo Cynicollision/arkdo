@@ -1,11 +1,16 @@
 import { emit } from '@tauri-apps/api/event';
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, render } from 'vitest-browser-svelte';
 import App from './App.svelte';
 import {
     deleteFakeFile,
+    chooseFakeMenuItem,
+    fakeContextMenus,
     fakeDialogsOpened,
+    fakeDocumentOpen,
+    fakeRevealed,
+    fakeSettings,
     fakeTitle,
     fakeWatched,
     installFakeCore,
@@ -18,6 +23,8 @@ import { isMac } from './lib/shortcuts.ts';
 afterEach(() => {
     cleanup();
     clearMocks();
+    vi.restoreAllMocks();
+    delete document.documentElement.dataset.theme;
 });
 
 const path = 'C:\\docs\\notes.md';
@@ -147,4 +154,186 @@ test("says so when the core doesn't answer", async () => {
     });
     const screen = await render(App);
     await expect.element(screen.getByRole('alert')).toMatchTextContent(/^The app's core didn't answer: /);
+});
+
+const command = () => (isMac() ? { metaKey: true } : { ctrlKey: true });
+
+function press(key: string, modifiers: KeyboardEventInit = command()): KeyboardEvent {
+    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...modifiers });
+    (document.querySelector('article') ?? document.body).dispatchEvent(event);
+    return event;
+}
+
+async function opened(text = '# Notes\n\nHello.') {
+    const screen = await start({ files: { [path]: text }, startupPaths: [path] });
+    await expect.element(screen.getByRole('heading', { name: 'Notes' })).toBeVisible();
+    return screen;
+}
+
+function articleZoom(): string {
+    return getComputedStyle(document.querySelector('article') ?? document.body).zoom;
+}
+
+test('VIEW-6.3 and APP-2.5 Zoom In, Zoom Out and Actual Size zoom the document, and the status bar shows it', async () => {
+    const screen = await opened();
+    await chooseFakeMenuItem('zoom-in');
+    await chooseFakeMenuItem('zoom-in');
+    await expect.element(screen.getByRole('button', { name: '120%' })).toBeVisible();
+    expect(articleZoom()).toBe('1.2');
+    expect(fakeSettings().zoom).toBe(120);
+    press('-');
+    await expect.element(screen.getByRole('button', { name: '110%' })).toBeVisible();
+    await chooseFakeMenuItem('actual-size');
+    await expect.element(screen.getByRole('button', { name: '110%' })).not.toBeInTheDocument();
+    expect(fakeSettings().zoom).toBe(100);
+});
+
+test('VIEW-6.3 the zoom stops at 50% and 300%', async () => {
+    const screen = await start({ files: { [path]: '# Notes' }, startupPaths: [path], settings: { zoom: 290 } });
+    await expect.element(screen.getByRole('button', { name: '290%' })).toBeVisible();
+    press('=');
+    press('+', { ...command(), shiftKey: true });
+    await expect.element(screen.getByRole('button', { name: '300%' })).toBeVisible();
+    for (let step = 0; step < 30; step++) await chooseFakeMenuItem('zoom-out');
+    await expect.element(screen.getByRole('button', { name: '50%' })).toBeVisible();
+});
+
+test('APP-2.5 clicking the zoom resets it to 100%', async () => {
+    const screen = await start({ files: { [path]: '# Notes' }, startupPaths: [path], settings: { zoom: 150 } });
+    await screen.getByRole('button', { name: '150%' }).click();
+    await expect.element(screen.getByRole('button', { name: '150%' })).not.toBeInTheDocument();
+    expect(fakeSettings().zoom).toBe(100);
+});
+
+test('APP-3.3 Ctrl + mouse wheel zooms the document', async () => {
+    const screen = await opened();
+    const wheel = new WheelEvent('wheel', { deltaY: -100, bubbles: true, cancelable: true, ...command() });
+    document.querySelector('article')?.dispatchEvent(wheel);
+    expect(wheel.defaultPrevented).toBe(true);
+    await expect.element(screen.getByRole('button', { name: '110%' })).toBeVisible();
+});
+
+test('VIEW-6.3 the zoom is the one stored, so it’s the same after a restart', async () => {
+    const screen = await start({ files: { [path]: '# Notes' }, startupPaths: [path], settings: { zoom: 130 } });
+    await expect.element(screen.getByRole('button', { name: '130%' })).toBeVisible();
+    await expect.poll(articleZoom).toBe('1.3');
+});
+
+test('VIEW-2.2 View → Width changes the column and is stored', async () => {
+    await opened();
+    await chooseFakeMenuItem('width-full');
+    await expect.poll(() => document.querySelector('.column')?.classList.contains('full')).toBe(true);
+    expect(fakeSettings().width).toBe('full');
+});
+
+test('APP-1.3 View → Theme sets light or dark, or follows the system, and is stored', async () => {
+    await opened();
+    await chooseFakeMenuItem('theme-dark');
+    await expect.poll(() => document.documentElement.dataset.theme).toBe('dark');
+    expect(fakeSettings().theme).toBe('dark');
+    await chooseFakeMenuItem('theme-system');
+    await expect.poll(() => document.documentElement.dataset.theme).toBeUndefined();
+});
+
+test('APP-1.3 the stored theme applies at startup', async () => {
+    await start({ files: {}, settings: { theme: 'light' } });
+    await expect.poll(() => document.documentElement.dataset.theme).toBe('light');
+});
+
+test('APP-2.2 the status bar shows the path, and clicking it copies it and says Copied', async () => {
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+    const screen = await opened();
+    await screen.getByRole('button', { name: path }).click();
+    expect(writeText).toHaveBeenCalledWith(path);
+    await expect.element(screen.getByText('Copied')).toBeVisible();
+    await expect.element(screen.getByText('Copied')).not.toBeInTheDocument();
+});
+
+test('APP-2.3 right-clicking the path opens its menu, whose items copy and reveal it', async () => {
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+    const screen = await opened();
+    await screen.getByRole('button', { name: path }).click({ button: 'right' });
+    expect(fakeContextMenus()).toEqual([{ kind: 'path' }]);
+    await chooseFakeMenuItem('copy-path');
+    expect(writeText).toHaveBeenCalledWith(path);
+    await chooseFakeMenuItem('reveal-path');
+    await expect.poll(() => fakeRevealed()).toEqual([path]);
+});
+
+test('APP-2.4 the status bar shows where a hovered link goes', async () => {
+    const screen = await opened('# Notes\n\n[Setup](setup.md)');
+    await screen.getByRole('link', { name: 'Setup' }).hover();
+    await expect.element(screen.getByText('C:\\docs\\setup.md')).toBeVisible();
+    await screen.getByRole('heading', { name: 'Notes' }).hover();
+    await expect.element(screen.getByRole('button', { name: path })).toBeVisible();
+});
+
+test('FILE-7.1 File → Reveal in File Explorer shows the document in the file manager', async () => {
+    await opened();
+    await expect.poll(() => fakeDocumentOpen()).toBe(true);
+    await chooseFakeMenuItem('reveal');
+    await expect.poll(() => fakeRevealed()).toEqual([path]);
+});
+
+test('FILE-7.1 Reveal in File Explorer is greyed out with nothing open', async () => {
+    const screen = await start({ files: {} });
+    await expect.element(screen.getByRole('button', { name: 'Open File…' })).toBeVisible();
+    expect(fakeDocumentOpen()).toBe(false);
+});
+
+test('VIEW-6.4 Copy Link copies where the link right-clicked goes', async () => {
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+    const screen = await opened('# Notes\n\n[Web](https://example.com/a)');
+    await screen.getByRole('link', { name: 'Web' }).click({ button: 'right' });
+    expect(fakeContextMenus()).toEqual([{ kind: 'document', selection: false, link: true }]);
+    await chooseFakeMenuItem('copy-link');
+    expect(writeText).toHaveBeenCalledWith('https://example.com/a');
+});
+
+test('VIEW-6.2 Ctrl+A and Select All select the whole document and nothing outside it', async () => {
+    await opened('# Notes\n\nHello.');
+    // WebKit ends the text with the last block's line break.
+    expect(press('a').defaultPrevented).toBe(true);
+    expect(window.getSelection()?.toString()).toMatch(/^Notes\s+Hello\.\s*$/);
+    window.getSelection()?.removeAllRanges();
+    await chooseFakeMenuItem('select-all');
+    expect(window.getSelection()?.toString()).toMatch(/^Notes\s+Hello\.\s*$/);
+});
+
+test('VIEW-6.1 Copy puts the selection on the clipboard as plain and formatted text', async () => {
+    const write = vi.spyOn(navigator.clipboard, 'write').mockResolvedValue(undefined);
+    await opened('# Notes\n\nSome **bold** text.');
+    window.getSelection()?.selectAllChildren(document.querySelector('article p') ?? document.body);
+    await chooseFakeMenuItem('copy');
+    await expect.poll(() => write.mock.calls.length).toBe(1);
+    const [item] = write.mock.calls[0]?.[0] ?? [];
+    expect(item?.types).toEqual(['text/plain', 'text/html']);
+    expect(await (await item?.getType('text/plain'))?.text()).toBe('Some bold text.');
+    expect(await (await item?.getType('text/html'))?.text()).toContain('<strong>bold</strong>');
+});
+
+test('VIEW-6.1 Copy keeps the formatting of text selected inside one element', async () => {
+    const write = vi.spyOn(navigator.clipboard, 'write').mockResolvedValue(undefined);
+    await opened('# Notes\n\nSome **bold** and a [link](https://example.com/).');
+    const select = (element: Element | null | undefined) => {
+        const text = element?.firstChild;
+        if (!text) throw new Error('nothing to select');
+        const range = document.createRange();
+        range.setStart(text, 1);
+        range.setEnd(text, 3);
+        window.getSelection()?.removeAllRanges();
+        window.getSelection()?.addRange(range);
+    };
+    const html = async () => {
+        const [item] = write.mock.calls.at(-1)?.[0] ?? [];
+        return (await item?.getType('text/html'))?.text();
+    };
+    select(document.querySelector('article strong'));
+    await chooseFakeMenuItem('copy');
+    await expect.poll(() => write.mock.calls.length).toBe(1);
+    expect(await html()).toBe('<p><strong>ol</strong></p>');
+    select(document.querySelector('article a'));
+    await chooseFakeMenuItem('copy');
+    await expect.poll(() => write.mock.calls.length).toBe(2);
+    expect(await html()).toBe('<p><a href="https://example.com/">in</a></p>');
 });

@@ -12,6 +12,7 @@ import type {
     DocumentText,
     ImageAccess,
     PathKind,
+    ContextMenu,
     ReadError,
     Settings,
 } from '../lib/core.ts';
@@ -45,11 +46,14 @@ let dialogs = 0;
 let title = '';
 let unreadable = new Map<string, string>();
 let delays = new Map<string, number>();
-let settings: Settings = { webImages: 'ask' };
+const defaultSettings: Settings = { webImages: 'ask', width: '80', theme: 'system', zoom: 100 };
+let settings: Settings = { ...defaultSettings };
 let settingsNote: string | undefined;
 let settingsFail: string | undefined;
 let opened: string[] = [];
 let revealed: string[] = [];
+let menus: ContextMenu[] = [];
+let documentOpen = false;
 
 export interface FakeCoreOptions {
     /** The files on the fake disk, by path. */
@@ -80,11 +84,13 @@ export function installFakeCore(options: FakeCoreOptions = {}): void {
     title = '';
     unreadable = new Map();
     delays = new Map();
-    settings = { webImages: 'ask', ...options.settings };
+    settings = { ...defaultSettings, ...options.settings };
     settingsNote = options.settingsNote;
     settingsFail = options.settingsFail;
     opened = [];
     revealed = [];
+    menus = [];
+    documentOpen = false;
     mockWindows('main');
     mockConvertFileSrc('windows');
     mockIPC(answerLater, { shouldMockEvents: true });
@@ -103,6 +109,24 @@ export function fakeOpenedLinks(): readonly string[] {
 /** The paths shown in the file manager (VIEW-3.4), in order. */
 export function fakeRevealed(): readonly string[] {
     return revealed;
+}
+
+/**
+ * The context menus the front end asked for, in order. The fake core shows none: a test chooses an item by sending
+ * its id as the core would, with {@link chooseFakeMenuItem}.
+ */
+export function fakeContextMenus(): readonly ContextMenu[] {
+    return menus;
+}
+
+/** Chooses a menu item, of the menu bar or a context menu, as the core would send it. */
+export async function chooseFakeMenuItem(id: string): Promise<void> {
+    await emit('menu', id);
+}
+
+/** Whether the front end last said a document is open (FILE-7.1). */
+export function fakeDocumentOpen(): boolean {
+    return documentOpen;
 }
 
 const IMAGE = /\.(apng|avif|bmp|gif|ico|jpe?g|png|svg|tiff?|webp)$/i;
@@ -226,6 +250,12 @@ function answer(command: string, args: unknown): unknown {
                 if (!files.has(image)) return 'missing';
                 return IMAGE.test(image) ? 'allowed' : 'notImage';
             });
+        case 'show_context_menu':
+            menus.push((args as { menu: ContextMenu }).menu);
+            return null;
+        case 'set_document_open':
+            documentOpen = (args as { open: boolean }).open;
+            return null;
         case 'plugin:window|set_title':
             title = String((args as { value?: unknown }).value);
             return null;

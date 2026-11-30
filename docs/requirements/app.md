@@ -8,7 +8,7 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 |---|---|---|
 | APP-1.1 | Double-clicking a document while Arkdo isn't running shall show it rendered within 1 second on a typical laptop. Opening one while Arkdo is running shall take under 300 ms. | Planned |
 | APP-1.2 | The app's own interface (menus, tabs, tree, status bar, dialogs) shall use the system's UI font: Segoe UI Variable on Windows, SF Pro on the Mac. | Planned |
-| APP-1.3 | The app shall follow the system's light or dark mode, switching live when the system does, unless **View → Theme** (or Preferences, PREF-2.3) sets Light or Dark. | Planned |
+| APP-1.3 | The app shall follow the system's light or dark mode, switching live when the system does, unless **View → Theme** (or Preferences, PREF-2.3) sets Light or Dark. | Implemented |
 | APP-1.4 | The window shall have the system's own title bar and window controls, including Snap layouts on Windows. It shall reopen at its last size, position and maximized state, and on a visible screen if that monitor is gone. | Planned |
 | APP-1.5 | Dialogs (open file, open folder) shall be the system's own, and context menus shall be native menus. | Planned |
 | APP-1.6 | Text and icons shall be sharp at every display scale, and the window shall adjust when moved between monitors with different scales. | Planned |
@@ -18,10 +18,10 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 | ID | Requirement | Status |
 |---|---|---|
 | APP-2.1 | The window title shall be `file.md — folder — Arkdo` when the active document is inside the open folder, `file.md — Arkdo` when it's outside or no folder is open, `folder — Arkdo` when a folder is open with no tab, and `Arkdo` on Home. | Partial |
-| APP-2.2 | A status bar at the bottom shall show the active document's full path. Clicking the path shall copy it and briefly show **Copied**. | Planned |
-| APP-2.3 | Right-clicking the path shall offer **Copy Path**, **Copy Relative Path** (when the file is inside the folder) and **Reveal in File Explorer** (FILE-7). | Planned |
-| APP-2.4 | While a link in the document is hovered, the status bar shall show where it goes, as a browser does. | Planned |
-| APP-2.5 | When the zoom isn't 100%, the status bar shall show it (`110%`). Clicking it shall reset to 100%. | Planned |
+| APP-2.2 | A status bar at the bottom shall show the active document's full path. Clicking the path shall copy it and briefly show **Copied**. | Implemented |
+| APP-2.3 | Right-clicking the path shall offer **Copy Path**, **Copy Relative Path** (when the file is inside the folder) and **Reveal in File Explorer** (FILE-7). | Partial |
+| APP-2.4 | While a link in the document is hovered, the status bar shall show where it goes, as a browser does. | Implemented |
+| APP-2.5 | When the zoom isn't 100%, the status bar shall show it (`110%`). Clicking it shall reset to 100%. | Implemented |
 
 ## APP-3 Everything is in the menus and on the keyboard
 
@@ -29,7 +29,7 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 |---|---|---|
 | APP-3.1 | The menus shall be:<br>**File**: **Open File…** (Ctrl+O), **Open Folder…** (Ctrl+Shift+O), **Open Recent ▸**, **Close Tab** (Ctrl+W), **Close Folder**, **Reveal in File Explorer**, **Preferences…** (Ctrl+,), **Exit**.<br>**View**: **Zoom In** (Ctrl+=), **Zoom Out** (Ctrl+−), **Actual Size** (Ctrl+0), **Width ▸**, **Theme ▸**, **Show Sidebar** (Ctrl+B), **Expand All**, **Collapse All**.<br>**Go**: **Back** (Alt+←), **Forward** (Alt+→), **Quick Open…** (Ctrl+P), **Next Tab** (Ctrl+Tab), **Previous Tab** (Ctrl+Shift+Tab), **Reopen Closed Tab** (Ctrl+Shift+T).<br>**Find**: **Find…** (Ctrl+F), **Find Next** (F3), **Find Previous** (Shift+F3), **Search Folder…** (Ctrl+Shift+F).<br>**Help**: **About Arkdo**, **Credits and Licences**, **Check for Updates…**, **Arkdo on GitHub**.<br>An item appears once the milestone that builds its feature does, and is greyed out when it can't apply. | Partial |
 | APP-3.2 | Every action shall be reachable from the keyboard. The tabs, the tree, Home, the find bar, the search results and dialogs shall all be usable without a mouse. | Planned |
-| APP-3.3 | Ctrl + mouse wheel shall zoom the document, and the mouse's back and forward buttons shall go back and forward in the tab (TAB-5). | Planned |
+| APP-3.3 | Ctrl + mouse wheel shall zoom the document, and the mouse's back and forward buttons shall go back and forward in the tab (TAB-5). | Partial |
 | APP-3.4 | On the Mac, shortcuts shall use ⌘ in place of Ctrl, **Preferences…** shall be **Settings…** (⌘,) in the app menu with **About Arkdo** and **Quit**, and Back and Forward shall be ⌘[ and ⌘]. | Planned |
 | APP-3.5 | On Windows, the menus shall be the system's own menu bar, under the system's title bar, with access keys (Alt+F opens **File**) (owner, 2026-11-29, was APP-Q1). | Implemented |
 
@@ -47,7 +47,7 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 
 | ID | Requirement | Status |
 |---|---|---|
-| APP-5.1 | The app shall have no telemetry, analytics, crash reporting or accounts. | Planned |
+| APP-5.1 | The app shall have no telemetry, analytics, crash reporting or accounts. | Implemented |
 | APP-5.2 | The app shall make no network request except the update check (APP-7.4, which can be turned off) and web images the user has allowed (VIEW-4). | Implemented |
 | APP-5.3 | Nothing in a document shall run code: scripts, event handlers, embedded styles, iframes, objects and forms are removed before it's shown, and Mermaid runs in its strict mode (DIAG-1.4). | Implemented |
 | APP-5.4 | The app shall never write, move, rename or delete the user's files. It writes only its own settings, recents and session. | Implemented |
@@ -88,7 +88,8 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 
 ## Known gaps
 
-- **The menus have only File**, with **Open File…** and **Exit** (APP-3.1). The rest arrive with the tasks that build them, from M01 T4c.
-- **The title has no folder** until folders open (M01 T7), so it's `file.md — Arkdo` or `Arkdo` (APP-2.1).
+- **The menus have only File and View** (APP-3.1): **Open File…**, **Reveal in File Explorer** and **Exit**, and the zoom, **Width** and **Theme**. The rest arrive with the tasks that build them, from M01 T6.
+- **The title has no folder** until folders open (M01 T7), so it's `file.md — Arkdo` or `Arkdo` (APP-2.1). Nor does the status bar's menu have **Copy Relative Path** yet (APP-2.3).
+- **The mouse's back and forward buttons** come with tabs' history (M01 T6). Ctrl + mouse wheel zooms (APP-3.3).
 - **Mermaid comes with M01 T5**, which runs it in its strict mode (APP-5.3, DIAG-1.4). Until then a diagram shows as its source.
 - **Only reading and watching a document are off the main thread so far** (APP-4.1). Scanning a folder and searching come with M01 T7 and M02.

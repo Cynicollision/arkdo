@@ -18,7 +18,9 @@ import {
     unwatchDocument,
     watchDocument,
     type DocumentChanged,
+    type Theme,
     type WebImages,
+    type Width,
 } from './core.ts';
 import { Settings } from './settings.svelte.ts';
 
@@ -187,6 +189,10 @@ export class WindowState {
     document = $state<OpenDocument>();
     /** A one-line message about something that couldn't be opened (FILE-1.5). */
     notice = $state<string>();
+    /** Where the link under the pointer goes, for the status bar (APP-2.4). */
+    hoveredLink = $state<string>();
+    /** Where the link a context menu was opened on goes, for **Copy Link** (VIEW-6.4). */
+    menuLink: string | undefined;
 
     /** Counts calls to `open`, so an older one finishing late never replaces what a newer one opened. */
     #opening = 0;
@@ -239,6 +245,7 @@ export class WindowState {
         if (!this.document) return;
         void unwatchDocument(this.document.path).catch(() => undefined);
         this.document = undefined;
+        this.hoveredLink = undefined;
     }
 
     /**
@@ -278,12 +285,39 @@ export class WindowState {
     async setWebImages(value: WebImages): Promise<void> {
         const stored = this.settings.setWebImages(value);
         const settled = this.document?.settleImages();
+        await this.#saving(stored);
+        await settled;
+    }
+
+    /** **View → Width** (VIEW-2.2). */
+    async setWidth(value: Width): Promise<void> {
+        await this.#saving(this.settings.setWidth(value));
+    }
+
+    /** **View → Theme** (APP-1.3). */
+    async setTheme(value: Theme): Promise<void> {
+        await this.#saving(this.settings.setTheme(value));
+    }
+
+    /** **Zoom In**, **Zoom Out** by `steps`, or **Actual Size** for none (VIEW-6.3). */
+    async zoom(steps: number | undefined): Promise<void> {
+        await this.#saving(this.settings.zoomBy(steps));
+    }
+
+    async #saving(stored: Promise<unknown>): Promise<void> {
         try {
             await stored;
         } catch (error) {
             this.notice = `The setting couldn't be saved, so it lasts until Arkdo closes: ${String(error)}`;
         }
-        await settled;
+    }
+
+    /** **Reveal in File Explorer** for the document shown (FILE-7.1). */
+    async revealDocument(): Promise<void> {
+        if (!this.document) return;
+        await revealPath(this.document.path).catch((error: unknown) => {
+            this.notice = `This couldn't be shown in the file manager: ${String(error)}`;
+        });
     }
 
     /** A watched document changed on disk: reload it, or mark it deleted and keep what's shown (FILE-6.3). */

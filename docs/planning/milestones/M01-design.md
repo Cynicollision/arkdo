@@ -85,8 +85,8 @@ A bar sits between the tabs and the document, across the whole document area, wi
 `--status-bar-height` (24 px) on `--ui-surface`, with a `--ui-border` line above it and text in `--ui-small` and `--ui-muted`.
 
 - The path fills the bar, cut short with an ellipsis (APP-2.2).
-- Clicking the path shows **Copied** in `--alert-tip` for a little over a second.
-- While a link is hovered, the bar shows where it goes, in `--ui-fg` (APP-2.4).
+- Clicking the path shows **Copied** after it, in `--alert-tip`, for a little over a second.
+- While a link is hovered, the bar shows where it goes in place of the path, in `--ui-fg` (APP-2.4): a web link's URL, or a file's full path with any `#heading`.
 - When the zoom isn't 100%, the bar shows it at the right, and clicking it resets the zoom (APP-2.5).
 
 ## Home
