@@ -220,7 +220,7 @@ export class WindowState {
     tabs = $state<Tab[]>([]);
     active = $state<Tab>();
     /** The most recently closed tab last (TAB-4.3). */
-    closed = $state<ClosedTab[]>([]);
+    closed = $state.raw<ClosedTab[]>([]);
     /** A one-line message about something that couldn't be opened (FILE-1.5). */
     notice = $state<string>();
     /** Where the link under the pointer goes, for the status bar (APP-2.4). */
@@ -251,21 +251,31 @@ export class WindowState {
 
     /**
      * Opens what the app was given: from the command line, the file dialog or a drop. Each document opens in a tab,
-     * in order, and the last becomes active (TAB-1.4), unless something else opened while these were looked at.
-     * Anything else is refused with a notice (FILE-1.5). Folders open from T7.
+     * in order, and the last becomes active (TAB-1.4). If something else opened while these were looked at, they
+     * open behind it, still in order, and leave its notice alone. Anything else is refused with a notice
+     * (FILE-1.5). Folders open from T7.
      */
     async open(paths: string[]): Promise<void> {
         if (paths.length === 0) return;
         const opening = ++this.#opening;
         const inspected = await inspectPaths(paths);
-        const missing = inspected.find(({ kind }) => kind === 'missing');
-        if (inspected.some(({ kind }) => kind === 'other')) this.notice = 'Arkdo opens Markdown files (.md, .markdown)';
-        else if (missing) this.notice = `File not found: ${missing.path}`;
-        else this.notice = undefined;
         const latest = opening === this.#opening;
+        if (latest) {
+            const missing = inspected.find(({ kind }) => kind === 'missing');
+            if (inspected.some(({ kind }) => kind === 'other')) {
+                this.notice = 'Arkdo opens Markdown files (.md, .markdown)';
+            } else if (missing) this.notice = `File not found: ${missing.path}`;
+            else this.notice = undefined;
+        }
+        let at = this.#newTabIndex();
         const loads = inspected
             .filter(({ kind }) => kind === 'document')
-            .map(({ path }) => this.openDocument(path, undefined, latest));
+            .map(({ path }) => {
+                const opened = this.tabOf(path) === undefined;
+                const load = this.#openDocumentAt(path, undefined, latest, at);
+                if (opened) at++;
+                return load;
+            });
         await Promise.all(loads);
     }
 
@@ -280,17 +290,22 @@ export class WindowState {
      * (FILE-1.4), scrolled to `heading` if one is given (VIEW-3.1). With `activate` false, the tab opens behind.
      */
     async openDocument(path: string, heading?: string, activate = true): Promise<void> {
+        await this.#openDocumentAt(path, heading, activate, this.#newTabIndex());
+    }
+
+    /** {@link openDocument} at `at` in the tab order. A window with no active tab activates it whatever `activate` says. */
+    async #openDocumentAt(path: string, heading: string | undefined, activate: boolean, at: number): Promise<void> {
         const existing = this.tabOf(path);
         if (existing) {
-            if (activate) this.activate(existing);
+            if (activate || !this.active) this.activate(existing);
             if (heading !== undefined) existing.document.goToHeading(heading);
             return;
         }
         const opened = new OpenDocument(path, this.settings);
         if (heading !== undefined) opened.goToHeading(heading);
         const tab = new Tab(opened);
-        this.#insert(tab, this.#newTabIndex());
-        if (activate) this.activate(tab);
+        this.#insert(tab, at);
+        if (activate || !this.active) this.activate(tab);
         await this.#watchAndLoad(tab, opened);
     }
 
@@ -480,10 +495,12 @@ export class WindowState {
             return;
         }
         if (target.kind !== 'local') return;
-        // An open started meanwhile, by another link or a drop, wins over this one.
+        // An open started meanwhile, by another link or a drop, wins over this one, and so does switching tabs, so
+        // the link never changes a tab it wasn't followed in.
         const opening = ++this.#opening;
+        const from = this.active;
         const [inspected] = await inspectPaths([target.path]);
-        if (opening !== this.#opening) return;
+        if (opening !== this.#opening || this.active !== from) return;
         switch (inspected?.kind) {
             case 'document':
                 this.notice = undefined;

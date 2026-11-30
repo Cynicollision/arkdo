@@ -6,9 +6,9 @@ export function isWindows(): boolean {
     return /Win/.test(navigator.platform || navigator.userAgent);
 }
 
-/** A path as tabs compare it: case-insensitively on Windows (FILE-1.4). */
+/** A path as tabs compare it: on Windows case-insensitively, and with `/` the same as `\` (FILE-1.4). */
 export function pathKey(path: string, windows = isWindows()): string {
-    return windows ? path.toLowerCase() : path;
+    return windows ? path.replaceAll('/', '\\').toLowerCase() : path;
 }
 
 /** A tab's label: the file's name, and the nearest folder that tells it apart from another tab's of the same name. */
@@ -44,6 +44,8 @@ export function tabLabels(paths: readonly string[], windows = isWindows()): TabL
                 return { name, folder };
             }
         }
-        return { name, folder: folders.slice(0, -1).join('\\') };
+        // No single folder tells them apart, so the whole folder path does, written as the system writes it.
+        const parent = folders.slice(0, -1).join(windows ? '\\' : '/');
+        return { name, folder: windows ? parent : `/${parent}` };
     });
 }

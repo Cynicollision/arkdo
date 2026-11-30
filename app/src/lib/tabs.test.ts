@@ -1,6 +1,6 @@
 import { clearMocks } from '@tauri-apps/api/mocks';
 import { afterEach, expect, test } from 'vitest';
-import { fakeWatched, installFakeCore, setFakeFile, deleteFakeFile } from '../fake/fake-core.ts';
+import { deleteFakeFile, fakeWatched, installFakeCore, setFakeDelay, setFakeFile } from '../fake/fake-core.ts';
 import { pathKey, tabLabels } from './tabs.ts';
 import { CLOSED_TABS, WindowState } from './window-state.svelte.ts';
 
@@ -39,8 +39,17 @@ test('TAB-1.2 tabs of files with the same name add the nearest folder that tells
     ]);
 });
 
-test('FILE-1.4 paths are compared case-insensitively on Windows only', () => {
+test('TAB-1.2 when no one folder tells them apart, the whole folder path does, as the system writes it', () => {
+    expect(tabLabels(['/a/docs/README.md', '/b/docs/README.md', '/b/notes/README.md'], false)[1]).toEqual({
+        name: 'README.md',
+        folder: '/b/docs',
+    });
+    expect(tabLabels(['/README.md', '/docs/README.md'], false)[0]).toEqual({ name: 'README.md', folder: '/' });
+});
+
+test('FILE-1.4 paths are compared case-insensitively on Windows only, where / and \\ are the same', () => {
     expect(pathKey('C:\\Docs\\A.md', true)).toBe(pathKey('c:\\docs\\a.md', true));
+    expect(pathKey('C:\\repo\\docs/notes.md', true)).toBe(pathKey('C:\\repo\\docs\\notes.md', true));
     expect(pathKey('/Docs/A.md', false)).not.toBe(pathKey('/docs/a.md', false));
 });
 
@@ -173,6 +182,54 @@ test('TAB-4.3 Reopen Closed Tab keeps the last 20 closed tabs, and their places'
     for (const path of paths.slice(1)) state.closeTab(tab(state, path));
     expect(state.closed).toHaveLength(CLOSED_TABS);
     expect(state.closed.some((closed) => closed.path === paths[0])).toBe(false);
+});
+
+test('TAB-4.3 a reopened tab comes back at the place it was closed at', async () => {
+    const state = await withTabs(a, b);
+    const place = { line: 3, tag: 'P', text: 'x', offset: -20, height: 10 };
+    state.capturePlace = () => place;
+    state.closeTab();
+    state.capturePlace = undefined;
+    await state.reopenClosed();
+    expect(state.document?.path).toBe(b);
+    expect(state.active?.place).toBe(place);
+});
+
+test('FILE-1.3 an open finishing after a newer one opens its documents behind it, in order, keeping its notice', async () => {
+    installFakeCore({ files: { [a]: '# A', [b]: '# B', [c]: '# C', [d]: '# D' } });
+    const state = new WindowState();
+    await state.openDocument(a);
+    setFakeDelay('inspect_paths', 200);
+    const slow = state.open([b, c]);
+    setFakeDelay('inspect_paths', 0);
+    await state.open([d, 'C:\\docs\\gone.md']);
+    await slow;
+    expect(order(state)).toEqual(['a', 'd', 'b', 'c']);
+    expect(state.document?.path).toBe(d);
+    expect(state.notice).toBe('File not found: C:\\docs\\gone.md');
+});
+
+test('FILE-1.3 an open finishing after a newer one that opened nothing shows its first document', async () => {
+    installFakeCore({ files: { [a]: '# A' } });
+    const state = new WindowState();
+    setFakeDelay('inspect_paths', 200);
+    const slow = state.open([a]);
+    setFakeDelay('inspect_paths', 0);
+    await state.open(['C:\\docs\\gone.md']);
+    await slow;
+    expect(state.document?.path).toBe(a);
+});
+
+test('VIEW-3.1 a link doesn’t open in another tab switched to while it was looked at', async () => {
+    const state = await withTabs(a, b);
+    await setFakeFile(c, '# C');
+    state.pin(tab(state, b));
+    setFakeDelay('inspect_paths', 200);
+    const following = state.follow({ kind: 'local', path: c, heading: undefined });
+    state.activate(tab(state, a));
+    await following;
+    expect(order(state)).toEqual(['b (pinned)', 'a']);
+    expect(state.document?.path).toBe(a);
 });
 
 test('TAB-1.3 a tab keeps the place it was left at while another is shown', async () => {

@@ -156,6 +156,7 @@
             const label = labels[windowState.tabs.indexOf(tab)];
             return label?.folder === undefined ? tab.document.name : `${label.name} · ${label.folder}`;
         });
+        if (names.length === 0) return;
         const active = windowState.active ? windowState.unpinnedTabs.indexOf(windowState.active) : -1;
         void showContextMenu({ kind: 'tabList', names, active: active < 0 ? null : active, x, y }).catch(
             () => undefined,

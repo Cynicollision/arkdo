@@ -117,8 +117,18 @@
         onmenu(tab);
     }
 
-    /** ← and → move along the row, and Home and End to its ends, as in any tab list. */
+    /**
+     * ← and → move along the row, and Home and End to its ends, as in any tab list. Enter and Space show the tab
+     * focused, which isn't the active one when the active one is in the other row. A key with a modifier is the
+     * window's (Alt+← is Back, TAB-5.3).
+     */
     function keydown(event: KeyboardEvent, row: Tab[], tab: Tab): void {
+        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            onactivate(tab);
+            return;
+        }
         const index = row.indexOf(tab);
         const to =
             event.key === 'ArrowRight'
@@ -158,9 +168,9 @@
         return () => observer.disconnect();
     });
 
-    // The active tab is always in view (TAB-1.8).
+    // The active tab is always in view (TAB-1.8), and the fade follows the row's tabs as they change.
     $effect(() => {
-        void [active, tabs.length];
+        void [active, unpinned, labels];
         const row = active?.pinned ? pinnedRow : unpinnedRow;
         row?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         measure();
@@ -227,9 +237,14 @@
 {/snippet}
 
 <div class="tabs">
+    <!--
+        While a tab is dragged with none pinned, an empty pinned row floats under the tab row to drop it in. It floats,
+        rather than taking its place above, so the tab row never moves under the pointer.
+    -->
     {#if pinned.length > 0 || drag?.moving}
         <div
             class="pinned-row"
+            class:floating={pinned.length === 0}
             class:drop-here={pinned.length === 0 && pinnedDrop !== undefined}
             role="tablist"
             aria-label="Pinned tabs"
@@ -257,7 +272,14 @@
                 {@render tabItem(tab, unpinned, unpinnedDrop)}
             {/each}
         </div>
-        <button type="button" class="list" aria-label="All tabs" title="All tabs" onclick={list}>
+        <button
+            type="button"
+            class="list"
+            aria-label="All tabs"
+            title="All tabs"
+            disabled={unpinned.length === 0}
+            onclick={list}
+        >
             <Icon name="triangle-down" />
         </button>
     </div>
@@ -265,6 +287,7 @@
 
 <style>
     .tabs {
+        position: relative;
         flex: none;
         font-size: var(--ui-text);
         background: var(--ui-surface);
@@ -279,6 +302,15 @@
         min-height: 24px;
         padding: 5px 8px;
         border-bottom: 1px solid var(--ui-border);
+    }
+
+    .pinned-row.floating {
+        position: absolute;
+        top: 100%;
+        right: 0;
+        left: 0;
+        z-index: 1;
+        background: var(--ui-surface);
     }
 
     .pinned-row.drop-here {
@@ -323,6 +355,7 @@
         gap: 6px;
         max-width: 220px;
         box-sizing: border-box;
+        overflow: hidden;
         color: var(--ui-muted);
         white-space: nowrap;
         cursor: default;
@@ -389,6 +422,7 @@
     }
 
     .name {
+        min-width: 0;
         overflow: hidden;
         text-overflow: ellipsis;
     }
@@ -404,14 +438,19 @@
         color: var(--alert-caution);
     }
 
+    /* The name and the folder both cut short to fit the tab, the folder first. */
     .folder {
-        flex: none;
+        flex: 0 1000 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
         color: var(--ui-muted);
     }
 
     /* The × shows on the active tab and on hover (TAB-1.6). */
     .close {
         display: flex;
+        flex: none;
         align-items: center;
         justify-content: center;
         width: 20px;
@@ -449,8 +488,12 @@
         border-radius: var(--radius);
     }
 
-    .list:hover {
+    .list:hover:not(:disabled) {
         background: var(--ui-hover);
+    }
+
+    .list:disabled {
+        color: var(--ui-faint);
     }
 
     .list:focus-visible {

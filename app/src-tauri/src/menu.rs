@@ -304,6 +304,10 @@ pub fn popup<R: Runtime>(window: &Window<R>, menu: ContextMenu) -> tauri::Result
             Menu::with_items(app, &items)?
         }
         ContextMenu::TabList { names, active, x, y } => {
+            // With every tab pinned, there's nothing to list.
+            if names.is_empty() {
+                return Ok(());
+            }
             let checks = names
                 .iter()
                 .enumerate()

@@ -142,16 +142,81 @@ test('TAB-1.8 ▾ lists the row’s tabs, and choosing one switches to it', asyn
     await expect.element(screen.getByRole('heading', { name: 'b' })).toBeVisible();
 });
 
-test('TAB-1.5 a tab dragged along its row moves there', async () => {
+const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+
+/** A pointer event at `x` and `y` in the window. */
+function pointer(type: string, x: number, y: number): PointerEvent {
+    return new PointerEvent(type, { bubbles: true, pointerId: 1, button: 0, clientX: x, clientY: y });
+}
+
+/** Drags a tab through these points, a frame apart as a hand would, so the rows can change between moves. */
+async function dragTab(name: string, points: { x: number; y: number }[]): Promise<void> {
+    const dragged = tabElement(name);
+    const [first, ...rest] = points;
+    if (!first) return;
+    dragged.dispatchEvent(pointer('pointerdown', first.x, first.y));
+    for (const { x, y } of rest) {
+        await frame();
+        dragged.dispatchEvent(pointer('pointermove', x, y));
+    }
+    await frame();
+    const last = rest.at(-1) ?? first;
+    dragged.dispatchEvent(pointer('pointerup', last.x, last.y));
+}
+
+test('TAB-1.5 a tab dragged along its row moves there, the row staying under the pointer', async () => {
     await started();
+    const start = tabElement('a.md').getBoundingClientRect();
+    const end = tabElement('c.md').getBoundingClientRect();
+    const y = start.top + 10;
+    await dragTab('a.md', [
+        { x: start.left + 10, y },
+        { x: start.left + 30, y },
+        { x: end.left + 10, y },
+        { x: end.right - 5, y },
+    ]);
+    await expect.poll(() => tabNames()).toEqual(['b.md', 'c.md', 'a.md *']);
+});
+
+test('TAB-2.5 with none pinned, a dragged tab can drop on a pinned row shown under the tab row, and is pinned', async () => {
+    const screen = await started();
     const dragged = tabElement('a.md');
     const start = dragged.getBoundingClientRect();
-    const end = tabElement('c.md').getBoundingClientRect();
-    const at = (x: number) => ({ bubbles: true, pointerId: 1, button: 0, clientX: x, clientY: start.top + 10 });
-    dragged.dispatchEvent(new PointerEvent('pointerdown', at(start.left + 10)));
-    dragged.dispatchEvent(new PointerEvent('pointermove', at(end.right - 5)));
-    dragged.dispatchEvent(new PointerEvent('pointerup', at(end.right - 5)));
-    await expect.poll(() => tabNames()).toEqual(['b.md', 'c.md', 'a.md *']);
+    dragged.dispatchEvent(pointer('pointerdown', start.left + 10, start.top + 10));
+    await frame();
+    // Pressed, it's the active tab, which is a pixel taller.
+    const pressed = tabElement('a.md').getBoundingClientRect().top;
+    dragged.dispatchEvent(pointer('pointermove', start.left + 30, start.top + 10));
+    const zone = screen.getByRole('tablist', { name: 'Pinned tabs' });
+    await expect.element(zone).toBeVisible();
+    expect(tabElement('a.md').getBoundingClientRect().top).toBe(pressed);
+    const rect = zone.element().getBoundingClientRect();
+    expect(rect.top).toBeGreaterThanOrEqual(document.querySelector('.tab-row')?.getBoundingClientRect().bottom ?? 0);
+    await frame();
+    dragged.dispatchEvent(pointer('pointermove', rect.left + 40, rect.top + 10));
+    await frame();
+    dragged.dispatchEvent(pointer('pointerup', rect.left + 40, rect.top + 10));
+    await expect.element(screen.getByRole('tablist', { name: 'Pinned tabs' })).toHaveTextContent('a.md');
+});
+
+test('TAB-1.8 ▾ is greyed out when every tab is pinned', async () => {
+    const screen = await started([a]);
+    tabElement('a.md').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    await chooseFakeMenuItem('tab-pin');
+    await expect.element(screen.getByRole('button', { name: 'All tabs' })).toBeDisabled();
+});
+
+test('APP-3.2 Enter shows the tab focused, and an arrow with Alt is left to the window', async () => {
+    const screen = await started();
+    tabElement('c.md').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    await chooseFakeMenuItem('tab-pin');
+    await expect.element(screen.getByRole('tablist', { name: 'Pinned tabs' })).toHaveTextContent('c.md');
+    const first = tabElement('a.md');
+    const alt = new KeyboardEvent('keydown', { key: 'ArrowRight', altKey: true, bubbles: true, cancelable: true });
+    first.dispatchEvent(alt);
+    expect(alt.defaultPrevented).toBe(false);
+    first.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    await expect.element(screen.getByRole('heading', { name: 'a' })).toBeVisible();
 });
 
 test('TAB-1.9 the tab of a deleted document is marked', async () => {
