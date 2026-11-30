@@ -9,6 +9,8 @@ export default defineConfig({
     resolve: { alias: renderAliases },
     // The document view's render worker loads code highlighting's languages as it needs them, which takes ES modules.
     worker: { format: 'es' },
+    // Only the diagrams' page imports Mermaid, which the dev server would otherwise find late and reload the page for.
+    optimizeDeps: { include: ['mermaid'] },
     clearScreen: false,
     server: {
         port: 5173,
