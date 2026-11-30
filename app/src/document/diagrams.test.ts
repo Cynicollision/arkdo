@@ -53,3 +53,21 @@ test('DIAG-1.7 a drawing’s attributes lose every address but its own, and its 
     expect(img?.hasAttribute('srcset')).toBe(false);
     expect(svg.querySelector('a')?.getAttribute('href')).toBe('https://example.com/page');
 });
+
+test('DIAG-1.7 an address can’t hide in a custom property, a var() fallback or an @property rule', () => {
+    const svg = cleaned(
+        '<svg><style>' +
+            '#d .a { --a: \\75rl("https://example.com/a.png"); background-image: var(--a); }' +
+            '#d .b { background-image: var(--x, \\75rl("https://example.com/b.png")); }' +
+            '#d .c { --c: url("https://example.com/c.png"); color: red; }' +
+            '@property --p { syntax: "*"; inherits: false; initial-value: url("https://example.com/p.png"); }' +
+            '#d .d { background-image: var(--p); }' +
+            '</style>' +
+            '<rect style="--s: \\75rl(https://example.com/s.png); fill: var(--s, red)"/>' +
+            '</svg>',
+    );
+    const css = svg.querySelector('style')?.textContent ?? '';
+    expect(css).not.toMatch(/example\.com|\\|@property/);
+    expect(css).toMatch(/color: red/);
+    expect(svg.querySelector('rect')?.getAttribute('style') ?? '').not.toMatch(/example\.com|\\/);
+});

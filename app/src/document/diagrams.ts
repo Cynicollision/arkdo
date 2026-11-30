@@ -118,26 +118,44 @@ export function withoutWebAddresses(svg: string): string {
     return template.innerHTML;
 }
 
-/** The stylesheet as the browser reads it, without any declaration that could load something (or `@import`). */
+/**
+ * The stylesheet as the browser reads it, without any declaration that could load something, and with only the rules
+ * that hold declarations or other rules: so no `@import`, and no `@property`, whose `initial-value` could name one.
+ */
 function cleanStylesheet(css: string): string {
     const sheet = new CSSStyleSheet();
     // Parsing loads nothing until the sheet is used, and a constructed sheet ignores `@import`.
     sheet.replaceSync(css);
-    cleanRules(sheet.cssRules);
+    cleanRules(sheet);
     return [...sheet.cssRules].map((rule) => rule.cssText).join('\n');
 }
 
-function cleanRules(rules: CSSRuleList): void {
-    for (const rule of rules) {
-        if ('style' in rule && rule.style instanceof CSSStyleDeclaration) cleanDeclarations(rule.style);
-        if ('cssRules' in rule && rule.cssRules instanceof CSSRuleList) cleanRules(rule.cssRules);
+interface RuleOwner {
+    cssRules: CSSRuleList;
+    deleteRule?: (index: number) => void;
+}
+
+function cleanRules(owner: RuleOwner): void {
+    for (let index = owner.cssRules.length - 1; index >= 0; index--) {
+        const rule = owner.cssRules[index];
+        if (!rule) continue;
+        const style = 'style' in rule && rule.style instanceof CSSStyleDeclaration ? rule.style : undefined;
+        const nested = 'cssRules' in rule && rule.cssRules instanceof CSSRuleList ? (rule as RuleOwner) : undefined;
+        if (style) cleanDeclarations(style);
+        if (nested) cleanRules(nested);
+        // A keyframes rule's own rules are all keyframes, which have declarations, so it never deletes by index.
+        if (!style && !nested) owner.deleteRule?.(index);
     }
 }
 
-/** The values are as the browser read them, escapes resolved, so an address can't hide in one. */
+/**
+ * Most values are as the browser read them, escapes resolved. A custom property's, or one with `var()` in it, is kept
+ * as written, where an escape (`\75rl(`) could hide an address, so any value with an escape is removed too.
+ */
 function cleanDeclarations(style: CSSStyleDeclaration): void {
     for (const property of [...style]) {
-        if (LOADS.test(style.getPropertyValue(property))) style.removeProperty(property);
+        const value = style.getPropertyValue(property);
+        if (value.includes('\\') || LOADS.test(value)) style.removeProperty(property);
     }
 }
 
