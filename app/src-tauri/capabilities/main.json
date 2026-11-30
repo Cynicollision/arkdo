@@ -16,7 +16,7 @@
         "allow-open-link",
         "allow-reveal-path",
         "allow-allow-images",
-        "allow-set-document-open",
+        "allow-set-menu-state",
         "allow-show-context-menu",
         "core:event:allow-listen",
         "core:event:allow-unlisten",

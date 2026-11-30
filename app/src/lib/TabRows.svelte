@@ -1,0 +1,503 @@
+<!--
+    The tabs over the document (M01-design.md, Tabs): the pinned row, shown while a tab is pinned, and the row of the
+    rest, which scrolls sideways and ends with ▾ (TAB-1, TAB-2). A tab is dragged within its row or to the other one
+    with the pointer, since the window's file drop takes the webview's own drag and drop on Windows.
+-->
+<script lang="ts">
+    import Icon from './Icon.svelte';
+    import { tabLabels, type TabLabel } from './tabs.ts';
+    import type { Tab } from './window-state.svelte.ts';
+
+    let {
+        tabs,
+        active,
+        onactivate,
+        onclose,
+        onmove,
+        onmenu,
+        onlist,
+    }: {
+        /** Every tab, the pinned ones first. */
+        tabs: Tab[];
+        active: Tab | undefined;
+        onactivate: (tab: Tab) => void;
+        onclose: (tab: Tab) => void;
+        /** A tab was dropped at `index` in the pinned row or the other (TAB-1.5, TAB-2.5). */
+        onmove: (tab: Tab, pinned: boolean, index: number) => void;
+        /** A tab was right-clicked (TAB-3). */
+        onmenu: (tab: Tab) => void;
+        /** ▾ was pressed, to list the unpinned row's tabs under it at `x` and `y` in the window (TAB-1.8). */
+        onlist: (x: number, y: number) => void;
+    } = $props();
+
+    const pinned = $derived(tabs.filter((tab) => tab.pinned));
+    const unpinned = $derived(tabs.filter((tab) => !tab.pinned));
+    const labels = $derived.by(() => {
+        const all = tabLabels(tabs.map((tab) => tab.document.path));
+        return new Map<Tab, TabLabel>(tabs.map((tab, index) => [tab, all[index] ?? { name: tab.document.name }]));
+    });
+
+    let pinnedRow = $state<HTMLElement>();
+    let unpinnedRow = $state<HTMLElement>();
+
+    /** A drag under way: the tab, where it started, and where it would drop once it has moved far enough. */
+    let drag = $state<{ tab: Tab; x: number; y: number; moving: boolean; pinned?: boolean; index?: number }>();
+    /** How far the pointer moves before a press becomes a drag, in pixels. */
+    const DRAG_AFTER = 5;
+
+    function pointerdown(event: PointerEvent, tab: Tab): void {
+        // A middle click closes the tab (auxclick), and never starts the webview's scrolling.
+        if (event.button === 1) event.preventDefault();
+        if (event.button !== 0 || (event.target as Element).closest('.close')) return;
+        onactivate(tab);
+        drag = { tab, x: event.clientX, y: event.clientY, moving: false };
+        (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    }
+
+    function pointermove(event: PointerEvent): void {
+        if (!drag) return;
+        if (!drag.moving && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < DRAG_AFTER) return;
+        drag.moving = true;
+        const target = dropTarget(event.clientX, event.clientY);
+        drag.pinned = target?.pinned;
+        drag.index = target?.index;
+    }
+
+    function pointerup(): void {
+        const done = drag;
+        drag = undefined;
+        if (done?.moving && done.pinned !== undefined && done.index !== undefined) {
+            onmove(done.tab, done.pinned, done.index);
+        }
+    }
+
+    function inside(element: HTMLElement | undefined, x: number, y: number): boolean {
+        const rect = element?.getBoundingClientRect();
+        return !!rect && x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+    }
+
+    /**
+     * Where a tab dropped at `x` and `y` goes: which row, and its place among that row's other tabs, before the
+     * first that it's left of on the same line, or above.
+     */
+    function dropTarget(x: number, y: number): { pinned: boolean; index: number } | undefined {
+        const row = inside(pinnedRow, x, y) ? pinnedRow : inside(unpinnedRow, x, y) ? unpinnedRow : undefined;
+        if (!row) return undefined;
+        const others = [...row.querySelectorAll<HTMLElement>('[role="tab"]')].filter(
+            (element) => !element.classList.contains('dragged'),
+        );
+        let index = 0;
+        for (const element of others) {
+            const rect = element.getBoundingClientRect();
+            if (y < rect.top || (y <= rect.bottom && x < rect.left + rect.width / 2)) break;
+            index++;
+        }
+        return { pinned: row === pinnedRow, index };
+    }
+
+    /** The tab a dragged tab would drop before in this row, or `end` for after the last. */
+    function dropBefore(row: Tab[], isPinned: boolean): Tab | 'end' | undefined {
+        if (!drag?.moving || drag.pinned !== isPinned || drag.index === undefined) return undefined;
+        const others = row.filter((tab) => tab !== drag?.tab);
+        return others[drag.index] ?? 'end';
+    }
+
+    const pinnedDrop = $derived(dropBefore(pinned, true));
+    const unpinnedDrop = $derived(dropBefore(unpinned, false));
+
+    function auxclick(event: MouseEvent, tab: Tab): void {
+        if (event.button !== 1) return;
+        event.preventDefault();
+        // Pinned tabs close only from their menu or Ctrl+W (TAB-2.3).
+        if (!tab.pinned) onclose(tab);
+    }
+
+    function contextmenu(event: MouseEvent, tab: Tab): void {
+        event.preventDefault();
+        onmenu(tab);
+    }
+
+    /**
+     * ← and → move along the row, and Home and End to its ends, as in any tab list. Enter and Space show the tab
+     * focused, which isn't the active one when the active one is in the other row. A key with a modifier is the
+     * window's (Alt+← is Back, TAB-5.3).
+     */
+    function keydown(event: KeyboardEvent, row: Tab[], tab: Tab): void {
+        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            onactivate(tab);
+            return;
+        }
+        const index = row.indexOf(tab);
+        const to =
+            event.key === 'ArrowRight'
+                ? row[(index + 1) % row.length]
+                : event.key === 'ArrowLeft'
+                  ? row[(index - 1 + row.length) % row.length]
+                  : event.key === 'Home'
+                    ? row[0]
+                    : event.key === 'End'
+                      ? row.at(-1)
+                      : undefined;
+        if (!to) return;
+        event.preventDefault();
+        onactivate(to);
+        const list = (event.currentTarget as HTMLElement).closest('[role="tablist"]');
+        requestAnimationFrame(() => list?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus());
+    }
+
+    /** The wheel scrolls the row sideways (TAB-1.8). Ctrl + wheel is the window's, to zoom. */
+    function wheel(event: WheelEvent): void {
+        if (event.ctrlKey || event.metaKey || !unpinnedRow || event.deltaX !== 0) return;
+        unpinnedRow.scrollLeft += event.deltaY;
+    }
+
+    /** Whether the row has tabs out of view to the right, so the last one in view fades out. */
+    let overflowing = $state(false);
+    function measure(): void {
+        if (unpinnedRow) {
+            overflowing = unpinnedRow.scrollLeft + unpinnedRow.clientWidth < unpinnedRow.scrollWidth - 1;
+        }
+    }
+
+    $effect(() => {
+        if (!unpinnedRow) return;
+        const observer = new ResizeObserver(measure);
+        observer.observe(unpinnedRow);
+        return () => observer.disconnect();
+    });
+
+    // The active tab is always in view (TAB-1.8), and the fade follows the row's tabs as they change.
+    $effect(() => {
+        void [active, unpinned, labels];
+        const row = active?.pinned ? pinnedRow : unpinnedRow;
+        row?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        measure();
+    });
+
+    function list(event: MouseEvent): void {
+        const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+        onlist(rect.left, rect.bottom);
+    }
+
+    /** Which tab in a row takes the focus from the keyboard: the active one, or else the first. */
+    function focusable(row: Tab[], tab: Tab): boolean {
+        return row.includes(active as Tab) ? tab === active : tab === row[0];
+    }
+</script>
+
+{#snippet label(tab: Tab)}
+    {@const named = labels.get(tab)}
+    {#if tab.document.deleted}
+        <span class="deleted-icon"><Icon name="stop" /></span>
+    {/if}
+    <span class="name" class:deleted={tab.document.deleted}>{named?.name ?? tab.document.name}</span>
+    {#if named?.folder !== undefined}
+        <span class="folder">· {named.folder}</span>
+    {/if}
+{/snippet}
+
+{#snippet tabItem(tab: Tab, row: Tab[], drop: Tab | 'end' | undefined)}
+    <div
+        role="tab"
+        class:pinned={tab.pinned}
+        class:active={tab === active}
+        class:dragged={drag?.moving && drag.tab === tab}
+        class:drop-before={drop === tab}
+        class:drop-after={drop === 'end' && tab === row.at(-1)}
+        aria-selected={tab === active}
+        tabindex={focusable(row, tab) ? 0 : -1}
+        title={tab.document.deleted ? `${tab.document.path} (deleted or moved)` : tab.document.path}
+        onpointerdown={(event) => pointerdown(event, tab)}
+        onpointermove={pointermove}
+        onpointerup={pointerup}
+        onpointercancel={() => (drag = undefined)}
+        onauxclick={(event) => auxclick(event, tab)}
+        oncontextmenu={(event) => contextmenu(event, tab)}
+        onkeydown={(event) => keydown(event, row, tab)}
+    >
+        {#if tab.pinned}
+            <span class="pin"><Icon name="pin" /></span>
+        {/if}
+        {@render label(tab)}
+        {#if !tab.pinned}
+            <button
+                type="button"
+                class="close"
+                tabindex="-1"
+                aria-label={`Close ${tab.document.name}`}
+                title="Close"
+                onclick={() => onclose(tab)}
+            >
+                <Icon name="x" />
+            </button>
+        {/if}
+    </div>
+{/snippet}
+
+<div class="tabs">
+    <!--
+        While a tab is dragged with none pinned, an empty pinned row floats under the tab row to drop it in. It floats,
+        rather than taking its place above, so the tab row never moves under the pointer.
+    -->
+    {#if pinned.length > 0 || drag?.moving}
+        <div
+            class="pinned-row"
+            class:floating={pinned.length === 0}
+            class:drop-here={pinned.length === 0 && pinnedDrop !== undefined}
+            role="tablist"
+            aria-label="Pinned tabs"
+            bind:this={pinnedRow}
+        >
+            {#each pinned as tab (tab)}
+                {@render tabItem(tab, pinned, pinnedDrop)}
+            {:else}
+                <span class="drop-hint">Drop here to pin</span>
+            {/each}
+        </div>
+    {/if}
+    <div class="tab-row">
+        <div
+            class="scroller"
+            class:overflowing
+            role="tablist"
+            aria-label="Tabs"
+            tabindex="-1"
+            bind:this={unpinnedRow}
+            onwheel={wheel}
+            onscroll={measure}
+        >
+            {#each unpinned as tab (tab)}
+                {@render tabItem(tab, unpinned, unpinnedDrop)}
+            {/each}
+        </div>
+        <button
+            type="button"
+            class="list"
+            aria-label="All tabs"
+            title="All tabs"
+            disabled={unpinned.length === 0}
+            onclick={list}
+        >
+            <Icon name="triangle-down" />
+        </button>
+    </div>
+</div>
+
+<style>
+    .tabs {
+        position: relative;
+        flex: none;
+        font-size: var(--ui-text);
+        background: var(--ui-surface);
+        user-select: none;
+    }
+
+    /* The pinned row wraps rather than scrolls, so every pinned tab is in view (TAB-2.4). */
+    .pinned-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        min-height: 24px;
+        padding: 5px 8px;
+        border-bottom: 1px solid var(--ui-border);
+    }
+
+    .pinned-row.floating {
+        position: absolute;
+        top: 100%;
+        right: 0;
+        left: 0;
+        z-index: 1;
+        background: var(--ui-surface);
+    }
+
+    .pinned-row.drop-here {
+        outline: 2px dashed var(--accent);
+        outline-offset: -3px;
+    }
+
+    .drop-hint {
+        align-self: center;
+        color: var(--ui-muted);
+    }
+
+    .tab-row {
+        display: flex;
+        align-items: flex-end;
+        height: var(--tab-row-height);
+        border-bottom: 1px solid var(--ui-border);
+    }
+
+    .scroller {
+        display: flex;
+        flex: 1;
+        align-items: flex-end;
+        gap: 2px;
+        min-width: 0;
+        height: 100%;
+        padding: 0 4px;
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+
+    /* The last tab in view fades out at the row's edge when there are more (M01-design.md, Tabs). */
+    .scroller.overflowing {
+        mask-image: linear-gradient(to right, black calc(100% - 32px), transparent);
+    }
+
+    [role='tab'] {
+        position: relative;
+        display: flex;
+        flex: none;
+        align-items: center;
+        gap: 6px;
+        max-width: 220px;
+        box-sizing: border-box;
+        overflow: hidden;
+        color: var(--ui-muted);
+        white-space: nowrap;
+        cursor: default;
+    }
+
+    [role='tab']:not(.pinned) {
+        height: 30px;
+        padding: 0 6px 0 12px;
+        margin-bottom: -1px;
+        border: 1px solid transparent;
+        border-bottom: none;
+        border-radius: var(--radius-tab) var(--radius-tab) 0 0;
+    }
+
+    /* The active tab joins the document below it. */
+    [role='tab']:not(.pinned).active {
+        color: var(--ui-fg);
+        background: var(--doc-bg);
+        border-color: var(--ui-border);
+        height: 31px;
+    }
+
+    [role='tab'].pinned {
+        height: 24px;
+        padding: 0 8px;
+        border: 1px solid transparent;
+        border-radius: var(--radius);
+    }
+
+    [role='tab'].pinned.active {
+        color: var(--ui-fg);
+        background: var(--ui-raised);
+        border-color: var(--ui-border);
+    }
+
+    .pin {
+        display: flex;
+        color: var(--ui-muted);
+    }
+
+    .active .pin {
+        color: var(--accent);
+    }
+
+    [role='tab']:hover:not(.active) {
+        background: var(--ui-hover);
+    }
+
+    [role='tab']:focus-visible {
+        outline: 2px solid var(--focus);
+        outline-offset: -2px;
+    }
+
+    [role='tab'].dragged {
+        opacity: 0.5;
+    }
+
+    .drop-before {
+        box-shadow: -3px 0 0 -1px var(--accent);
+    }
+
+    .drop-after {
+        box-shadow: 3px 0 0 -1px var(--accent);
+    }
+
+    .name {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    /* A deleted or moved file's tab (TAB-1.9). */
+    .name.deleted {
+        font-style: italic;
+        text-decoration: line-through;
+    }
+
+    .deleted-icon {
+        display: flex;
+        color: var(--alert-caution);
+    }
+
+    /* The name and the folder both cut short to fit the tab, the folder first. */
+    .folder {
+        flex: 0 1000 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        color: var(--ui-muted);
+    }
+
+    /* The × shows on the active tab and on hover (TAB-1.6). */
+    .close {
+        display: flex;
+        flex: none;
+        align-items: center;
+        justify-content: center;
+        width: 20px;
+        height: 20px;
+        padding: 0;
+        color: inherit;
+        background: none;
+        border: none;
+        border-radius: var(--radius);
+        visibility: hidden;
+    }
+
+    [role='tab']:hover .close,
+    .active .close {
+        visibility: visible;
+    }
+
+    .close:hover {
+        background: var(--ui-hover);
+    }
+
+    .list {
+        display: flex;
+        flex: none;
+        align-items: center;
+        justify-content: center;
+        align-self: center;
+        width: 26px;
+        height: 26px;
+        margin: 0 4px;
+        padding: 0;
+        color: var(--ui-muted);
+        background: none;
+        border: none;
+        border-radius: var(--radius);
+    }
+
+    .list:hover:not(:disabled) {
+        background: var(--ui-hover);
+    }
+
+    .list:disabled {
+        color: var(--ui-faint);
+    }
+
+    .list:focus-visible {
+        outline: 2px solid var(--focus);
+        outline-offset: 2px;
+    }
+</style>

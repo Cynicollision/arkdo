@@ -13,6 +13,7 @@ import type {
     ImageAccess,
     PathKind,
     ContextMenu,
+    MenuState,
     ReadError,
     Settings,
 } from '../lib/core.ts';
@@ -53,7 +54,8 @@ let settingsFail: string | undefined;
 let opened: string[] = [];
 let revealed: string[] = [];
 let menus: ContextMenu[] = [];
-let documentOpen = false;
+const noMenuState: MenuState = { documentOpen: false, severalTabs: false, closedTabs: false };
+let menuState: MenuState = { ...noMenuState };
 
 export interface FakeCoreOptions {
     /** The files on the fake disk, by path. */
@@ -90,7 +92,7 @@ export function installFakeCore(options: FakeCoreOptions = {}): void {
     opened = [];
     revealed = [];
     menus = [];
-    documentOpen = false;
+    menuState = { ...noMenuState };
     mockWindows('main');
     mockConvertFileSrc('windows');
     mockIPC(answerLater, { shouldMockEvents: true });
@@ -124,9 +126,9 @@ export async function chooseFakeMenuItem(id: string): Promise<void> {
     await emit('menu', id);
 }
 
-/** Whether the front end last said a document is open (FILE-7.1). */
-export function fakeDocumentOpen(): boolean {
-    return documentOpen;
+/** What the front end last said the menu bar's greyed-out items depend on. */
+export function fakeMenuState(): MenuState {
+    return menuState;
 }
 
 const IMAGE = /\.(apng|avif|bmp|gif|ico|jpe?g|png|svg|tiff?|webp)$/i;
@@ -253,8 +255,8 @@ function answer(command: string, args: unknown): unknown {
         case 'show_context_menu':
             menus.push((args as { menu: ContextMenu }).menu);
             return null;
-        case 'set_document_open':
-            documentOpen = (args as { open: boolean }).open;
+        case 'set_menu_state':
+            menuState = (args as { state: MenuState }).state;
             return null;
         case 'plugin:window|set_title':
             title = String((args as { value?: unknown }).value);

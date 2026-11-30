@@ -14,7 +14,7 @@ fn main() {
         "open_link",
         "reveal_path",
         "allow_images",
-        "set_document_open",
+        "set_menu_state",
         "show_context_menu",
     ]);
     // tauri-build embeds `icons/icon.ico` in the exe but doesn't ask to run again when it changes, so a new icon

@@ -9,7 +9,7 @@
         onDrop,
         onMenu,
         pickDocuments,
-        setDocumentOpen,
+        setMenuState,
         setWindowTitle,
         showContextMenu,
         startupPaths,
@@ -19,7 +19,9 @@
     import { commandHeld, shortcutFor, type Action } from './lib/shortcuts.ts';
     import StatusBar from './lib/StatusBar.svelte';
     import { Settings } from './lib/settings.svelte.ts';
-    import { WindowState } from './lib/window-state.svelte.ts';
+    import TabRows from './lib/TabRows.svelte';
+    import { tabLabels } from './lib/tabs.ts';
+    import { WindowState, type Tab } from './lib/window-state.svelte.ts';
 
     const windowState = new WindowState(new Settings());
     /** Why the window couldn't start, if it couldn't. */
@@ -49,13 +51,29 @@
     function run(action: Action): void {
         if (action.startsWith('width-')) void windowState.setWidth(action.slice('width-'.length) as Width);
         else if (action.startsWith('theme-')) void windowState.setTheme(action.slice('theme-'.length) as Theme);
+        else if (action.startsWith('tab-list-')) {
+            const tab = windowState.unpinnedTabs[Number(action.slice('tab-list-'.length))];
+            if (tab) windowState.activate(tab);
+        } else if (action.startsWith('tab-')) runOnTab(action, windowState.menuTab);
         switch (action) {
             case 'open-file':
                 void openFile();
                 return;
             case 'reveal':
             case 'reveal-path':
-                void windowState.revealDocument();
+                void windowState.reveal();
+                return;
+            case 'close-tab':
+                windowState.closeTab();
+                return;
+            case 'next-tab':
+                windowState.cycle(1);
+                return;
+            case 'previous-tab':
+                windowState.cycle(-1);
+                return;
+            case 'reopen-tab':
+                void windowState.reopenClosed();
                 return;
             case 'zoom-in':
                 void windowState.zoom(1);
@@ -86,6 +104,63 @@
                 }
                 return;
         }
+    }
+
+    /** A tab menu's item, for the tab it was opened on (TAB-3). */
+    function runOnTab(action: Action, tab: Tab | undefined): void {
+        if (!tab || !windowState.tabs.includes(tab)) return;
+        switch (action) {
+            case 'tab-close':
+                windowState.closeTab(tab);
+                return;
+            case 'tab-close-others':
+                windowState.closeOthers(tab);
+                return;
+            case 'tab-close-right':
+                windowState.closeToRight(tab);
+                return;
+            case 'tab-close-all':
+                windowState.closeAll();
+                return;
+            case 'tab-pin':
+                windowState.pin(tab);
+                return;
+            case 'tab-unpin':
+                windowState.unpin(tab);
+                return;
+            case 'tab-copy-path':
+                void copyText(tab.document.path).catch(() => undefined);
+                return;
+            case 'tab-reveal':
+                void windowState.reveal(tab.document.path);
+                return;
+        }
+    }
+
+    /** A tab's menu (TAB-3), with what Close Others and Close to the Right would close. */
+    function tabMenu(tab: Tab): void {
+        windowState.menuTab = tab;
+        const unpinned = windowState.unpinnedTabs;
+        void showContextMenu({
+            kind: 'tab',
+            pinned: tab.pinned,
+            others: !tab.pinned && unpinned.some((other) => other !== tab),
+            right: !tab.pinned && unpinned.indexOf(tab) < unpinned.length - 1,
+        }).catch(() => undefined);
+    }
+
+    /** The ▾ list of the unpinned row's tabs, named as their tabs are (TAB-1.8, TAB-1.2). */
+    function tabList(x: number, y: number): void {
+        const labels = tabLabels(windowState.tabs.map((tab) => tab.document.path));
+        const names = windowState.unpinnedTabs.map((tab) => {
+            const label = labels[windowState.tabs.indexOf(tab)];
+            return label?.folder === undefined ? tab.document.name : `${label.name} · ${label.folder}`;
+        });
+        if (names.length === 0) return;
+        const active = windowState.active ? windowState.unpinnedTabs.indexOf(windowState.active) : -1;
+        void showContextMenu({ kind: 'tabList', names, active: active < 0 ? null : active, x, y }).catch(
+            () => undefined,
+        );
     }
 
     /** Whether a key press is typing in a field, where Ctrl+A selects the field's text. */
@@ -161,9 +236,13 @@
         void setWindowTitle(windowState.title).catch(() => undefined);
     });
 
-    const documentOpen = $derived(windowState.document !== undefined);
+    const menuState = $derived({
+        documentOpen: windowState.document !== undefined,
+        severalTabs: windowState.tabs.length > 1,
+        closedTabs: windowState.closed.length > 0,
+    });
     $effect(() => {
-        void setDocumentOpen(documentOpen).catch(() => undefined);
+        void setMenuState(menuState).catch(() => undefined);
     });
 
     // Light or dark as the window shows it: the one set, or the system's (APP-1.3), for the diagrams (DIAG-1.3).
@@ -192,11 +271,27 @@
     {#if windowState.notice !== undefined}
         <Bar kind="info" message={windowState.notice} dismiss={() => (windowState.notice = undefined)} />
     {/if}
-    {#if windowState.document}
+    {#if windowState.active}
+        <TabRows
+            tabs={windowState.tabs}
+            active={windowState.active}
+            onactivate={(tab) => windowState.activate(tab)}
+            onclose={(tab) => windowState.closeTab(tab)}
+            onmove={(tab, pinned, index) => windowState.move(tab, pinned, index)}
+            onmenu={tabMenu}
+            onlist={tabList}
+        />
+    {/if}
+    {#if windowState.active && windowState.document}
         {#key windowState.document}
             <DocumentView
                 document={windowState.document}
-                onclose={() => windowState.close()}
+                place={windowState.active.place}
+                oncapture={(capture, gone) => {
+                    if (capture) windowState.capturePlace = capture;
+                    else if (windowState.capturePlace === gone) windowState.capturePlace = undefined;
+                }}
+                onclose={() => windowState.closeTab()}
                 onfollow={(target) => void windowState.follow(target)}
                 onwebimages={(value) => void windowState.setWebImages(value)}
                 zoom={windowState.settings.zoom}

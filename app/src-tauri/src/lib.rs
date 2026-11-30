@@ -186,10 +186,10 @@ mod commands {
         .map_err(|error| error.to_string())?
     }
 
-    /// Whether the window has a document open, for the menu items that need one (FILE-7.1).
+    /// What the menu bar's greyed-out items depend on: a document open, several tabs, a closed tab (FILE-7.1, TAB-4).
     #[tauri::command]
-    pub fn set_document_open(app: AppHandle, open: bool) {
-        crate::menu::set_document_open(&app, open);
+    pub fn set_menu_state(app: AppHandle, state: crate::menu::MenuState) {
+        crate::menu::set_state(&app, state);
     }
 
     /// Opens one of the core's context menus at the pointer (APP-1.5). The item chosen comes as a menu event.
@@ -285,7 +285,7 @@ pub fn run() {
             commands::open_link,
             commands::reveal_path,
             commands::allow_images,
-            commands::set_document_open,
+            commands::set_menu_state,
             commands::show_context_menu,
         ])
         .run(tauri::generate_context!())

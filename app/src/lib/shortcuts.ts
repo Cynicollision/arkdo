@@ -25,6 +25,13 @@ const SHORTCUTS: readonly Shortcut[] = [
     { key: '0', action: 'actual-size' },
     // Selects the document only, not the window around it (VIEW-6.2).
     { key: 'a', action: 'select-all' },
+    // The tabs (TAB-4).
+    { key: 'w', action: 'close-tab' },
+    { key: 'tab', action: 'next-tab' },
+    { key: 'tab', shift: true, action: 'previous-tab' },
+    { key: 'pagedown', action: 'next-tab' },
+    { key: 'pageup', action: 'previous-tab' },
+    { key: 't', shift: true, action: 'reopen-tab' },
 ];
 
 export function isMac(): boolean {

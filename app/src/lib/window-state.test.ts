@@ -60,7 +60,7 @@ test('FILE-6.3 a reload still finishing when the file is deleted doesn’t clear
     expect(state.document?.readError).toBeUndefined();
 });
 
-test('FILE-1.3 an older open finishing late doesn’t replace a newer one', async () => {
+test('FILE-1.3 an older open finishing late still opens its tab, behind the newer one', async () => {
     const other = 'C:\\docs\\other.md';
     installFakeCore({ files: { [path]: '# Notes', [other]: '# Other' } });
     const state = new WindowState();
@@ -70,6 +70,7 @@ test('FILE-1.3 an older open finishing late doesn’t replace a newer one', asyn
     const second = state.open([other]);
     await Promise.all([first, second]);
     expect(state.document?.path).toBe(other);
+    expect(state.tabs.map((tab) => tab.document.path)).toEqual([other, path]);
 });
 
 test('VIEW-3.1 a link to another document opens it in the window, at its heading', async () => {
