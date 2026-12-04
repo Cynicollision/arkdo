@@ -373,20 +373,26 @@ export class WindowState {
     /** Walks the folder from scratch, as a new opening in the core. */
     async #walk(folder: Folder): Promise<void> {
         const id = ++this.#folderOpening;
+        const before = folder.id;
         folder.restart(id);
         try {
             const polling = await openFolder(folder.path, id);
             if (folder.id === id) folder.polling = polling;
         } catch (error) {
             if (folder.id !== id) return;
+            // The core keeps the opening before, and its watchers, so their events are taken again.
+            folder.id = before;
             folder.scan = { state: 'stopped', documents: 0 };
             this.notice = `The folder couldn't be read: ${String(error)}`;
         }
     }
 
-    /** **Rescan**: walks the open folder again from scratch (FILE-5.2). */
+    /**
+     * **Rescan**: walks the open folder again from scratch (FILE-5.2, TREE-2.7). A folder that's gone isn't, since
+     * it's walked again when it comes back (FILE-6.5).
+     */
     async rescan(): Promise<void> {
-        if (this.folder) await this.#walk(this.folder);
+        if (this.folder && !this.folder.gone) await this.#walk(this.folder);
     }
 
     /** **Stop**: the walk ends, keeping what it found (FILE-5.2). */

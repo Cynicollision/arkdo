@@ -195,9 +195,13 @@
         }
     }
 
-    /** A tree row's menu item, for the row it was opened on (TREE-2.5), while the folder that has it is open. */
-    function runOnRow(action: Action, row: TreeRow | undefined): void {
-        if (!row || !windowState.folder?.rows.includes(row)) return;
+    /**
+     * A tree row's menu item, for the row it was opened on (TREE-2.5), while the tree still has it. The rows are made
+     * anew whenever the tree changes, so it's found again by its key and path.
+     */
+    function runOnRow(action: Action, menuRow: TreeRow | undefined): void {
+        const row = windowState.folder?.rows.find((other) => other.key === menuRow?.key && other.path === menuRow.path);
+        if (!row) return;
         switch (action) {
             case 'tree-open':
                 void windowState.openDocument(row.path);

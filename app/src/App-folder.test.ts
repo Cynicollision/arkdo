@@ -392,3 +392,34 @@ test('FILE-3.5 the overlay shows over the empty window too', async () => {
     await emit('tauri://drag-enter', { paths: [repo], position: { x: 0, y: 0 } });
     await expect.element(screen.getByText('Open folder')).toBeVisible();
 });
+
+test('TREE-2.5 a row’s menu still acts after the tree changes while it’s open', async () => {
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+    const screen = await started();
+    await expect.poll(rows).toEqual(['docs', 'README.md']);
+    await screen.getByRole('treeitem', { name: 'README.md' }).click({ button: 'right' });
+    expect(fakeContextMenus().at(-1)).toEqual({ kind: 'treeRow', document: true });
+    await setFakeFile(`${repo}\\added.md`, '# Added');
+    await expect.poll(rows).toEqual(['docs', 'added.md', 'README.md']);
+    await chooseFakeMenuItem('tree-copy-relative-path');
+    expect(writeText).toHaveBeenLastCalledWith('README.md');
+});
+
+test('TREE-2.7 FILE-6.5 Rescan does nothing while the folder is gone', async () => {
+    const screen = await started({ startupPaths: [repo, 'C:\\loose.md'] });
+    await expect.poll(rows).toEqual(['docs', 'README.md']);
+    await deleteFakeFolder(repo);
+    await expect.element(screen.getByText('This folder no longer exists')).toBeVisible();
+    await chooseFakeMenuItem('rescan');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(fakeFolderOpenings()).toBe(1);
+    await expect.element(screen.getByText('This folder no longer exists')).toBeVisible();
+});
+
+test('TREE-2.6 Alt+← on the sidebar’s edge goes Back, and leaves the width alone', async () => {
+    await started();
+    document.querySelector<HTMLElement>('[role="separator"]')?.focus();
+    await userEvent.keyboard('{Alt>}{ArrowLeft}{/Alt}');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(fakeSettings().sidebarWidth).toBe(260);
+});

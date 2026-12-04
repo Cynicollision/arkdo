@@ -80,14 +80,12 @@
         return rows[0]?.key;
     });
 
-    /** Moves the focus to a row, once it's drawn. */
+    /** Moves the focus to a row. Every row moved to is drawn already, so it's focused at once, before the next key. */
     function focusRow(key: string): void {
         focusKey = key;
-        requestAnimationFrame(() => {
-            const row = tree?.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`);
-            row?.focus();
-            row?.scrollIntoView({ block: 'nearest' });
-        });
+        const row = tree?.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`);
+        row?.focus();
+        row?.scrollIntoView({ block: 'nearest' });
     }
 
     /** What's been typed to jump to a row by its name's first letters, and when it's forgotten. */
@@ -170,8 +168,10 @@
     function edgeDown(event: PointerEvent): void {
         if (event.button !== 0) return;
         event.preventDefault();
-        dragFrom = { x: event.clientX, width };
-        dragged = width;
+        // A narrow window may draw it narrower than its stored width, so the drag starts from the width drawn.
+        const drawn = (event.currentTarget as HTMLElement).parentElement?.offsetWidth ?? width;
+        dragFrom = { x: event.clientX, width: sidebarWidth(drawn) };
+        dragged = dragFrom.width;
         // Capturing fails for a pointer that's already gone; the drag then ends at the next move's release.
         try {
             (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
@@ -194,6 +194,8 @@
     /** ← and → move the edge 10 pixels at a time. */
     const EDGE_STEP = 10;
     function edgeKey(event: KeyboardEvent): void {
+        // Alt+← and Alt+→ are Back and Forward, so modified arrows are left to the app's shortcuts.
+        if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
         const step = event.key === 'ArrowLeft' ? -EDGE_STEP : event.key === 'ArrowRight' ? EDGE_STEP : 0;
         if (step === 0) return;
         event.preventDefault();
@@ -315,6 +317,7 @@
         onpointermove={edgeMove}
         onpointerup={edgeUp}
         onpointercancel={edgeUp}
+        onlostpointercapture={edgeUp}
         onkeydown={edgeKey}
     ></div>
 </aside>
@@ -325,6 +328,8 @@
         display: flex;
         flex: none;
         flex-direction: column;
+        /* A window narrower than the stored width keeps room for the document area, and the edge in reach. */
+        max-width: calc(100% - 240px);
         min-height: 0;
         font-size: var(--ui-text);
         color: var(--ui-fg);
