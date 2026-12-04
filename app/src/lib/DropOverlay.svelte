@@ -35,7 +35,7 @@
         font-size: 16px;
         font-weight: 600;
         color: var(--ui-fg);
-        background: color-mix(in srgb, var(--accent) 8%, transparent);
+        background: color-mix(in srgb, color-mix(in srgb, var(--accent) 8%, var(--doc-bg)) 94%, transparent);
         border: 2px dashed var(--accent);
         border-radius: 8px;
     }
