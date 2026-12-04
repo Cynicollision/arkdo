@@ -29,15 +29,22 @@
     const activeKey = $derived(active === undefined ? undefined : folder.keyOf(active));
 
     let tree = $state<HTMLElement>();
-    /** The document last brought into view, so the tree isn't expanded again every time the folder changes. */
-    let shown: string | undefined;
+    /**
+     * The document last brought into view, in its folder, so the tree isn't expanded again every time the folder
+     * changes. It's forgotten while the active document isn't in the tree, so coming back to it brings it into view.
+     */
+    let shown: { folder: typeof folder; key: string } | undefined;
 
-    // When the active document changes, or the walk first finds it, its folders expand and its row scrolls into
-    // view, nearest edge first (TREE-3.1). After that the reader can collapse them.
+    // When the active document changes, or the walk first finds it, or the folder is replaced, its folders expand
+    // and its row scrolls into view, nearest edge first (TREE-3.1). After that the reader can collapse them.
     $effect(() => {
         const key = activeKey;
-        if (key === undefined || key === shown || active === undefined) return;
-        shown = key;
+        if (key === undefined || active === undefined) {
+            shown = undefined;
+            return;
+        }
+        if (shown?.folder === folder && shown.key === key) return;
+        shown = { folder, key };
         folder.expandTo(active);
         requestAnimationFrame(() => {
             tree?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });

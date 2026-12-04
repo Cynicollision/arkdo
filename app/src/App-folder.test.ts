@@ -6,6 +6,7 @@ import App from './App.svelte';
 import {
     chooseFakeMenuItem,
     deleteFakeFolder,
+    fakeFolderOpenings,
     fakeFolderQuestions,
     fakeMenuState,
     fakeOpenFolder,
@@ -87,6 +88,17 @@ test('TREE-3.1 TREE-3.2 the active document is highlighted, its folders expanded
     await expect.poll(fakeTitle).toBe('loose.md — Arkdo');
 });
 
+test('TREE-3.1 the active document comes back into view after a tab outside the folder', async () => {
+    const screen = await started({ startupPaths: [repo, `${repo}\\docs\\guide.md`, 'C:\\loose.md'] });
+    await screen.getByRole('tab', { name: 'guide.md' }).click();
+    await expect.poll(rows).toEqual(['docs', 'guide.md *', 'README.md']);
+    await screen.getByRole('treeitem', { name: 'docs' }).click();
+    await expect.poll(rows).toEqual(['docs', 'README.md']);
+    await screen.getByRole('tab', { name: 'loose.md' }).click();
+    await screen.getByRole('tab', { name: 'guide.md' }).click();
+    await expect.poll(rows).toEqual(['docs', 'guide.md *', 'README.md']);
+});
+
 test('TREE-1.7 a folder with no documents says so', async () => {
     const screen = await started({ startupPaths: ['C:\\repo\\docs\\empty'], folders: ['C:\\repo\\docs\\empty'] });
     await expect.element(screen.getByText('No Markdown files in this folder.')).toBeVisible();
@@ -148,9 +160,11 @@ test('FILE-3.3 answering Cancel keeps the folder open', async () => {
 test('FILE-4.3 opening the folder already open asks nothing and changes nothing', async () => {
     await started();
     await expect.poll(rows).toEqual(['docs', 'README.md']);
-    await drop(['c:\\Repo\\']);
+    await drop([`${repo}\\`]);
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(fakeFolderQuestions()).toEqual([]);
+    expect(fakeFolderOpenings()).toBe(1);
+    expect(document.querySelector('.bar')).toBeNull();
     expect(rows()).toEqual(['docs', 'README.md']);
 });
 

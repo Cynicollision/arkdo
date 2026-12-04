@@ -74,6 +74,7 @@ let holdScan = false;
 /** The folder open in the fake core, and the opening it was numbered with. */
 let openFolder: { path: string; id: number } | undefined;
 let startupAsked = false;
+let folderOpenings = 0;
 
 export interface FakeCoreOptions {
     /** The files on the fake disk, by path. */
@@ -126,6 +127,7 @@ export function installFakeCore(options: FakeCoreOptions = {}): void {
     holdScan = options.holdScan ?? false;
     openFolder = undefined;
     startupAsked = false;
+    folderOpenings = 0;
     mockWindows('main');
     mockConvertFileSrc('windows');
     mockIPC(answerLater, { shouldMockEvents: true });
@@ -182,6 +184,11 @@ export function fakeFolderQuestions(): readonly { path: string; current: string 
 /** Whether the front end has asked for the paths it started with, which it does once it listens to the core. */
 export function fakeStarted(): boolean {
     return startupAsked;
+}
+
+/** How many times a folder has been opened in the fake core, Rescan included. */
+export function fakeFolderOpenings(): number {
+    return folderOpenings;
 }
 
 /** The folder open in the fake core, if one is. */
@@ -300,7 +307,8 @@ function kindOf(path: string): PathKind {
     if (files.has(path)) return isMarkdown(path) ? 'document' : 'other';
     if (path.endsWith('\\')) return kindOf(path.slice(0, -1));
     if (emptyFolders.has(path)) return 'folder';
-    if ([...files.keys()].some((file) => file.startsWith(`${path}\\`))) return 'folder';
+    // Folders are compared without case, as on Windows.
+    if ([...files.keys()].some((file) => partsIn(path, file))) return 'folder';
     return 'missing';
 }
 
@@ -339,6 +347,7 @@ function answer(command: string, args: unknown): unknown {
             const { id } = args as { id: number };
             if (path === undefined || kindOf(path) !== 'folder') throw 'The folder was not found';
             openFolder = { path, id };
+            folderOpenings++;
             walkFolder(path, id);
             return false;
         }
