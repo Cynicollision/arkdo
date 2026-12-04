@@ -250,7 +250,8 @@ export type MenuItem =
  * (DIAG-4.3); the status bar path's (APP-2.3); a tab's (TAB-3), with **Close Others** and **Close to the Right**
  * greyed out when there's nothing to close; the ▾ list of the unpinned row's tabs (TAB-1.8), under the button at `x`
  * and `y` in the window, with the active one checked; a row of the tree's (TREE-2.5); and the sidebar header's ⋯
- * menu (TREE-2.7), under its button. `relative` offers **Copy Relative Path**, for a document in the open folder.
+ * menu (TREE-2.7), under its button; and the ☰ button's menu, every item of **File**, **View** and **Go**, at `x`
+ * and `y` (APP-3.5). `relative` offers **Copy Relative Path**, for a document in the open folder.
  */
 export type ContextMenu =
     | { kind: 'document'; selection: boolean; link: boolean; diagram: boolean }
@@ -258,7 +259,8 @@ export type ContextMenu =
     | { kind: 'tab'; pinned: boolean; others: boolean; right: boolean; relative: boolean }
     | { kind: 'tabList'; names: string[]; active: number | null; x: number; y: number }
     | { kind: 'treeRow'; document: boolean }
-    | { kind: 'folderMenu'; x: number; y: number };
+    | { kind: 'folderMenu'; x: number; y: number }
+    | { kind: 'appMenu'; x: number; y: number };
 
 /** Opens a context menu at the pointer. The item chosen comes through {@link onMenu}. */
 export function showContextMenu(menu: ContextMenu): Promise<void> {

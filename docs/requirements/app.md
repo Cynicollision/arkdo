@@ -31,7 +31,7 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 | APP-3.2 | Every action shall be reachable from the keyboard. The tabs, the tree, Home, the find bar, the search results and dialogs shall all be usable without a mouse. | Planned |
 | APP-3.3 | Ctrl + mouse wheel shall zoom the document, and the mouse's back and forward buttons shall go back and forward through the window's history (TAB-5.3). | Implemented |
 | APP-3.4 | On the Mac, shortcuts shall use ⌘ in place of Ctrl, **Preferences…** shall be **Settings…** (⌘,) in the app menu with **About Arkdo** and **Quit**, and Back and Forward shall be ⌘[ and ⌘]. | Planned |
-| APP-3.5 | On Windows, the menus shall be the system's own menu bar, under the system's title bar, with access keys (Alt+F opens **File**) (owner, 2026-11-29, was APP-Q1). | Implemented |
+| APP-3.5 | On Windows, the window shall have the system's own title bar and no menu bar. A ☰ button opens one native menu with every item of **File**, **View** and **Go** (APP-3.1), in groups split by lines, File's first and **Exit** last, each item with an access key of its own. It starts the sidebar's header while the sidebar shows, and otherwise the status bar, which then always shows; Home has it at its top left. Alt or F10 opens it (owner, 2026-12-04, was the menu bar from APP-Q1). | Implemented |
 
 ## APP-4 It never freezes or goes blank
 

@@ -1,8 +1,9 @@
 //! The open folder (FILE-4, FILE-5, FILE-6.2): walking it for its documents, and watching it for changes.
 //!
 //! The walk runs off the window's thread and hands over what it finds in batches, so the tree fills in as it goes
-//! (FILE-5.1). It skips `.git` and `node_modules` (TREE-1.3), folders it can't read and links (FILE-5.5), and keeps
-//! only documents. It can be stopped (FILE-5.2), and stops by itself after visiting [`FOLDER_LIMIT`] folders (FILE-5.4).
+//! (FILE-5.1). It skips `.git`, `.claude` and `node_modules` (TREE-1.3), folders it can't read and links (FILE-5.5),
+//! and keeps only documents. It can be stopped (FILE-5.2), and stops by itself after visiting [`FOLDER_LIMIT`]
+//! folders (FILE-5.4).
 //!
 //! The watcher is one recursive watcher on the folder. Each change is reported by whether its path is there now: a
 //! document there is added, a folder that arrived there (created, or moved or renamed in) is walked for its
@@ -56,7 +57,9 @@ pub enum ScanEnd {
 
 /// The folders the tree never shows or walks into (TREE-1.3).
 pub fn is_skipped(name: &OsStr) -> bool {
-    same_name(name, OsStr::new(".git")) || same_name(name, OsStr::new("node_modules"))
+    [".git", ".claude", "node_modules"]
+        .iter()
+        .any(|skipped| same_name(name, OsStr::new(skipped)))
 }
 
 /// Walks the folder at `root` for its documents, calling `on_found` with each batch found and the count so far,
@@ -445,9 +448,15 @@ mod tests {
     }
 
     #[test]
-    fn tree_1_3_skips_git_and_node_modules_but_not_other_dot_folders() {
+    fn tree_1_3_skips_git_claude_and_node_modules_but_not_other_dot_folders() {
         let dir = tempfile::tempdir().expect("dir");
         write(dir.path(), ".git/notes.md");
+        write(dir.path(), ".claude/skills/a/SKILL.md");
+        write(dir.path(), "app/.claude/notes.md");
+        // Names are compared ignoring case where the system does (`watch::same_name`).
+        if cfg!(any(target_os = "windows", target_os = "macos")) {
+            write(dir.path(), "docs/.Claude/notes.md");
+        }
         write(dir.path(), "node_modules/a/README.md");
         write(dir.path(), "app/node_modules/b/README.md");
         write(dir.path(), ".github/CONTRIBUTING.md");

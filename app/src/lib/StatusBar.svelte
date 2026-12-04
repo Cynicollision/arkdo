@@ -1,10 +1,12 @@
 <!--
-    The status bar under the document (M01-design.md, Status bar): the document's full path, which a click copies
+    The status bar under the document (M01-design.md, Status bar): where the window has no menu bar and no sidebar, the
+    ☰ button that opens the app's menus (APP-3.5); the document's full path, which a click copies
     (APP-2.2) and a right-click offers a menu for (APP-2.3); where a hovered link goes, in its place (APP-2.4); and
     the zoom when it isn't 100%, which a click resets (APP-2.5).
 -->
 <script lang="ts">
     import { onDestroy } from 'svelte';
+    import MenuButton from './MenuButton.svelte';
 
     let {
         path,
@@ -13,8 +15,10 @@
         oncopy,
         onpathmenu,
         onresetzoom,
+        onappmenu,
     }: {
-        path: string;
+        /** The active document's path, if a document is shown. */
+        path: string | undefined;
         /** Where the hovered link goes, if one is. */
         link: string | undefined;
         zoom: number;
@@ -22,6 +26,8 @@
         oncopy: () => Promise<void>;
         onpathmenu: () => void;
         onresetzoom: () => void;
+        /** Opens the app's menus, from the ☰ button the bar starts with. */
+        onappmenu?: (x: number, y: number) => void;
     } = $props();
 
     /** How long **Copied** shows: a little over a second. */
@@ -49,10 +55,13 @@
     onDestroy(() => clearTimeout(timer));
 </script>
 
-<footer class="status-bar">
+<footer class="status-bar" class:with-menu={onappmenu !== undefined}>
+    {#if onappmenu}
+        <MenuButton onopen={onappmenu} above compact />
+    {/if}
     {#if link !== undefined}
         <span class="link" role="status">{link}</span>
-    {:else}
+    {:else if path !== undefined}
         <button
             type="button"
             class="path"
@@ -66,7 +75,7 @@
             <span class="copied" role="status">Copied</span>
         {/if}
     {/if}
-    {#if zoom !== 100}
+    {#if zoom !== 100 && path !== undefined}
         <button type="button" class="zoom" title="Reset the zoom to 100%" onclick={onresetzoom}>{zoom}%</button>
     {/if}
 </footer>
@@ -83,6 +92,11 @@
         color: var(--ui-muted);
         background: var(--ui-surface);
         border-top: 1px solid var(--ui-border);
+    }
+
+    .with-menu {
+        gap: 4px;
+        padding-left: 2px;
     }
 
     button {
