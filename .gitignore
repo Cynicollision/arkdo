@@ -6,3 +6,5 @@ __screenshots__/
 .vitest/
 test-results/
 *.log
+# Agents' throwaway checkouts of this repository.
+.claude/worktrees/

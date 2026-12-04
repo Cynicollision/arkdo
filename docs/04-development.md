@@ -52,7 +52,7 @@ Run before opening a PR. CI runs the same on every PR.
 | `npm run format:check` | Prettier (`npm run format` fixes it) |
 | `npm run lint` | ESLint, with TypeScript and Svelte rules |
 | `npm run typecheck` | `tsc` for the renderer and `svelte-check` for the app |
-| `npm test` | Vitest: the renderer in Node, Chromium and WebKit, and the app in Chromium and WebKit ([05-testing.md](05-testing.md)) |
+| `npm test` | Vitest: the renderer in Node, Chromium and WebKit, the app in Chromium and WebKit ([05-testing.md](05-testing.md)), and the repository's own tooling in Node (`tests/`) |
 | `npm run rust:fmt` | `cargo fmt --check` |
 | `npm run rust:lint` | `clippy`, warnings as errors |
 | `npm run rust:test` | `cargo test` |
@@ -90,5 +90,6 @@ The folders are in [02-architecture.md](02-architecture.md), Repository layout. 
 - **Editing `diagrams.ts` while `npm run dev:web` is open** hot-reloads it beside the old copy, with a second diagrams' page, and diagrams stop redrawing. Reload the page.
 - **Vitest's browser mode rewrites dynamic imports** to go through a runner only the test's page has. The diagrams' page borrows it from its parent under test (`diagram-frame.ts`), or Mermaid can't load its kinds of diagram.
 - **Prettier leaves the renderer's fixtures alone** (`.prettierignore`), since their expected HTML is the renderer's exact output.
+- **Git, Prettier and ESLint leave `.claude/` alone** (`.gitignore`, `.prettierignore`, `eslint.config.js`), since agents make throwaway checkouts of the repository in `.claude/worktrees/`. `tests/ignores.test.ts` checks it.
 - **The dialog plugin is built without GTK** (`default-features = false` in `app/src-tauri/Cargo.toml`), since the GTK version its dialogs use clashes with Tauri's. Only Linux used it, and Linux isn't a target.
 - **The version is in three places:** `app/package.json` (Tauri reads it from there), `app/src-tauri/Cargo.toml` and `Cargo.lock`. A Rust test fails if the first two differ.

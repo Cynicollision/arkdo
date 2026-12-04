@@ -34,6 +34,7 @@ const SAMPLES: Readonly<Record<string, string>> = {
 };
 
 describe('VIEW-1.4 code highlighting', () => {
+    // It loads every sample's grammar and both themes, which takes about 5 s when the whole suite runs at once.
     test("one class serves both themes: GitHub's dark theme colors each class's tokens alike", async () => {
         const shiki = await createHighlighterCore({
             themes: [import('@shikijs/themes/github-light-default'), import('@shikijs/themes/github-dark-default')],
@@ -55,7 +56,7 @@ describe('VIEW-1.4 code highlighting', () => {
             }
         }
         expect([...mismatches]).toEqual([]);
-    });
+    }, 30_000);
 
     test('a known language is highlighted with classes, never inline styles', async () => {
         const { html } = await render('```js\nconst a = "b"; // c\n```');
