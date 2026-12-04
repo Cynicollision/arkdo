@@ -294,7 +294,9 @@
     let altAlone = false;
 
     function keydown(event: KeyboardEvent): void {
-        altAlone = menuButton && event.key === 'Alt' && !event.ctrlKey && !event.metaKey && !event.shiftKey;
+        // Held down, Alt repeats, which mustn't undo another key or a click cancelling it.
+        if (event.key !== 'Alt') altAlone = false;
+        else if (!event.repeat) altAlone = menuButton && !event.ctrlKey && !event.metaKey && !event.shiftKey;
         if (menuButton && event.key === 'F10' && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
             event.preventDefault();
             openAppMenu();
@@ -429,6 +431,7 @@
 <svelte:window
     onkeydown={keydown}
     onkeyup={keyup}
+    onblur={() => (altAlone = false)}
     oncontextmenu={contextmenu}
     onmousedown={mousedown}
     onmouseup={mouseup}

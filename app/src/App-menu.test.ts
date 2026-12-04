@@ -44,8 +44,10 @@ test.skipIf(isMac())('APP-3.5 the ☰ button starts the sidebar header with a fo
     const screen = await started({ startupPaths: [folder, path] });
     await expect.element(screen.getByRole('heading', { name: 'Readme' })).toBeVisible();
     expect(menuButtons()).toEqual(['header']);
-    await screen.getByRole('button', { name: 'Menu' }).click();
-    expect(lastMenu()).toMatchObject({ kind: 'appMenu' });
+    const button = screen.getByRole('button', { name: 'Menu' });
+    await button.click();
+    // In the header it opens under the button.
+    expect(lastMenu()).toMatchObject({ kind: 'appMenu', y: button.element().getBoundingClientRect().bottom });
 });
 
 test.skipIf(isMac())(
@@ -55,10 +57,10 @@ test.skipIf(isMac())(
         await expect.poll(menuButtons).toEqual(['footer']);
         // A folder with no tab has no path to show.
         expect(screen.container.querySelector('footer')?.textContent.trim()).toBe('');
-        await screen.getByRole('button', { name: 'Menu' }).click();
-        const footer = screen.container.querySelector('footer')?.getBoundingClientRect();
-        // It opens from the bar's top, so the system puts it above when it doesn't fit below.
-        expect(lastMenu()).toMatchObject({ kind: 'appMenu', y: footer?.top });
+        const button = screen.getByRole('button', { name: 'Menu' });
+        await button.click();
+        // It opens from the button's top, so the system puts it above when it doesn't fit below.
+        expect(lastMenu()).toMatchObject({ kind: 'appMenu', y: button.element().getBoundingClientRect().top });
     },
 );
 
@@ -79,9 +81,15 @@ test.skipIf(isMac())('APP-3.5 Alt and F10 open the menu', async () => {
     expect(lastMenu()).toMatchObject({ kind: 'appMenu' });
     expect(key('keydown', 'F10').defaultPrevented).toBe(true);
     expect(fakeContextMenus()).toHaveLength(2);
-    // Alt let go after another key, as in Alt+← for Back, opens nothing.
+    // Alt let go after another key, as in Alt+← for Back, opens nothing, even after Alt repeats while it's held.
     key('keydown', 'Alt', { altKey: true });
     key('keydown', 'ArrowLeft', { altKey: true });
+    key('keydown', 'Alt', { altKey: true, repeat: true });
+    key('keyup', 'Alt');
+    expect(fakeContextMenus()).toHaveLength(2);
+    // Nor does Alt let go after the window lost the focus while it was held, as with Alt+Tab.
+    key('keydown', 'Alt', { altKey: true });
+    window.dispatchEvent(new FocusEvent('blur'));
     key('keyup', 'Alt');
     expect(fakeContextMenus()).toHaveLength(2);
 });

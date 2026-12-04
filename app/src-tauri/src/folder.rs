@@ -376,7 +376,11 @@ mod tests {
         let dir = tempfile::tempdir().expect("dir");
         write(dir.path(), ".git/notes.md");
         write(dir.path(), ".claude/skills/a/SKILL.md");
-        write(dir.path(), "app/.Claude/notes.md");
+        write(dir.path(), "app/.claude/notes.md");
+        // Names are compared ignoring case where the system does (`watch::same_name`).
+        if cfg!(any(target_os = "windows", target_os = "macos")) {
+            write(dir.path(), "docs/.Claude/notes.md");
+        }
         write(dir.path(), "node_modules/a/README.md");
         write(dir.path(), "app/node_modules/b/README.md");
         write(dir.path(), ".github/CONTRIBUTING.md");
