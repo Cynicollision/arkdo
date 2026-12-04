@@ -112,12 +112,18 @@ test('TAB-2.1 TAB-2.2 TAB-2.3 a pinned tab moves to the pinned row, which shows 
     const screen = await started();
     expect(screen.getByRole('tablist', { name: 'Pinned tabs' }).query()).toBeNull();
     tabElement('a.md').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
-    expect(fakeContextMenus()).toEqual([{ kind: 'tab', pinned: false, others: true, right: true }]);
+    expect(fakeContextMenus()).toEqual([{ kind: 'tab', pinned: false, others: true, right: true, relative: false }]);
     await chooseFakeMenuItem('tab-pin');
     await expect.element(screen.getByRole('tablist', { name: 'Pinned tabs' })).toHaveTextContent('a.md');
     expect(screen.getByRole('button', { name: 'Close a.md' }).query()).toBeNull();
     tabElement('a.md').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
-    expect(fakeContextMenus().at(-1)).toEqual({ kind: 'tab', pinned: true, others: false, right: false });
+    expect(fakeContextMenus().at(-1)).toEqual({
+        kind: 'tab',
+        pinned: true,
+        others: false,
+        right: false,
+        relative: false,
+    });
     await chooseFakeMenuItem('tab-unpin');
     await expect.element(screen.getByRole('tablist', { name: 'Pinned tabs' })).not.toBeInTheDocument();
 });

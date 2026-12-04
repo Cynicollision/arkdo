@@ -162,6 +162,10 @@ export interface Settings {
     theme: Theme;
     /** The document's zoom, in percent: 50 to 300 in steps of 10 (VIEW-6.3). */
     zoom: number;
+    /** Whether the sidebar shows while a folder is open (TREE-2.6). */
+    sidebar: boolean;
+    /** The sidebar's width, in pixels: 160 to 600 (TREE-2.6). */
+    sidebarWidth: number;
 }
 
 /** The stored settings, and a note if the file couldn't be read, given the first time they're asked for (PREF-3.1). */
@@ -228,19 +232,33 @@ export type MenuItem =
     | 'tab-unpin'
     | 'tab-copy-path'
     | 'tab-reveal'
-    | `tab-list-${number}`;
+    | 'tab-copy-relative-path'
+    | `tab-list-${number}`
+    | 'copy-relative-path'
+    | 'show-sidebar'
+    | 'expand-all'
+    | 'collapse-all'
+    | 'rescan'
+    | 'folder-reveal'
+    | 'tree-open'
+    | 'tree-reveal'
+    | 'tree-copy-path'
+    | 'tree-copy-relative-path';
 
 /**
  * The context menus the core can show (APP-1.5): the document's (VIEW-6.4), with **Copy Source** on a diagram
  * (DIAG-4.3); the status bar path's (APP-2.3); a tab's (TAB-3), with **Close Others** and **Close to the Right**
- * greyed out when there's nothing to close; and the ▾ list of the unpinned row's tabs (TAB-1.8), under the button
- * at `x` and `y` in the window, with the active one checked.
+ * greyed out when there's nothing to close; the ▾ list of the unpinned row's tabs (TAB-1.8), under the button at `x`
+ * and `y` in the window, with the active one checked; a row of the tree's (TREE-2.5); and the sidebar header's ⋯
+ * menu (TREE-2.7), under its button. `relative` offers **Copy Relative Path**, for a document in the open folder.
  */
 export type ContextMenu =
     | { kind: 'document'; selection: boolean; link: boolean; diagram: boolean }
-    | { kind: 'path' }
-    | { kind: 'tab'; pinned: boolean; others: boolean; right: boolean }
-    | { kind: 'tabList'; names: string[]; active: number | null; x: number; y: number };
+    | { kind: 'path'; relative: boolean }
+    | { kind: 'tab'; pinned: boolean; others: boolean; right: boolean; relative: boolean }
+    | { kind: 'tabList'; names: string[]; active: number | null; x: number; y: number }
+    | { kind: 'treeRow'; document: boolean }
+    | { kind: 'folderMenu'; x: number; y: number };
 
 /** Opens a context menu at the pointer. The item chosen comes through {@link onMenu}. */
 export function showContextMenu(menu: ContextMenu): Promise<void> {
@@ -251,7 +269,7 @@ export function showContextMenu(menu: ContextMenu): Promise<void> {
 export interface MenuState {
     /** A document is open, for **Close Tab**, **Reveal in File Explorer** and the tab items (FILE-7.1, TAB-4). */
     documentOpen: boolean;
-    /** A folder is open, for **Close Folder** (FILE-2.3). */
+    /** A folder is open, for **Close Folder**, **Show Sidebar**, **Expand All** and **Collapse All** (FILE-2.3, TREE-2). */
     folderOpen: boolean;
     /** More than one tab is open, for **Next Tab** and **Previous Tab** (TAB-4.2). */
     severalTabs: boolean;
@@ -272,10 +290,21 @@ export function onMenu(handler: (item: MenuItem) => void): Promise<UnlistenFn> {
     return listen<MenuItem>('menu', (event) => handler(event.payload));
 }
 
-/** Files dropped on the window (FILE-3.1). */
-export async function onDrop(handler: (paths: string[]) => void): Promise<UnlistenFn> {
+/** Files dragged over the window, then dropped on it (FILE-3.1) or taken away again (FILE-3.5). */
+export interface DragHandlers {
+    /** Something was dragged over the window: these paths. */
+    enter: (paths: string[]) => void;
+    /** It was dropped. */
+    drop: (paths: string[]) => void;
+    /** It left the window without being dropped. */
+    leave: () => void;
+}
+
+export async function onDrag({ enter, drop, leave }: DragHandlers): Promise<UnlistenFn> {
     return await getCurrentWebview().onDragDropEvent((event) => {
-        if (event.payload.type === 'drop') handler(event.payload.paths);
+        if (event.payload.type === 'enter') enter(event.payload.paths);
+        else if (event.payload.type === 'drop') drop(event.payload.paths);
+        else if (event.payload.type === 'leave') leave();
     });
 }
 

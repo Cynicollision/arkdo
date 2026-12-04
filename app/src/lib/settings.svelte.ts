@@ -16,6 +16,16 @@ export const ZOOM_MIN = 50;
 export const ZOOM_MAX = 300;
 export const ZOOM_STEP = 10;
 
+/** The sidebar's limits and default width, in pixels (TREE-2.6). */
+export const SIDEBAR_MIN = 160;
+export const SIDEBAR_MAX = 600;
+export const SIDEBAR_DEFAULT = 260;
+
+/** A sidebar width in whole pixels, within its limits. */
+export function sidebarWidth(width: number): number {
+    return Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, Math.round(width)));
+}
+
 export class Settings {
     /** Whether a document's images from the web load (VIEW-4.1). */
     webImages = $state<WebImages>('ask');
@@ -25,6 +35,10 @@ export class Settings {
     theme = $state<Theme>('system');
     /** The document's zoom, in percent (VIEW-6.3). */
     zoom = $state(100);
+    /** Whether the sidebar shows while a folder is open (TREE-2.6). */
+    sidebar = $state(true);
+    /** The sidebar's width, in pixels (TREE-2.6). */
+    sidebarWidth = $state(SIDEBAR_DEFAULT);
 
     /** Reads the stored settings. Resolves to a note if the file couldn't be read and the defaults are used (PREF-3.1). */
     async load(): Promise<string | undefined> {
@@ -33,6 +47,8 @@ export class Settings {
         this.width = settings.width;
         this.theme = settings.theme;
         this.zoom = settings.zoom;
+        this.sidebar = settings.sidebar;
+        this.sidebarWidth = settings.sidebarWidth;
         return note ?? undefined;
     }
 
@@ -52,6 +68,18 @@ export class Settings {
     async setTheme(value: Theme): Promise<void> {
         this.theme = value;
         await this.#store({ theme: value });
+    }
+
+    /** **View → Show Sidebar** (TREE-2.6). */
+    async setSidebar(shown: boolean): Promise<void> {
+        this.sidebar = shown;
+        await this.#store({ sidebar: shown });
+    }
+
+    /** The sidebar's width, once its edge is dragged (TREE-2.6), kept within its limits. */
+    async setSidebarWidth(width: number): Promise<void> {
+        this.sidebarWidth = sidebarWidth(width);
+        await this.#store({ sidebarWidth: this.sidebarWidth });
     }
 
     /**

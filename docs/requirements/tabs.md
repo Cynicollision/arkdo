@@ -32,9 +32,9 @@ The row of open documents across the top, the separate row of pinned tabs above 
 
 | ID | Requirement | Status |
 |---|---|---|
-| TAB-3.1 | Right-clicking an unpinned tab shall offer **Close**, **Close Others**, **Close to the Right**, **Close All**, **Pin**, **Copy Path**, **Copy Relative Path** (when inside the folder) and **Reveal in File Explorer**. | Partial |
+| TAB-3.1 | Right-clicking an unpinned tab shall offer **Close**, **Close Others**, **Close to the Right**, **Close All**, **Pin**, **Copy Path**, **Copy Relative Path** (when inside the folder) and **Reveal in File Explorer**. | Implemented |
 | TAB-3.2 | **Close Others**, **Close to the Right** and **Close All** shall close only unpinned tabs, and shall only be offered on unpinned tabs. | Implemented |
-| TAB-3.3 | Right-clicking a pinned tab shall offer **Close**, **Unpin**, **Copy Path**, **Copy Relative Path** (when inside the folder) and **Reveal in File Explorer**. | Partial |
+| TAB-3.3 | Right-clicking a pinned tab shall offer **Close**, **Unpin**, **Copy Path**, **Copy Relative Path** (when inside the folder) and **Reveal in File Explorer**. | Implemented |
 
 ## TAB-4 Tabs work from the keyboard
 
@@ -57,7 +57,6 @@ Arkdo isn't a web browser: a tab keeps its document for as long as it's open, an
 
 ## Known gaps
 
-- **Copy Relative Path** comes with M01 T7b, so the tab menus don't have it yet (TAB-3.1, TAB-3.3).
 - **Closing the last tab with no folder open shows Open File…** until Home (M01 T8) (TAB-1.7). Pinned tabs come back with the session from M01 T8 (TAB-2.6).
 - **A tab is dragged with the pointer only.** From the keyboard, a tab is pinned or unpinned from its menu (Shift+F10), but not moved along its row.
 - **On the Mac, Next Tab and Previous Tab are ⌘Tab's keys** as the shortcut table maps Ctrl to ⌘, which the system takes for switching apps. The Mac's own keys for them are decided in M03.

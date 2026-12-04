@@ -50,7 +50,14 @@ let dialogs = 0;
 let title = '';
 let unreadable = new Map<string, string>();
 let delays = new Map<string, number>();
-const defaultSettings: Settings = { webImages: 'ask', width: '80', theme: 'system', zoom: 100 };
+const defaultSettings: Settings = {
+    webImages: 'ask',
+    width: '80',
+    theme: 'system',
+    zoom: 100,
+    sidebar: true,
+    sidebarWidth: 260,
+};
 let settings: Settings = { ...defaultSettings };
 let settingsNote: string | undefined;
 let settingsFail: string | undefined;

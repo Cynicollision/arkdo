@@ -28,6 +28,8 @@ const SHORTCUTS: readonly Shortcut[] = [
     { key: '+', shift: 'either', action: 'zoom-in' },
     { key: '-', shift: 'either', action: 'zoom-out' },
     { key: '0', action: 'actual-size' },
+    // Shows or hides the sidebar (TREE-2.6).
+    { key: 'b', action: 'show-sidebar' },
     // Selects the document only, not the window around it (VIEW-6.2).
     { key: 'a', action: 'select-all' },
     // The tabs (TAB-4).

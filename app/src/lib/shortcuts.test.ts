@@ -15,6 +15,11 @@ test('APP-3.1 Ctrl+Shift+O is Open Folder…', () => {
     expect(shortcutFor(press('O', { metaKey: true, shiftKey: true }), true)).toBe('open-folder');
 });
 
+test('TREE-2.6 Ctrl+B is Show Sidebar, ⌘B on the Mac', () => {
+    expect(shortcutFor(press('b', { ctrlKey: true }), false)).toBe('show-sidebar');
+    expect(shortcutFor(press('b', { metaKey: true }), true)).toBe('show-sidebar');
+});
+
 test('APP-3.4 ⌘O is Open File… on the Mac, and Ctrl+O isn’t', () => {
     expect(shortcutFor(press('o', { metaKey: true }), true)).toBe('open-file');
     expect(shortcutFor(press('o', { ctrlKey: true }), true)).toBeUndefined();

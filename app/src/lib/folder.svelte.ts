@@ -5,7 +5,7 @@
 import { SvelteSet } from 'svelte/reactivity';
 import type { FolderChanged, FolderScan, Found, ScanEnd } from './core.ts';
 import { isWindows, pathKey } from './tabs.ts';
-import { makeTree, noDocuments, partsKey, treeRows, withAdded, withRemoved } from './tree.ts';
+import { folderKeys, makeTree, noDocuments, partsKey, treeRows, withAdded, withRemoved } from './tree.ts';
 
 /** How the walk is going: running, with how many documents found so far, or how it ended (FILE-5). */
 export type ScanState = { state: 'scanning'; documents: number } | { state: ScanEnd; documents: number };
@@ -98,6 +98,21 @@ export class Folder {
         if (!parts) return;
         for (let depth = 1; depth < parts.length; depth++)
             this.expanded.add(partsKey(parts.slice(0, depth), this.#windows));
+    }
+
+    /** A path inside the folder relative to it, in forward slashes (TREE-2.5, TAB-3.1, APP-2.3), if it's inside. */
+    relativePath(path: string): string | undefined {
+        return this.partsOf(path)?.join('/');
+    }
+
+    /** **Expand All** (TREE-2.3). */
+    expandAll(): void {
+        for (const key of folderKeys(this.tree)) this.expanded.add(key);
+    }
+
+    /** **Collapse All** (TREE-2.3). */
+    collapseAll(): void {
+        this.expanded.clear();
     }
 
     /** Expands or collapses a folder (TREE-2.2). */

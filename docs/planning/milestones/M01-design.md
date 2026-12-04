@@ -47,7 +47,7 @@ Each was an open question, decided by the owner on 2026-11-29:
 
 ## Sidebar and tree
 
-- `--sidebar-width` (260 px) wide by default on `--ui-sidebar`, with a `--ui-border` line on its right. Its edge can be dragged (TREE-2.6).
+- `--sidebar-width` (260 px) wide by default on `--ui-sidebar`, with a `--ui-border` line on its right. Its edge can be dragged between 160 and 600 px, and shows a 2 px `--accent` line while it's hovered, dragged or focused (TREE-2.6).
 - **The header** is 36 px: the folder's name in semibold, then **Expand All**, **Collapse All** and a ⋯ menu with **Rescan** and **Reveal in File Explorer** (TREE-2.3, TREE-2.7), all 26 px icon buttons.
 - **Rows** are `--row-height` (24 px), indented 14 px a level, with a chevron for a folder and a file icon for a document, both in `--ui-muted`. Rows have `--radius` corners and 6 px of margin on each side. **The active document's row** (TREE-3.1) is `--ui-selected`, with a 3 px `--accent` bar at its left, as in Windows 11's own navigation.
 - **The foot** shows only while something is going on, above a `--ui-border` line, in `--ui-small` and `--ui-muted`:

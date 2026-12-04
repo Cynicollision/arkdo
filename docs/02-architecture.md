@@ -35,7 +35,8 @@ npm workspaces, plus one Rust crate inside the app (M01, decision 3). A Cargo wo
 | `app/src/lib/window-state.svelte.ts` | | The window's state: its tabs, in order with the pinned ones first, the active one, the closed ones to reopen, what each shows, and the history of what the window showed, each step with its place, for **Back** and **Forward** (TAB-5) | |
 | `app/src/lib/TabRows.svelte`, `tabs.ts` | | The pinned row and the tab row, with dragging by pointer events, since the window's file drop takes the webview's own drag and drop on Windows; and naming tabs whose files share a name | |
 | `app/src/document/` | | The document view: the render worker, resolving links and images against the document (`addresses.ts`, `images.ts`), patching a reload in place, keeping the reader's place, and drawing diagrams (`diagrams.ts`, in the hidden page `app/diagram.html`) with their expanded view (`DiagramView.svelte`) | morphdom, Mermaid |
-| `app/src/lib/folder.svelte.ts`, `tree.ts`, `Sidebar.svelte` | | The open folder: its documents as the core finds them, the tree made from them, which folders are expanded and how its walk is going; and the sidebar that shows it | |
+| `app/src/lib/folder.svelte.ts`, `tree.ts`, `Sidebar.svelte` | | The open folder: its documents as the core finds them, the tree made from them, which folders are expanded and how its walk is going; and the sidebar that shows it, with its keys, header and draggable edge | |
+| `app/src/lib/drop.ts`, `DropOverlay.svelte` | | What dropping what's dragged over the window will do, and the overlay that says so (FILE-3.5) | |
 | `app/src/lib/settings.svelte.ts` | | The settings, as the core stores them | |
 | `app/src/fake/` | | The fake core, which answers those commands when the front end runs in a browser or a test. The real app's bundle leaves it out | `@tauri-apps/api/mocks` |
 | `app/src-tauri/` | `arkdo` (crate) | The Rust core (`document.rs` reads, `watch.rs` watches a document, `folder.rs` walks and watches the open folder, `paths.rs` takes the paths to open, `menu.rs` builds the menu bar and context menus, `links.rs` opens links and lets images through, `settings.rs` stores the settings) and the Tauri configuration (`tauri.conf.json`: window, file associations, bundling, CSP; `capabilities/`: which commands the window may call) | Tauri 2, `notify`, `ignore`, the dialog and opener plugins |
@@ -92,7 +93,7 @@ A document is untrusted input, since the app opens whatever is double-clicked.
 
 | What | Where | Notes |
 |---|---|---|
-| Settings | `settings.json` in the app config folder | PREF; applied live; versioned. One that can't be read is moved to `settings.unreadable.json`. Holds the zoom too, which isn't in Preferences (VIEW-6.3) |
+| Settings | `settings.json` in the app config folder | PREF; applied live; versioned. One that can't be read is moved to `settings.unreadable.json`. Holds the zoom, and whether the sidebar shows and its width, too, which aren't in Preferences (VIEW-6.3, TREE-2.6) |
 | Recents and session | `session.json` | Recent folders and files (HOME-2); the last session's folder, tabs, pinned tabs, active tab, scroll places and tree expansion (HOME-3) |
 | Window size and place | `tauri-plugin-window-state` | |
 
@@ -104,7 +105,7 @@ The front end keeps the window's state (folder, tabs, tree) in one Svelte store 
 |---|---|---|
 | File opened from Explorer or Finder | Path arrives as a command-line argument. A second launch is caught by `tauri-plugin-single-instance` and its arguments are forwarded to the running app. | Path arrives as an Apple Event, Tauri's `RunEvent::Opened`, both at launch and while running. |
 | File associations | `bundle.fileAssociations`. The installer registers Arkdo for Open With. Windows itself asks the user to choose a default. | The same config becomes `CFBundleDocumentTypes` in `Info.plist`. |
-| Menus | The system's menu bar in the window, under its title bar (APP-3.5), built by the core (`menu.rs`), which sends the chosen item to the front end as a `menu` event. The core keeps **Width** and **Theme**'s checks and the zoom's greyed items in step with the settings itself. Context menus are native too (APP-1.5): the front end asks for one of the core's menus by kind (`show_context_menu`), so a document can't add items to them, and the item chosen comes as a `menu` event like the menu bar's | The system menu bar, with an app menu (About, Settings, Quit) |
+| Menus | The system's menu bar in the window, under its title bar (APP-3.5), built by the core (`menu.rs`), which sends the chosen item to the front end as a `menu` event. The core keeps **Width**, **Theme** and **Show Sidebar**'s checks and the zoom's greyed items in step with the settings itself. Context menus are native too (APP-1.5): the front end asks for one of the core's menus by kind (`show_context_menu`), so a document can't add items to them, and the item chosen comes as a `menu` event like the menu bar's | The system menu bar, with an app menu (About, Settings, Quit) |
 | Shortcuts | Ctrl | ⌘. The front end handles every shortcut from one table (`app/src/lib/shortcuts.ts`), since on Windows the webview takes key presses while it has focus and the menu's accelerators never see them. The menus show the same keys as `CmdOrCtrl` accelerators |
 | No windows open | The app quits | The app stays running, as Mac apps do |
 

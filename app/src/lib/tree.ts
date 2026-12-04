@@ -6,11 +6,12 @@
 import type { Found } from './core.ts';
 import { isWindows } from './tabs.ts';
 
-/** A document in the tree. */
+/** A document in the tree, with its path relative to the open folder, in forward slashes (TREE-2.5). */
 export interface TreeDocument {
     kind: 'document';
     name: string;
     path: string;
+    relative: string;
     key: string;
 }
 
@@ -18,6 +19,8 @@ export interface TreeDocument {
 export interface TreeFolder {
     kind: 'folder';
     name: string;
+    path: string;
+    relative: string;
     key: string;
     folders: TreeFolder[];
     documents: TreeDocument[];
@@ -40,9 +43,32 @@ export function partsKey(parts: readonly string[], windows = isWindows()): strin
     return parts.map((part) => (windows ? part.toLowerCase() : part)).join('/');
 }
 
+/**
+ * The path of the folder `depth` names down from the open folder, above a document there: the document's path with
+ * its last names taken off, each with the separator before it, whichever one that is.
+ */
+function pathAbove(path: string, parts: readonly string[], depth: number): string {
+    let above = path;
+    for (const name of parts.slice(depth).reverse()) above = above.slice(0, above.length - name.length - 1);
+    return above;
+}
+
+/** Every folder in the tree, by key, for **Expand All** (TREE-2.3). */
+export function folderKeys(root: TreeFolder): string[] {
+    const keys: string[] = [];
+    const add = (folder: TreeFolder) => {
+        for (const inner of folder.folders) {
+            keys.push(inner.key);
+            add(inner);
+        }
+    };
+    add(root);
+    return keys;
+}
+
 /** Makes the tree from the folder's documents. */
 export function makeTree(documents: Iterable<Found>, windows = isWindows()): TreeFolder {
-    const root: TreeFolder = { kind: 'folder', name: '', key: '', folders: [], documents: [] };
+    const root: TreeFolder = { kind: 'folder', name: '', path: '', relative: '', key: '', folders: [], documents: [] };
     const folders = new Map<string, TreeFolder>([['', root]]);
     for (const { path, parts } of documents) {
         let parent = root;
@@ -50,13 +76,27 @@ export function makeTree(documents: Iterable<Found>, windows = isWindows()): Tre
             const key = partsKey(parts.slice(0, depth), windows);
             let folder = folders.get(key);
             if (!folder) {
-                folder = { kind: 'folder', name: parts[depth - 1] ?? '', key, folders: [], documents: [] };
+                folder = {
+                    kind: 'folder',
+                    name: parts[depth - 1] ?? '',
+                    path: pathAbove(path, parts, depth),
+                    relative: parts.slice(0, depth).join('/'),
+                    key,
+                    folders: [],
+                    documents: [],
+                };
                 folders.set(key, folder);
                 parent.folders.push(folder);
             }
             parent = folder;
         }
-        parent.documents.push({ kind: 'document', name: parts.at(-1) ?? '', path, key: partsKey(parts, windows) });
+        parent.documents.push({
+            kind: 'document',
+            name: parts.at(-1) ?? '',
+            path,
+            relative: parts.join('/'),
+            key: partsKey(parts, windows),
+        });
     }
     for (const folder of folders.values()) {
         folder.folders.sort(byName);
@@ -71,7 +111,8 @@ export function treeRows(root: TreeFolder, expanded: ReadonlySet<string>): TreeR
     const add = (folder: TreeFolder, depth: number) => {
         for (const inner of folder.folders) {
             const open = expanded.has(inner.key);
-            rows.push({ kind: 'folder', name: inner.name, key: inner.key, expanded: open, depth });
+            const { name, path, relative, key } = inner;
+            rows.push({ kind: 'folder', name, path, relative, key, expanded: open, depth });
             if (open) add(inner, depth + 1);
         }
         for (const document of folder.documents) rows.push({ ...document, depth });

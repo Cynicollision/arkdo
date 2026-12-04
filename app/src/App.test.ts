@@ -253,7 +253,7 @@ test('APP-2.3 right-clicking the path opens its menu, whose items copy and revea
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
     const screen = await opened();
     await screen.getByRole('button', { name: path }).click({ button: 'right' });
-    expect(fakeContextMenus()).toEqual([{ kind: 'path' }]);
+    expect(fakeContextMenus()).toEqual([{ kind: 'path', relative: false }]);
     await chooseFakeMenuItem('copy-path');
     expect(writeText).toHaveBeenCalledWith(path);
     await chooseFakeMenuItem('reveal-path');

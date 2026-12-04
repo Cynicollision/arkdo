@@ -20,11 +20,11 @@ The sidebar's tree of the open folder's Markdown files, how the user moves aroun
 |---|---|---|
 | TREE-2.1 | Clicking a document shall open it in a tab, or switch to its tab if it's already open. | Implemented |
 | TREE-2.2 | Clicking a folder shall expand or collapse it. | Implemented |
-| TREE-2.3 | **Expand All** and **Collapse All** shall be buttons in the sidebar's header and items in the View menu. | Planned |
-| TREE-2.4 | With the tree focused: ↑ and ↓ move, → expands or moves into a folder, ← collapses or moves to the parent, Enter opens a document, and typing a name's first letters jumps to it. | Planned |
-| TREE-2.5 | Right-clicking a document shall offer **Open**, **Reveal in File Explorer**, **Copy Path** and **Copy Relative Path**. Right-clicking a folder shall offer **Reveal in File Explorer**, **Copy Path** and **Copy Relative Path**. | Planned |
-| TREE-2.6 | The sidebar can be hidden and shown (**View → Show Sidebar**, Ctrl+B) and resized by dragging its edge. Both are remembered. | Planned |
-| TREE-2.7 | The sidebar's header menu shall offer **Rescan**, which reads the folder again from scratch, and **Reveal in File Explorer** for the folder. | Planned |
+| TREE-2.3 | **Expand All** and **Collapse All** shall be buttons in the sidebar's header and items in the View menu. | Implemented |
+| TREE-2.4 | With the tree focused: ↑ and ↓ move, → expands or moves into a folder, ← collapses or moves to the parent, Enter opens a document, and typing a name's first letters jumps to it. | Implemented |
+| TREE-2.5 | Right-clicking a document shall offer **Open**, **Reveal in File Explorer**, **Copy Path** and **Copy Relative Path**. Right-clicking a folder shall offer **Reveal in File Explorer**, **Copy Path** and **Copy Relative Path**. | Implemented |
+| TREE-2.6 | The sidebar can be hidden and shown (**View → Show Sidebar**, Ctrl+B) and resized by dragging its edge. Both are remembered. | Implemented |
+| TREE-2.7 | The sidebar's header menu shall offer **Rescan**, which reads the folder again from scratch, and **Reveal in File Explorer** for the folder. | Implemented |
 
 ## TREE-3 It follows the active tab
 
@@ -36,4 +36,9 @@ The sidebar's tree of the open folder's Markdown files, how the user moves aroun
 ## Known gaps
 
 - **Which folders are expanded isn't remembered yet** (TREE-1.6). It's saved with the folder's session from M01 T8.
-- **The tree's keyboard, its menus, the header's buttons and menu, and hiding and resizing the sidebar** come with M01 T7b (TREE-2.3 to TREE-2.7). Until then, a row is a button that Tab reaches.
+
+## Notes
+
+- **The tree's keys** follow WAI-ARIA's tree pattern: Tab reaches one row, the active document's or the one last moved to, and Home and End go to the first and last rows. What's typed to jump is forgotten after half a second (TREE-2.4).
+- **The sidebar is 160 to 600 pixels wide.** Its edge is also moved with ← and → once Tab reaches it (TREE-2.6).
+- **Copy Relative Path** uses forward slashes on every system (`docs/guide.md`), ready for a Markdown link (owner, 2026-12-03). **Copy Path** keeps the system's own form.
