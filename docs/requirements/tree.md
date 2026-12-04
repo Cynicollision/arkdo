@@ -6,20 +6,20 @@ The sidebar's tree of the open folder's Markdown files, how the user moves aroun
 
 | ID | Requirement | Status |
 |---|---|---|
-| TREE-1.1 | With a folder open, the sidebar shall show the folder's name as its header and the tree below it. | Planned |
-| TREE-1.2 | The tree shall show only documents (`.md`, `.markdown`), and only the folders that contain one at some depth. | Planned |
-| TREE-1.3 | The tree shall skip `.git` and `node_modules` folders. Other folders whose names start with a dot (`.github`) are shown like any other. | Planned |
-| TREE-1.4 | Each folder's contents shall be sorted folders first, then files, by name, ignoring case and with numbers in numeric order (`step-2` before `step-10`). | Planned |
-| TREE-1.5 | Names shall be shown as they are on disk, extension included. | Planned |
-| TREE-1.6 | When a folder is opened for the first time, its subfolders shall be collapsed. After that, which are expanded is remembered with the folder's session (HOME-3). | Planned |
-| TREE-1.7 | A folder with no documents shall show **No Markdown files in this folder.**, and keep watching for one. | Planned |
+| TREE-1.1 | With a folder open, the sidebar shall show the folder's name as its header and the tree below it. | Implemented |
+| TREE-1.2 | The tree shall show only documents (`.md`, `.markdown`), and only the folders that contain one at some depth. | Implemented |
+| TREE-1.3 | The tree shall skip `.git` and `node_modules` folders. Other folders whose names start with a dot (`.github`) are shown like any other. | Implemented |
+| TREE-1.4 | Each folder's contents shall be sorted folders first, then files, by name, ignoring case and with numbers in numeric order (`step-2` before `step-10`). | Implemented |
+| TREE-1.5 | Names shall be shown as they are on disk, extension included. | Implemented |
+| TREE-1.6 | When a folder is opened for the first time, its subfolders shall be collapsed. After that, which are expanded is remembered with the folder's session (HOME-3). | Partial |
+| TREE-1.7 | A folder with no documents shall show **No Markdown files in this folder.**, and keep watching for one. | Implemented |
 
 ## TREE-2 The user can move around it
 
 | ID | Requirement | Status |
 |---|---|---|
-| TREE-2.1 | Clicking a document shall open it in a tab, or switch to its tab if it's already open. | Planned |
-| TREE-2.2 | Clicking a folder shall expand or collapse it. | Planned |
+| TREE-2.1 | Clicking a document shall open it in a tab, or switch to its tab if it's already open. | Implemented |
+| TREE-2.2 | Clicking a folder shall expand or collapse it. | Implemented |
 | TREE-2.3 | **Expand All** and **Collapse All** shall be buttons in the sidebar's header and items in the View menu. | Planned |
 | TREE-2.4 | With the tree focused: ↑ and ↓ move, → expands or moves into a folder, ← collapses or moves to the parent, Enter opens a document, and typing a name's first letters jumps to it. | Planned |
 | TREE-2.5 | Right-clicking a document shall offer **Open**, **Reveal in File Explorer**, **Copy Path** and **Copy Relative Path**. Right-clicking a folder shall offer **Reveal in File Explorer**, **Copy Path** and **Copy Relative Path**. | Planned |
@@ -30,5 +30,10 @@ The sidebar's tree of the open folder's Markdown files, how the user moves aroun
 
 | ID | Requirement | Status |
 |---|---|---|
-| TREE-3.1 | When the active tab's document is in the folder, the tree shall highlight it, expanding its parent folders and scrolling it into view if needed. | Planned |
-| TREE-3.2 | When the active tab's document is outside the folder, nothing in the tree shall be highlighted. | Planned |
+| TREE-3.1 | When the active tab's document is in the folder, the tree shall highlight it, expanding its parent folders and scrolling it into view if needed. | Implemented |
+| TREE-3.2 | When the active tab's document is outside the folder, nothing in the tree shall be highlighted. | Implemented |
+
+## Known gaps
+
+- **Which folders are expanded isn't remembered yet** (TREE-1.6). It's saved with the folder's session from M01 T8.
+- **The tree's keyboard, its menus, the header's buttons and menu, and hiding and resizing the sidebar** come with M01 T7b (TREE-2.3 to TREE-2.7). Until then, a row is a button that Tab reaches.

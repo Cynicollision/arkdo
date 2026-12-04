@@ -17,7 +17,7 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 
 | ID | Requirement | Status |
 |---|---|---|
-| APP-2.1 | The window title shall be `file.md — folder — Arkdo` when the active document is inside the open folder, `file.md — Arkdo` when it's outside or no folder is open, `folder — Arkdo` when a folder is open with no tab, and `Arkdo` on Home. | Partial |
+| APP-2.1 | The window title shall be `file.md — folder — Arkdo` when the active document is inside the open folder, `file.md — Arkdo` when it's outside or no folder is open, `folder — Arkdo` when a folder is open with no tab, and `Arkdo` on Home. | Implemented |
 | APP-2.2 | A status bar at the bottom shall show the active document's full path. Clicking the path shall copy it and briefly show **Copied**. | Implemented |
 | APP-2.3 | Right-clicking the path shall offer **Copy Path**, **Copy Relative Path** (when the file is inside the folder) and **Reveal in File Explorer** (FILE-7). | Partial |
 | APP-2.4 | While a link in the document is hovered, the status bar shall show where it goes, as a browser does. | Implemented |
@@ -88,6 +88,6 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 
 ## Known gaps
 
-- **The menus have only File, View and Go** (APP-3.1): **Open File…**, **Close Tab**, **Reveal in File Explorer** and **Exit**; the zoom, **Width** and **Theme**; and **Back**, **Forward**, **Next Tab**, **Previous Tab** and **Reopen Closed Tab**. The rest arrive with the tasks that build them, from M01 T7.
-- **The title has no folder** until folders open (M01 T7), so it's `file.md — Arkdo` or `Arkdo` (APP-2.1). Nor does the status bar's menu have **Copy Relative Path** yet (APP-2.3).
-- **Only reading and watching a document are off the main thread so far** (APP-4.1). Scanning a folder and searching come with M01 T7 and M02.
+- **The menus have only File, View and Go** (APP-3.1): **Open File…**, **Open Folder…**, **Close Tab**, **Close Folder**, **Reveal in File Explorer** and **Exit**; the zoom, **Width** and **Theme**; and **Back**, **Forward**, **Next Tab**, **Previous Tab** and **Reopen Closed Tab**. The rest arrive with the tasks that build them, from M01 T7b.
+- **The status bar's menu has no Copy Relative Path yet** (APP-2.3). It comes with M01 T7b.
+- **Searching isn't off the main thread yet,** since it isn't built (APP-4.1). Reading, watching and walking a folder are. Searching comes with M02.

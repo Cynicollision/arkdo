@@ -10,6 +10,9 @@ import type {
     AppInfo,
     DocumentChanged,
     DocumentText,
+    FolderChanged,
+    FolderScan,
+    Found,
     ImageAccess,
     PathKind,
     ContextMenu,
@@ -56,12 +59,22 @@ let revealed: string[] = [];
 let menus: ContextMenu[] = [];
 const noMenuState: MenuState = {
     documentOpen: false,
+    folderOpen: false,
     severalTabs: false,
     closedTabs: false,
     canGoBack: false,
     canGoForward: false,
 };
 let menuState: MenuState = { ...noMenuState };
+let emptyFolders = new Set<string>();
+let pickedFolder: string | undefined;
+let confirmAnswer = true;
+let folderQuestions: { path: string; current: string | null }[] = [];
+let holdScan = false;
+/** The folder open in the fake core, and the opening it was numbered with. */
+let openFolder: { path: string; id: number } | undefined;
+let startupAsked = false;
+let folderOpenings = 0;
 
 export interface FakeCoreOptions {
     /** The files on the fake disk, by path. */
@@ -76,6 +89,14 @@ export interface FakeCoreOptions {
     settingsNote?: string;
     /** Makes storing a setting fail with this reason. */
     settingsFail?: string;
+    /** Folders on the fake disk with no files in them. A folder with files in it is there anyway. */
+    folders?: string[];
+    /** What the folder dialog answers (FILE-2.2). */
+    pickFolder?: string;
+    /** What the questions before opening a folder are answered (FILE-3.3, FILE-5.3). Yes by default. */
+    confirmFolder?: boolean;
+    /** Keeps a folder's walk going after it has found everything, until it's stopped (FILE-5.2). */
+    holdScan?: boolean;
 }
 
 export function installFakeCore(options: FakeCoreOptions = {}): void {
@@ -99,6 +120,14 @@ export function installFakeCore(options: FakeCoreOptions = {}): void {
     revealed = [];
     menus = [];
     menuState = { ...noMenuState };
+    emptyFolders = new Set(options.folders ?? []);
+    pickedFolder = options.pickFolder;
+    confirmAnswer = options.confirmFolder ?? true;
+    folderQuestions = [];
+    holdScan = options.holdScan ?? false;
+    openFolder = undefined;
+    startupAsked = false;
+    folderOpenings = 0;
     mockWindows('main');
     mockConvertFileSrc('windows');
     mockIPC(answerLater, { shouldMockEvents: true });
@@ -144,6 +173,44 @@ export function fakeDialogsOpened(): number {
     return dialogs;
 }
 
+/**
+ * The questions asked before opening a folder: the folder, and the one it would replace (FILE-3.3, FILE-5.3). As in
+ * the core, there's one only when a folder would be replaced or the folder is a drive's root.
+ */
+export function fakeFolderQuestions(): readonly { path: string; current: string | null }[] {
+    return folderQuestions;
+}
+
+/** Whether the front end has asked for the paths it started with, which it does once it listens to the core. */
+export function fakeStarted(): boolean {
+    return startupAsked;
+}
+
+/** How many times a folder has been opened in the fake core, Rescan included. */
+export function fakeFolderOpenings(): number {
+    return folderOpenings;
+}
+
+/** The folder open in the fake core, if one is. */
+export function fakeOpenFolder(): string | undefined {
+    return openFolder?.path;
+}
+
+/** Deletes a folder and everything in it, as the file manager would. */
+export async function deleteFakeFolder(path: string): Promise<void> {
+    for (const file of [...files.keys()]) {
+        if (file.startsWith(`${path}\\`)) files.delete(file);
+    }
+    emptyFolders.delete(path);
+    if (!openFolder) return;
+    if (openFolder.path === path) {
+        await emitChange({ added: [], removed: [], exists: false });
+        return;
+    }
+    const parts = partsIn(openFolder.path, path);
+    if (parts) await emitChange({ added: [], removed: [parts], exists: null });
+}
+
 /** Writes a file on the fake disk, as an editor saving it would. */
 export async function setFakeFile(path: string, text: string | FakeFile): Promise<void> {
     files.set(path, typeof text === 'string' ? { text } : text);
@@ -178,6 +245,58 @@ export function fakeWatched(): ReadonlySet<string> {
 
 async function changed(path: string): Promise<void> {
     if (watched.has(path)) await emit('document-changed', { path, exists: files.has(path) } satisfies DocumentChanged);
+    const parts = openFolder && partsIn(openFolder.path, path);
+    if (!parts || !isMarkdown(path) || parts.some(isSkipped)) return;
+    if (files.has(path)) await emitChange({ added: [{ path, parts }], removed: [], exists: null });
+    else await emitChange({ added: [], removed: [parts], exists: null });
+}
+
+async function emitChange(change: Omit<FolderChanged, 'id'>): Promise<void> {
+    if (openFolder) await emit('folder-changed', { id: openFolder.id, ...change } satisfies FolderChanged);
+}
+
+/** The names from a folder down to a path inside it, or nothing for a path outside it. */
+function partsIn(folder: string, path: string): string[] | undefined {
+    const root = folder.replace(/\\+$/, '');
+    if (!path.toLowerCase().startsWith(`${root.toLowerCase()}\\`)) return undefined;
+    return path
+        .slice(root.length + 1)
+        .split('\\')
+        .filter((part) => part !== '');
+}
+
+/** The folders a walk skips, as the core's does (TREE-1.3). */
+function isSkipped(name: string): boolean {
+    return /^(\.git|node_modules)$/i.test(name);
+}
+
+/** The documents in a folder on the fake disk, as a walk finds them. */
+function documentsIn(path: string): Found[] {
+    return [...files.keys()].filter(isMarkdown).flatMap((file) => {
+        const parts = partsIn(path, file);
+        return parts && !parts.some(isSkipped) ? [{ path: file, parts }] : [];
+    });
+}
+
+/** Walks a folder on the fake disk, as the core does: its documents, in one batch, then how it ended. */
+function walkFolder(path: string, id: number): void {
+    const found = documentsIn(path);
+    setTimeout(() => {
+        void (async () => {
+            if (openFolder?.id !== id) return;
+            if (found.length > 0) {
+                await emit('folder-scan', { id, found, documents: found.length, end: null } satisfies FolderScan);
+            }
+            if (!holdScan && openFolder?.id === id) {
+                await emit('folder-scan', {
+                    id,
+                    found: [],
+                    documents: found.length,
+                    end: 'complete',
+                } satisfies FolderScan);
+            }
+        })();
+    }, 0);
 }
 
 function isMarkdown(path: string): boolean {
@@ -187,7 +306,9 @@ function isMarkdown(path: string): boolean {
 function kindOf(path: string): PathKind {
     if (files.has(path)) return isMarkdown(path) ? 'document' : 'other';
     if (path.endsWith('\\')) return kindOf(path.slice(0, -1));
-    if ([...files.keys()].some((file) => file.startsWith(`${path}\\`))) return 'folder';
+    if (emptyFolders.has(path)) return 'folder';
+    // Folders are compared without case, as on Windows.
+    if ([...files.keys()].some((file) => partsIn(path, file))) return 'folder';
     return 'missing';
 }
 
@@ -208,10 +329,39 @@ function answer(command: string, args: unknown): unknown {
         case 'app_info':
             return fakeAppInfo;
         case 'startup_paths':
+            startupAsked = true;
             return startup;
         case 'pick_documents':
             dialogs++;
             return picks;
+        case 'pick_folder':
+            dialogs++;
+            return pickedFolder ?? null;
+        case 'confirm_open_folder': {
+            const { current } = args as { current: string | null };
+            if (current === null && !/^[a-z]:\\?$/i.test(path ?? '')) return true;
+            folderQuestions.push({ path: path ?? '', current });
+            return confirmAnswer;
+        }
+        case 'open_folder': {
+            const { id } = args as { id: number };
+            if (path === undefined || kindOf(path) !== 'folder') throw 'The folder was not found';
+            openFolder = { path, id };
+            folderOpenings++;
+            walkFolder(path, id);
+            return false;
+        }
+        case 'stop_folder_scan': {
+            const open = openFolder;
+            if (open && holdScan) {
+                const documents = documentsIn(open.path).length;
+                void emit('folder-scan', { id: open.id, found: [], documents, end: 'stopped' } satisfies FolderScan);
+            }
+            return null;
+        }
+        case 'close_folder':
+            openFolder = undefined;
+            return null;
         case 'inspect_paths':
             return (paths ?? []).map((path) => ({ path, kind: kindOf(path) }));
         case 'read_document': {

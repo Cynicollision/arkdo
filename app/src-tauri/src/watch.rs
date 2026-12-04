@@ -1,4 +1,4 @@
-//! Watching an open document for changes (FILE-6.1, FILE-6.3).
+//! Watching an open document for changes (FILE-6.1, FILE-6.3), and whether the open folder itself is there (FILE-6.5).
 //!
 //! Each document gets a watcher on its own folder, not recursive, whose events are filtered to the document's name.
 //! Watching the folder rather than the file catches the ways editors save: writing in place, writing another file
@@ -15,7 +15,7 @@ use std::time::Duration;
 /// How long a burst of events is gathered before it's reported.
 const DEBOUNCE: Duration = Duration::from_millis(100);
 
-/// A document being watched. Dropping it stops the watching.
+/// A document, or the open folder itself, being watched. Dropping it stops the watching.
 pub struct FileWatcher {
     _debouncer: Debouncer<notify::RecommendedWatcher, RecommendedCache>,
 }
@@ -23,6 +23,25 @@ pub struct FileWatcher {
 /// Starts watching the document at `path` (absolute), calling `on_change` with whether the file exists after each
 /// change to it.
 pub fn watch_file(path: &Path, on_change: impl Fn(bool) + Send + 'static) -> Result<FileWatcher, notify::Error> {
+    watch_name(path, is_file, on_change)
+}
+
+/// Starts watching for the open folder at `path` (absolute) being deleted, moved or put back, from the folder above
+/// it, calling `on_change` with whether it's there after each change to it (FILE-6.5). A folder's own watcher can't
+/// see that on every system: on Windows, a folder being watched can't even be deleted until its watching stops.
+pub fn watch_folder_itself(
+    path: &Path,
+    on_change: impl Fn(bool) + Send + 'static,
+) -> Result<FileWatcher, notify::Error> {
+    watch_name(path, is_folder, on_change)
+}
+
+/// Watches the folder above `path` for changes to `path`'s name, calling `on_change` with `is_there(path)`.
+fn watch_name(
+    path: &Path,
+    is_there: fn(&Path) -> bool,
+    on_change: impl Fn(bool) + Send + 'static,
+) -> Result<FileWatcher, notify::Error> {
     let folder = path
         .parent()
         .ok_or_else(|| notify::Error::generic("a document's path has a folder"))?
@@ -41,7 +60,7 @@ pub fn watch_file(path: &Path, on_change: impl Fn(bool) + Send + 'static) -> Res
             .flat_map(|event| event.paths.iter())
             .any(|changed| changed.file_name().is_some_and(|changed| same_name(changed, &name)));
         if touched {
-            on_change(exists(&target));
+            on_change(is_there(&target));
         }
     })?;
     debouncer.watch(&folder, RecursiveMode::NonRecursive)?;
@@ -50,15 +69,23 @@ pub fn watch_file(path: &Path, on_change: impl Fn(bool) + Send + 'static) -> Res
 
 /// Whether the document is there. One that can't be looked at just now (locked, say) counts as there, so the read
 /// that follows retries it and says why it can't be read (VIEW-7.5), rather than calling it deleted.
-fn exists(path: &Path) -> bool {
+fn is_file(path: &Path) -> bool {
     match path.metadata() {
         Ok(meta) => meta.is_file(),
         Err(error) => error.kind() != std::io::ErrorKind::NotFound,
     }
 }
 
+/// Whether the folder is there, by the same rule.
+fn is_folder(path: &Path) -> bool {
+    match path.metadata() {
+        Ok(meta) => meta.is_dir(),
+        Err(error) => error.kind() != std::io::ErrorKind::NotFound,
+    }
+}
+
 /// File names are compared without case on Windows and the Mac, whose file systems ignore it by default.
-fn same_name(a: &OsStr, b: &OsStr) -> bool {
+pub fn same_name(a: &OsStr, b: &OsStr) -> bool {
     if cfg!(any(target_os = "windows", target_os = "macos")) {
         a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
     } else {
@@ -128,6 +155,24 @@ mod tests {
         fs::remove_file(&path).expect("delete");
         assert!(!settled(&changes));
         fs::write(&path, "back").expect("write");
+        assert!(settled(&changes));
+    }
+
+    #[test]
+    fn file_6_5_reports_the_folder_itself_deleted_and_put_back() {
+        let dir = tempfile::tempdir().expect("dir");
+        let folder = dir.path().join("docs");
+        fs::create_dir(&folder).expect("create");
+        let (sender, changes) = channel();
+        let _watcher = watch_folder_itself(&folder, move |exists| {
+            let _ = sender.send(exists);
+        })
+        .expect("watch");
+        thread::sleep(Duration::from_millis(200));
+        while changes.recv_timeout(Duration::from_millis(500)).is_ok() {}
+        fs::remove_dir(&folder).expect("delete");
+        assert!(!settled(&changes));
+        fs::create_dir(&folder).expect("create");
         assert!(settled(&changes));
     }
 

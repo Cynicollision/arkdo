@@ -57,7 +57,7 @@ Arkdo isn't a web browser: a tab keeps its document for as long as it's open, an
 
 ## Known gaps
 
-- **Copy Relative Path** waits for folders (M01 T7), so the tab menus don't have it yet (TAB-3.1, TAB-3.3).
-- **Closing the last tab shows Open File…** until Home (M01 T8) and the folder with no tab (M01 T7) (TAB-1.7). Pinned tabs come back with the session from M01 T8 (TAB-2.6).
+- **Copy Relative Path** comes with M01 T7b, so the tab menus don't have it yet (TAB-3.1, TAB-3.3).
+- **Closing the last tab with no folder open shows Open File…** until Home (M01 T8) (TAB-1.7). Pinned tabs come back with the session from M01 T8 (TAB-2.6).
 - **A tab is dragged with the pointer only.** From the keyboard, a tab is pinned or unpinned from its menu (Shift+F10), but not moved along its row.
 - **On the Mac, Next Tab and Previous Tab are ⌘Tab's keys** as the shortcut table maps Ctrl to ⌘, which the system takes for switching apps. The Mac's own keys for them are decided in M03.

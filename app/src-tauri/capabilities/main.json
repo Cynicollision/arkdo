@@ -18,6 +18,11 @@
         "allow-allow-images",
         "allow-set-menu-state",
         "allow-show-context-menu",
+        "allow-open-folder",
+        "allow-stop-folder-scan",
+        "allow-close-folder",
+        "allow-pick-folder",
+        "allow-confirm-open-folder",
         "core:event:allow-listen",
         "core:event:allow-unlisten",
         "core:window:allow-set-title"

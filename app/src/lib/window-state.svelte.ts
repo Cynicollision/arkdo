@@ -4,7 +4,7 @@
  *
  * Each open document has a tab (TAB), which keeps it for as long as it's open: a link opens its document in a tab of
  * its own, or switches to the tab that has it (TAB-5.1). The window remembers what it showed, for **Back** and
- * **Forward** (TAB-5).
+ * **Forward** (TAB-5). It has at most one folder open (FILE-4.1), whose tree the sidebar shows (TREE).
  */
 import type { Target } from '../document/addresses.ts';
 import { prepareImages } from '../document/images.ts';
@@ -13,6 +13,12 @@ import { renderInWorker } from '../document/render-client.ts';
 import {
     allowImages,
     assetUrl,
+    closeFolder,
+    confirmOpenFolder,
+    openFolder,
+    stopFolderScan,
+    type FolderChanged,
+    type FolderScan,
     inspectPaths,
     isReadError,
     openLink,
@@ -25,6 +31,7 @@ import {
     type WebImages,
     type Width,
 } from './core.ts';
+import { Folder } from './folder.svelte.ts';
 import { Settings } from './settings.svelte.ts';
 import { pathKey } from './tabs.ts';
 
@@ -242,6 +249,8 @@ export class WindowState {
     /** The tabs in order: the pinned ones first, then the rest, which is also Ctrl+Tab's order (TAB-4.2). */
     tabs = $state<Tab[]>([]);
     active = $state<Tab>();
+    /** The folder open, if one is (FILE-4.1). */
+    folder = $state<Folder>();
     /** The most recently closed tab last (TAB-4.3). */
     closed = $state.raw<ClosedTab[]>([]);
     /** A one-line message about something that couldn't be opened (FILE-1.5). */
@@ -262,6 +271,11 @@ export class WindowState {
 
     /** Counts calls to `open` and links followed, so a link finishing late never replaces what opened since. */
     #opening = 0;
+    /**
+     * Numbers each opening of a folder, and each walk of it from scratch, so a folder asked for later wins over one
+     * still being asked about, and the core's events about an older one are told apart.
+     */
+    #folderOpening = 0;
 
     /**
      * What the window showed, oldest first, for **Back** and **Forward** (TAB-5). It lasts while the window is open
@@ -281,8 +295,18 @@ export class WindowState {
     pinnedTabs = $derived(this.tabs.filter((tab) => tab.pinned));
     unpinnedTabs = $derived(this.tabs.filter((tab) => !tab.pinned));
 
-    /** The window's title (APP-2.1). Folders come with M01 T7. */
-    title = $derived(this.document ? `${this.document.name} — Arkdo` : 'Arkdo');
+    /**
+     * The window's title (APP-2.1): the document and the folder when the document is in it, the document alone when
+     * it isn't or no folder is open, and the folder alone with no tab.
+     */
+    title = $derived.by(() => {
+        const document = this.document;
+        const folder = this.folder;
+        if (document && folder?.contains(document.path)) return `${document.name} — ${folder.name} — Arkdo`;
+        if (document) return `${document.name} — Arkdo`;
+        if (folder) return `${folder.name} — Arkdo`;
+        return 'Arkdo';
+    });
 
     constructor(settings: Settings = new Settings()) {
         this.settings = settings;
@@ -291,21 +315,25 @@ export class WindowState {
     /**
      * Opens what the app was given: from the command line, the file dialog or a drop. Each document opens in a tab,
      * in order, and the last becomes active (TAB-1.4). If something else opened while these were looked at, they
-     * open behind it, still in order, and leave its notice alone. Anything else is refused with a notice
-     * (FILE-1.5). Folders open from T7.
+     * open behind it, still in order, and leave its notice alone. A folder opens as the folder (FILE-1.3, FILE-3.2),
+     * but two or more open none of them (FILE-3.4). Anything else is refused with a notice (FILE-1.5).
      */
     async open(paths: string[]): Promise<void> {
         if (paths.length === 0) return;
         const opening = ++this.#opening;
         const inspected = await inspectPaths(paths);
         const latest = opening === this.#opening;
+        const folders = inspected.filter(({ kind }) => kind === 'folder');
         if (latest) {
             const missing = inspected.find(({ kind }) => kind === 'missing');
-            if (inspected.some(({ kind }) => kind === 'other')) {
+            if (folders.length > 1) this.notice = 'Only one folder can be open at a time.';
+            else if (inspected.some(({ kind }) => kind === 'other')) {
                 this.notice = 'Arkdo opens Markdown files (.md, .markdown)';
             } else if (missing) this.notice = `File not found: ${missing.path}`;
             else this.notice = undefined;
         }
+        const [folder] = folders;
+        const openingFolder = folder && folders.length === 1 ? this.openFolder(folder.path) : undefined;
         let at = this.#newTabIndex();
         const loads = inspected
             .filter(({ kind }) => kind === 'document')
@@ -315,7 +343,88 @@ export class WindowState {
                 if (opened) at++;
                 return load;
             });
-        await Promise.all(loads);
+        await Promise.all([...loads, openingFolder]);
+    }
+
+    /**
+     * Opens a folder (FILE-4). The folder already open stays as it is (FILE-4.3). Replacing another asks first
+     * (FILE-3.3), and so does a drive's root or the home folder (FILE-5.3). The new one replaces the old one, whose
+     * tabs close, pinned ones too (FILE-4.2), and is walked in the background (FILE-5.1).
+     */
+    async openFolder(path: string): Promise<void> {
+        if (this.folder && pathKey(this.folder.path).replace(/[\\/]+$/, '') === pathKey(path).replace(/[\\/]+$/, '')) {
+            return;
+        }
+        const opening = ++this.#folderOpening;
+        const go = await confirmOpenFolder(path, this.folder?.path).catch((error: unknown) => {
+            this.notice = `The folder couldn't be opened: ${String(error)}`;
+            return false;
+        });
+        if (!go || opening !== this.#folderOpening) return;
+        this.#closeTabsIn(this.folder);
+        const folder = new Folder(path);
+        this.folder = folder;
+        await this.#walk(folder);
+    }
+
+    /** Walks the folder from scratch, as a new opening in the core. */
+    async #walk(folder: Folder): Promise<void> {
+        const id = ++this.#folderOpening;
+        folder.restart(id);
+        try {
+            const polling = await openFolder(folder.path, id);
+            if (folder.id === id) folder.polling = polling;
+        } catch (error) {
+            if (folder.id !== id) return;
+            folder.scan = { state: 'stopped', documents: 0 };
+            this.notice = `The folder couldn't be read: ${String(error)}`;
+        }
+    }
+
+    /** **Rescan**: walks the open folder again from scratch (FILE-5.2). */
+    async rescan(): Promise<void> {
+        if (this.folder) await this.#walk(this.folder);
+    }
+
+    /** **Stop**: the walk ends, keeping what it found (FILE-5.2). */
+    async stopScan(): Promise<void> {
+        await stopFolderScan().catch(() => undefined);
+    }
+
+    /**
+     * **Close Folder**: closes the folder and the tabs of the documents inside it. Tabs of documents outside it stay
+     * (FILE-2.3).
+     */
+    async closeFolder(): Promise<void> {
+        const folder = this.folder;
+        if (!folder) return;
+        // A folder still being asked about doesn't open after this.
+        this.#folderOpening++;
+        this.#closeTabsIn(folder);
+        this.folder = undefined;
+        await closeFolder().catch(() => undefined);
+    }
+
+    /** Closes the tabs of the documents inside a folder, pinned ones too (FILE-4.2). */
+    #closeTabsIn(folder: Folder | undefined): void {
+        if (folder) this.#close(this.tabs.filter((tab) => folder.contains(tab.document.path)));
+    }
+
+    /** What the open folder's walk found, or how it ended. */
+    scanned(scan: FolderScan): void {
+        if (this.folder?.id === scan.id) this.folder.scanned(scan);
+    }
+
+    /**
+     * Something changed in the open folder (FILE-6.2), or the folder itself was deleted or moved (FILE-6.5). A folder
+     * that comes back is walked again, since its watching ended with it.
+     */
+    folderChanged(change: FolderChanged): void {
+        const folder = this.folder;
+        if (folder?.id !== change.id) return;
+        folder.changed(change);
+        if (change.exists === false) folder.gone = true;
+        else if (change.exists === true && folder.gone) void this.#walk(folder);
     }
 
     /** The tab that has this file open, if one does (FILE-1.4). */

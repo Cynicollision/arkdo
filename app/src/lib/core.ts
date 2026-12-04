@@ -73,6 +73,75 @@ export function inspectPaths(paths: string[]): Promise<{ path: string; kind: Pat
     return invoke('inspect_paths', { paths });
 }
 
+/** A document found in the open folder: its path, and the names from the folder down to it, its own last. */
+export interface Found {
+    path: string;
+    parts: string[];
+}
+
+/** How a folder's walk ended: it visited every folder, it was stopped (FILE-5.2), or it reached the limit (FILE-5.4). */
+export type ScanEnd = 'complete' | 'stopped' | 'limit';
+
+/** What the open folder's walk found, and how many documents so far; or, as its last word, how it ended. */
+export interface FolderScan {
+    /** The opening it belongs to, as {@link openFolder} numbered it. */
+    id: number;
+    found: Found[];
+    documents: number;
+    end: ScanEnd | null;
+}
+
+/**
+ * What changed in the open folder (FILE-6.2): documents added, and paths removed by their names from the folder down,
+ * with whatever was under them; or whether the folder itself is there (FILE-6.5), when `exists` isn't null.
+ */
+export interface FolderChanged {
+    id: number;
+    added: Found[];
+    removed: string[][];
+    exists: boolean | null;
+}
+
+/**
+ * Opens a folder in the core, numbered `id`: it's watched, and walked in the background, its documents coming through
+ * {@link onFolderScan} (FILE-5.1). The folder open before is closed. Resolves to whether the system can't watch it,
+ * so it's checked every 2 seconds instead (FILE-6.6).
+ */
+export function openFolder(path: string, id: number): Promise<boolean> {
+    return invoke<boolean>('open_folder', { path, id });
+}
+
+/** **Stop**: the walk ends, keeping what it found (FILE-5.2). */
+export function stopFolderScan(): Promise<void> {
+    return invoke('stop_folder_scan');
+}
+
+/** Closes the open folder in the core: its walk and its watching stop. */
+export function closeFolder(): Promise<void> {
+    return invoke('close_folder');
+}
+
+/** The system's folder dialog (FILE-2.2). Resolves to nothing when it's cancelled. */
+export function pickFolder(): Promise<string | null> {
+    return invoke<string | null>('pick_folder');
+}
+
+/**
+ * Asks, in the system's dialogs, what opening this folder needs asked first: whether to replace `current` (FILE-3.3),
+ * and whether to open a drive's root or the home folder (FILE-5.3). Resolves to whether to go ahead.
+ */
+export function confirmOpenFolder(path: string, current: string | undefined): Promise<boolean> {
+    return invoke<boolean>('confirm_open_folder', { path, current: current ?? null });
+}
+
+export function onFolderScan(handler: (scan: FolderScan) => void): Promise<UnlistenFn> {
+    return listen<FolderScan>('folder-scan', (event) => handler(event.payload));
+}
+
+export function onFolderChanged(handler: (change: FolderChanged) => void): Promise<UnlistenFn> {
+    return listen<FolderChanged>('folder-changed', (event) => handler(event.payload));
+}
+
 /** The system's file dialog, filtered to Markdown (FILE-2.1). Resolves to nothing when it's cancelled. */
 export function pickDocuments(): Promise<string[]> {
     return invoke<string[]>('pick_documents');
@@ -131,6 +200,8 @@ export function assetUrl(path: string): string {
 /** The menu items that the front end handles, the context menus' included, by id (`src-tauri/src/menu.rs`). */
 export type MenuItem =
     | 'open-file'
+    | 'open-folder'
+    | 'close-folder'
     | 'reveal'
     | 'zoom-in'
     | 'zoom-out'
@@ -180,6 +251,8 @@ export function showContextMenu(menu: ContextMenu): Promise<void> {
 export interface MenuState {
     /** A document is open, for **Close Tab**, **Reveal in File Explorer** and the tab items (FILE-7.1, TAB-4). */
     documentOpen: boolean;
+    /** A folder is open, for **Close Folder** (FILE-2.3). */
+    folderOpen: boolean;
     /** More than one tab is open, for **Next Tab** and **Previous Tab** (TAB-4.2). */
     severalTabs: boolean;
     /** A closed tab can be reopened (TAB-4.3). */
