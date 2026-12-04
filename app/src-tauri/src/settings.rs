@@ -77,6 +77,16 @@ pub fn is_zoom(zoom: u16) -> bool {
     (ZOOM_MIN..=ZOOM_MAX).contains(&zoom) && zoom.is_multiple_of(10)
 }
 
+/// The sidebar's width, in logical pixels, as its edge is dragged (TREE-2.6).
+pub const SIDEBAR_MIN: u16 = 160;
+pub const SIDEBAR_MAX: u16 = 600;
+pub const SIDEBAR_DEFAULT: u16 = 260;
+
+/// A sidebar width within [`SIDEBAR_MIN`] and [`SIDEBAR_MAX`].
+fn sidebar_width(width: u16) -> u16 {
+    width.clamp(SIDEBAR_MIN, SIDEBAR_MAX)
+}
+
 /// The settings as the front end sees them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -86,6 +96,10 @@ pub struct Settings {
     pub theme: Theme,
     /// Remembered as it's used, not a setting in Preferences (VIEW-6.3).
     pub zoom: u16,
+    /// Whether the sidebar shows while a folder is open, remembered as it's used (TREE-2.6).
+    pub sidebar: bool,
+    /// The sidebar's width, remembered as it's dragged (TREE-2.6).
+    pub sidebar_width: u16,
 }
 
 impl Default for Settings {
@@ -95,6 +109,8 @@ impl Default for Settings {
             width: Width::default(),
             theme: Theme::default(),
             zoom: ZOOM_DEFAULT,
+            sidebar: true,
+            sidebar_width: SIDEBAR_DEFAULT,
         }
     }
 }
@@ -107,6 +123,9 @@ pub struct SettingsChange {
     pub width: Option<Width>,
     pub theme: Option<Theme>,
     pub zoom: Option<u16>,
+    pub sidebar: Option<bool>,
+    /// Kept within [`SIDEBAR_MIN`] and [`SIDEBAR_MAX`].
+    pub sidebar_width: Option<u16>,
 }
 
 /// Why a change wasn't made.
@@ -182,11 +201,20 @@ impl Store {
             .and_then(|zoom| u16::try_from(zoom).ok())
             .filter(|&zoom| is_zoom(zoom))
             .unwrap_or(ZOOM_DEFAULT);
+        let sidebar_width = self
+            .stored
+            .get("sidebarWidth")
+            .and_then(Value::as_u64)
+            .map_or(SIDEBAR_DEFAULT, |width| {
+                sidebar_width(u16::try_from(width).unwrap_or(SIDEBAR_MAX))
+            });
         Settings {
             web_images: self.read("webImages"),
             width: self.read("width"),
             theme: self.read("theme"),
             zoom,
+            sidebar: self.stored.get("sidebar").and_then(Value::as_bool).unwrap_or(true),
+            sidebar_width,
         }
     }
 
@@ -208,6 +236,12 @@ impl Store {
         }
         if let Some(zoom) = change.zoom {
             self.stored.insert("zoom".into(), zoom.into());
+        }
+        if let Some(sidebar) = change.sidebar {
+            self.stored.insert("sidebar".into(), sidebar.into());
+        }
+        if let Some(width) = change.sidebar_width {
+            self.stored.insert("sidebarWidth".into(), sidebar_width(width).into());
         }
         // A newer Arkdo's version number stays, since its other fields are still there.
         let version = self
@@ -279,6 +313,29 @@ mod tests {
         let written: Value = serde_json::from_str(&fs::read_to_string(file(&dir)).expect("read")).expect("JSON");
         assert_eq!(written["version"], VERSION);
         assert!(!dir.path().join("settings.json.partial").exists());
+    }
+
+    #[test]
+    fn tree_2_6_the_sidebar_is_shown_and_its_width_kept_within_limits() {
+        let dir = tempfile::tempdir().expect("dir");
+        let mut store = Store::load(file(&dir));
+        assert!(store.settings().sidebar);
+        assert_eq!(store.settings().sidebar_width, SIDEBAR_DEFAULT);
+        let change = SettingsChange {
+            sidebar: Some(false),
+            sidebar_width: Some(2000),
+            ..Default::default()
+        };
+        let settings = store.update(change).expect("written");
+        assert!(!settings.sidebar);
+        assert_eq!(settings.sidebar_width, SIDEBAR_MAX);
+        let settings = Store::load(file(&dir)).settings();
+        assert!(!settings.sidebar);
+        assert_eq!(settings.sidebar_width, SIDEBAR_MAX);
+        fs::write(file(&dir), r#"{ "version": 1, "sidebar": "no", "sidebarWidth": 3 }"#).expect("write");
+        let settings = Store::load(file(&dir)).settings();
+        assert!(settings.sidebar, "a value it doesn't understand is the default");
+        assert_eq!(settings.sidebar_width, SIDEBAR_MIN);
     }
 
     #[test]

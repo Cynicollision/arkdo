@@ -2,7 +2,8 @@
 //! builds its feature does (APP-3.1). Choosing one sends its id to the front end as a [`crate::events::MENU`] event,
 //! except **Exit**, which the core handles itself.
 //!
-//! The menu bar shows the settings it changes: **Width** and **Theme** check the one chosen, and the zoom's items are
+//! The menu bar shows the settings it changes: **Width** and **Theme** check the one chosen, **Show Sidebar** is
+//! checked while the sidebar is shown, and the zoom's items are
 //! greyed out where they can't go further. The core keeps them in step itself, in [`sync`], whenever the settings
 //! change, and the front end says what the tabs' items depend on ([`set_state`]).
 
@@ -39,6 +40,17 @@ pub const TAB_PIN: &str = "tab-pin";
 pub const TAB_UNPIN: &str = "tab-unpin";
 pub const TAB_COPY_PATH: &str = "tab-copy-path";
 pub const TAB_REVEAL: &str = "tab-reveal";
+pub const TAB_COPY_RELATIVE_PATH: &str = "tab-copy-relative-path";
+pub const COPY_RELATIVE_PATH: &str = "copy-relative-path";
+pub const SHOW_SIDEBAR: &str = "show-sidebar";
+pub const EXPAND_ALL: &str = "expand-all";
+pub const COLLAPSE_ALL: &str = "collapse-all";
+pub const RESCAN: &str = "rescan";
+pub const FOLDER_REVEAL: &str = "folder-reveal";
+pub const TREE_OPEN: &str = "tree-open";
+pub const TREE_REVEAL: &str = "tree-reveal";
+pub const TREE_COPY_PATH: &str = "tree-copy-path";
+pub const TREE_COPY_RELATIVE_PATH: &str = "tree-copy-relative-path";
 /// The ▾ list's items are `tab-list-0`, `tab-list-1` and so on, by the tab's place in the unpinned row.
 pub const TAB_LIST: &str = "tab-list-";
 const EXIT: &str = "exit";
@@ -104,6 +116,9 @@ pub struct Menus<R: Runtime> {
     zoom_in: MenuItem<R>,
     zoom_out: MenuItem<R>,
     actual_size: MenuItem<R>,
+    show_sidebar: CheckMenuItem<R>,
+    expand_all: MenuItem<R>,
+    collapse_all: MenuItem<R>,
     widths: Vec<(Width, CheckMenuItem<R>)>,
     themes: Vec<(Theme, CheckMenuItem<R>)>,
 }
@@ -147,6 +162,9 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
                 .map(|item| (theme, item))
         })
         .collect::<tauri::Result<Vec<_>>>()?;
+    let show_sidebar = CheckMenuItem::with_id(app, SHOW_SIDEBAR, "Show &Sidebar", false, true, Some("CmdOrCtrl+B"))?;
+    let expand_all = MenuItem::with_id(app, EXPAND_ALL, "&Expand All", false, None::<&str>)?;
+    let collapse_all = MenuItem::with_id(app, COLLAPSE_ALL, "&Collapse All", false, None::<&str>)?;
     let width = Submenu::with_items(app, "&Width", true, &items(&widths))?;
     let theme = Submenu::with_items(app, "&Theme", true, &items(&themes))?;
     let view = Submenu::with_items(
@@ -160,6 +178,10 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
             &PredefinedMenuItem::separator(app)?,
             &width,
             &theme,
+            &PredefinedMenuItem::separator(app)?,
+            &show_sidebar,
+            &expand_all,
+            &collapse_all,
         ],
     )?;
 
@@ -196,6 +218,9 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
         zoom_in,
         zoom_out,
         actual_size,
+        show_sidebar,
+        expand_all,
+        collapse_all,
         widths,
         themes,
     });
@@ -207,8 +232,8 @@ fn items<T, R: Runtime>(checks: &[(T, CheckMenuItem<R>)]) -> Vec<&dyn IsMenuItem
     checks.iter().map(|(_, item)| item as &dyn IsMenuItem<R>).collect()
 }
 
-/// Shows `settings` in the menu bar: the width and theme checked, and the zoom's items greyed out where they can't
-/// go further.
+/// Shows `settings` in the menu bar: the width and theme checked, **Show Sidebar** checked while it's shown, and the
+/// zoom's items greyed out where they can't go further.
 pub fn sync<R: Runtime>(app: &AppHandle<R>, settings: &Settings) {
     let Some(menus) = app.try_state::<Menus<R>>() else {
         return;
@@ -222,6 +247,7 @@ pub fn sync<R: Runtime>(app: &AppHandle<R>, settings: &Settings) {
     let _ = menus.zoom_in.set_enabled(settings.zoom < ZOOM_MAX);
     let _ = menus.zoom_out.set_enabled(settings.zoom > ZOOM_MIN);
     let _ = menus.actual_size.set_enabled(settings.zoom != ZOOM_DEFAULT);
+    let _ = menus.show_sidebar.set_checked(settings.sidebar);
 }
 
 /// What the menu bar's greyed-out items depend on, as the front end says.
@@ -230,7 +256,8 @@ pub fn sync<R: Runtime>(app: &AppHandle<R>, settings: &Settings) {
 pub struct MenuState {
     /// A document is open: **Close Tab** and **Reveal in File Explorer** (FILE-7.1, TAB-4.1).
     pub document_open: bool,
-    /// A folder is open: **Close Folder** (FILE-2.3).
+    /// A folder is open: **Close Folder** (FILE-2.3), **Show Sidebar**, **Expand All** and **Collapse All** (TREE-2.3,
+    /// TREE-2.6).
     pub folder_open: bool,
     /// More than one tab is open: **Next Tab** and **Previous Tab** (TAB-4.2).
     pub several_tabs: bool,
@@ -250,6 +277,9 @@ pub fn set_state<R: Runtime>(app: &AppHandle<R>, state: MenuState) {
     let _ = menus.reveal.set_enabled(state.document_open);
     let _ = menus.close_tab.set_enabled(state.document_open);
     let _ = menus.close_folder.set_enabled(state.folder_open);
+    let _ = menus.show_sidebar.set_enabled(state.folder_open);
+    let _ = menus.expand_all.set_enabled(state.folder_open);
+    let _ = menus.collapse_all.set_enabled(state.folder_open);
     let _ = menus.next_tab.set_enabled(state.several_tabs);
     let _ = menus.previous_tab.set_enabled(state.several_tabs);
     let _ = menus.reopen_tab.set_enabled(state.closed_tabs);
@@ -265,12 +295,26 @@ pub enum ContextMenu {
     /// a link, and **Copy Source** on a diagram (DIAG-4.3).
     #[serde(rename_all = "camelCase")]
     Document { selection: bool, link: bool, diagram: bool },
-    /// Right-clicking the status bar's path (APP-2.3).
-    Path,
-    /// Right-clicking a tab (TAB-3): **Close Others** and **Close to the Right** only on an unpinned tab, greyed out
-    /// when there's nothing for them to close. **Copy Relative Path** comes with folders (M01 T7).
+    /// Right-clicking the status bar's path (APP-2.3), with **Copy Relative Path** when the document is in the open
+    /// folder.
     #[serde(rename_all = "camelCase")]
-    Tab { pinned: bool, others: bool, right: bool },
+    Path { relative: bool },
+    /// Right-clicking a tab (TAB-3): **Close Others** and **Close to the Right** only on an unpinned tab, greyed out
+    /// when there's nothing for them to close, and **Copy Relative Path** when its document is in the open folder.
+    #[serde(rename_all = "camelCase")]
+    Tab {
+        pinned: bool,
+        others: bool,
+        right: bool,
+        relative: bool,
+    },
+    /// Right-clicking a row of the tree (TREE-2.5): **Open** only on a document.
+    #[serde(rename_all = "camelCase")]
+    TreeRow { document: bool },
+    /// The sidebar header's ⋯ menu (TREE-2.7), under the button at `x` and `y`, in logical pixels from the window's
+    /// top left.
+    #[serde(rename_all = "camelCase")]
+    FolderMenu { x: f64, y: f64 },
     /// The ▾ list of the unpinned row's tabs (TAB-1.8), by name, with the active one checked, under the button at
     /// `x` and `y`, in logical pixels from the window's top left.
     #[serde(rename_all = "camelCase")]
@@ -308,14 +352,47 @@ pub fn popup<R: Runtime>(window: &Window<R>, menu: ContextMenu) -> tauri::Result
             }
             Menu::with_items(app, &items)?
         }
-        ContextMenu::Path => Menu::with_items(
-            app,
-            &[
-                &MenuItem::with_id(app, COPY_PATH, "&Copy Path", true, None::<&str>)?,
-                &MenuItem::with_id(app, REVEAL_PATH, REVEAL_LABEL, true, None::<&str>)?,
-            ],
-        )?,
-        ContextMenu::Tab { pinned, others, right } => {
+        ContextMenu::Path { relative } => {
+            let copy_path = MenuItem::with_id(app, COPY_PATH, "&Copy Path", true, None::<&str>)?;
+            let copy_relative = MenuItem::with_id(app, COPY_RELATIVE_PATH, "Copy Re&lative Path", true, None::<&str>)?;
+            let reveal = MenuItem::with_id(app, REVEAL_PATH, REVEAL_LABEL, true, None::<&str>)?;
+            let mut items: Vec<&dyn IsMenuItem<R>> = vec![&copy_path];
+            if relative {
+                items.push(&copy_relative);
+            }
+            items.push(&reveal);
+            Menu::with_items(app, &items)?
+        }
+        ContextMenu::TreeRow { document } => {
+            let open = MenuItem::with_id(app, TREE_OPEN, "&Open", true, None::<&str>)?;
+            let separator = PredefinedMenuItem::separator(app)?;
+            let reveal = MenuItem::with_id(app, TREE_REVEAL, REVEAL_LABEL, true, None::<&str>)?;
+            let copy_path = MenuItem::with_id(app, TREE_COPY_PATH, "Copy &Path", true, None::<&str>)?;
+            let copy_relative =
+                MenuItem::with_id(app, TREE_COPY_RELATIVE_PATH, "Copy Re&lative Path", true, None::<&str>)?;
+            let mut items: Vec<&dyn IsMenuItem<R>> = Vec::new();
+            if document {
+                items.extend([&open as &dyn IsMenuItem<R>, &separator]);
+            }
+            items.extend([&reveal as &dyn IsMenuItem<R>, &copy_path, &copy_relative]);
+            Menu::with_items(app, &items)?
+        }
+        ContextMenu::FolderMenu { x, y } => {
+            let menu = Menu::with_items(
+                app,
+                &[
+                    &MenuItem::with_id(app, RESCAN, "&Rescan", true, None::<&str>)?,
+                    &MenuItem::with_id(app, FOLDER_REVEAL, REVEAL_LABEL, true, None::<&str>)?,
+                ],
+            )?;
+            return window.popup_menu_at(&menu, LogicalPosition::new(x, y));
+        }
+        ContextMenu::Tab {
+            pinned,
+            others,
+            right,
+            relative,
+        } => {
             let close = MenuItem::with_id(app, TAB_CLOSE, "&Close", true, None::<&str>)?;
             let close_others = MenuItem::with_id(app, TAB_CLOSE_OTHERS, "Close &Others", others, None::<&str>)?;
             let close_right = MenuItem::with_id(app, TAB_CLOSE_RIGHT, "Close to the &Right", right, None::<&str>)?;
@@ -326,6 +403,8 @@ pub fn popup<R: Runtime>(window: &Window<R>, menu: ContextMenu) -> tauri::Result
                 MenuItem::with_id(app, TAB_PIN, "&Pin", true, None::<&str>)?
             };
             let copy_path = MenuItem::with_id(app, TAB_COPY_PATH, "Copy &Path", true, None::<&str>)?;
+            let copy_relative =
+                MenuItem::with_id(app, TAB_COPY_RELATIVE_PATH, "Copy Re&lative Path", true, None::<&str>)?;
             let reveal = MenuItem::with_id(app, TAB_REVEAL, REVEAL_LABEL, true, None::<&str>)?;
             let first = PredefinedMenuItem::separator(app)?;
             let second = PredefinedMenuItem::separator(app)?;
@@ -333,7 +412,11 @@ pub fn popup<R: Runtime>(window: &Window<R>, menu: ContextMenu) -> tauri::Result
             if !pinned {
                 items.extend([&close_others as &dyn IsMenuItem<R>, &close_right, &close_all]);
             }
-            items.extend([&first as &dyn IsMenuItem<R>, &pin, &second, &copy_path, &reveal]);
+            items.extend([&first as &dyn IsMenuItem<R>, &pin, &second, &copy_path]);
+            if relative {
+                items.push(&copy_relative);
+            }
+            items.push(&reveal);
             Menu::with_items(app, &items)?
         }
         ContextMenu::TabList { names, active, x, y } => {
@@ -362,7 +445,7 @@ pub fn handle<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
         id => {
             // A check item checks itself when it's chosen. It's put back to the setting, which the front end
             // changes in turn.
-            if (id.starts_with("width-") || id.starts_with("theme-"))
+            if (id.starts_with("width-") || id.starts_with("theme-") || id == SHOW_SIDEBAR)
                 && let Some(store) = app.try_state::<crate::commands::SettingsStore>()
             {
                 let settings = store.0.lock().expect("the settings' lock isn't poisoned").settings();

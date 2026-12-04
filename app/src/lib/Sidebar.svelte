@@ -1,28 +1,43 @@
 <!--
-    The sidebar (M01-design.md, Sidebar and tree): the folder's name, its tree of documents (TREE-1), and a foot
-    while its walk runs or after it stopped short (FILE-5). Clicking a document opens it, and clicking a folder
-    expands or collapses it (TREE-2.1, TREE-2.2). The active tab's document is highlighted, its folders expanded and
-    its row scrolled into view (TREE-3).
+    The sidebar (M01-design.md, Sidebar and tree): the folder's name with Expand All, Collapse All and a ⋯ menu
+    (TREE-2.3, TREE-2.7), its tree of documents (TREE-1), and a foot while its walk runs or after it stopped short
+    (FILE-5). Clicking a document opens it, and clicking a folder expands or collapses it (TREE-2.1, TREE-2.2). The
+    tree is one stop for Tab, and the arrow keys move in it (TREE-2.4). The active tab's document is highlighted, its
+    folders expanded and its row scrolled into view (TREE-3). Its right edge is dragged to resize it (TREE-2.6).
 -->
 <script lang="ts">
     import Icon from './Icon.svelte';
     import type { Folder } from './folder.svelte.ts';
+    import { SIDEBAR_MAX, SIDEBAR_MIN, sidebarWidth } from './settings.svelte.ts';
+    import type { TreeRow } from './tree.ts';
 
     let {
         folder,
         active,
+        width,
         onopen,
         onstop,
         onrescan,
         onclose,
+        onrowmenu,
+        onfoldermenu,
+        onresize,
     }: {
         folder: Folder;
         /** The active tab's document, if one is open. */
         active: string | undefined;
+        /** Its width, in pixels, as stored (TREE-2.6). */
+        width: number;
         onopen: (path: string) => void;
         onstop: () => void;
         onrescan: () => void;
         onclose: () => void;
+        /** A row was right-clicked (TREE-2.5). */
+        onrowmenu: (row: TreeRow) => void;
+        /** The ⋯ button was clicked, with where its menu goes, in the window (TREE-2.7). */
+        onfoldermenu: (x: number, y: number) => void;
+        /** Its edge was dragged, or moved with the keyboard, to this width (TREE-2.6). */
+        onresize: (width: number) => void;
     } = $props();
 
     /** The active document's row, if the tree has it (TREE-3.2). */
@@ -52,11 +67,167 @@
     });
 
     const count = (documents: number) => documents.toLocaleString('en-US');
+
+    /**
+     * The row Tab stops at, and the arrow keys move from (TREE-2.4): the one last moved to while it's still shown,
+     * or else the active document's, or else the first.
+     */
+    let focusKey = $state<string>();
+    const tabStop = $derived.by(() => {
+        const rows = folder.rows;
+        if (focusKey !== undefined && rows.some((row) => row.key === focusKey)) return focusKey;
+        if (activeKey !== undefined && rows.some((row) => row.key === activeKey)) return activeKey;
+        return rows[0]?.key;
+    });
+
+    /** Moves the focus to a row. Every row moved to is drawn already, so it's focused at once, before the next key. */
+    function focusRow(key: string): void {
+        focusKey = key;
+        const row = tree?.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`);
+        row?.focus();
+        row?.scrollIntoView({ block: 'nearest' });
+    }
+
+    /** What's been typed to jump to a row by its name's first letters, and when it's forgotten. */
+    let typed = '';
+    let typedTimer: ReturnType<typeof setTimeout> | undefined;
+    const TYPED_FOR = 500;
+
+    /** Goes to the next row, from the focused one on, whose name starts with what's been typed. */
+    function jump(key: string, rows: readonly TreeRow[], at: number): void {
+        clearTimeout(typedTimer);
+        typedTimer = setTimeout(() => (typed = ''), TYPED_FOR);
+        typed += key.toLowerCase();
+        // A new search starts after the focused row, so typing the same letter again goes on to the next.
+        const from = typed.length === 1 ? at + 1 : at;
+        for (let step = 0; step < rows.length; step++) {
+            const row = rows[(from + step) % rows.length];
+            if (row?.name.toLowerCase().startsWith(typed)) {
+                focusRow(row.key);
+                return;
+            }
+        }
+    }
+
+    /** The tree's keys (TREE-2.4). Enter and Space are the rows' own, as buttons. */
+    function keydown(event: KeyboardEvent): void {
+        const rows = folder.rows;
+        const at = rows.findIndex((row) => row.key === tabStop);
+        const row = rows[at];
+        if (!row || event.ctrlKey || event.metaKey || event.altKey) return;
+        let to: TreeRow | undefined;
+        switch (event.key) {
+            case 'ArrowDown':
+                to = rows[at + 1];
+                break;
+            case 'ArrowUp':
+                to = rows[at - 1];
+                break;
+            case 'Home':
+                to = rows[0];
+                break;
+            case 'End':
+                to = rows.at(-1);
+                break;
+            case 'ArrowRight':
+                if (row.kind !== 'folder') break;
+                if (!row.expanded) folder.toggle(row.key);
+                else if (rows[at + 1]?.depth === row.depth + 1) to = rows[at + 1];
+                break;
+            case 'ArrowLeft':
+                if (row.kind === 'folder' && row.expanded) folder.toggle(row.key);
+                else to = rows.slice(0, at).findLast((above) => above.depth === row.depth - 1);
+                break;
+            default:
+                if (event.key.length === 1 && (event.key !== ' ' || typed !== '')) {
+                    event.preventDefault();
+                    jump(event.key, rows, at);
+                }
+                return;
+        }
+        event.preventDefault();
+        if (to) focusRow(to.key);
+    }
+
+    function rowMenu(event: MouseEvent, row: TreeRow): void {
+        event.preventDefault();
+        focusKey = row.key;
+        onrowmenu(row);
+    }
+
+    function folderMenu(event: MouseEvent): void {
+        const { left, bottom } = (event.currentTarget as HTMLElement).getBoundingClientRect();
+        onfoldermenu(left, bottom);
+    }
+
+    /** The width while the edge is dragged, until it's let go. */
+    let dragged = $state<number>();
+    let dragFrom = { x: 0, width: 0 };
+    const shownWidth = $derived(dragged ?? width);
+
+    function edgeDown(event: PointerEvent): void {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        // A narrow window may draw it narrower than its stored width, so the drag starts from the width drawn.
+        const drawn = (event.currentTarget as HTMLElement).parentElement?.offsetWidth ?? width;
+        dragFrom = { x: event.clientX, width: sidebarWidth(drawn) };
+        dragged = dragFrom.width;
+        // Capturing fails for a pointer that's already gone; the drag then ends at the next move's release.
+        try {
+            (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+        } catch {
+            // The edge still follows the pointer while it's over it.
+        }
+    }
+
+    function edgeMove(event: PointerEvent): void {
+        if (dragged === undefined) return;
+        dragged = sidebarWidth(dragFrom.width + event.clientX - dragFrom.x);
+    }
+
+    function edgeUp(): void {
+        if (dragged === undefined) return;
+        if (dragged !== width) onresize(dragged);
+        dragged = undefined;
+    }
+
+    /** ← and → move the edge 10 pixels at a time. */
+    const EDGE_STEP = 10;
+    function edgeKey(event: KeyboardEvent): void {
+        // Alt+← and Alt+→ are Back and Forward, so modified arrows are left to the app's shortcuts.
+        if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+        const step = event.key === 'ArrowLeft' ? -EDGE_STEP : event.key === 'ArrowRight' ? EDGE_STEP : 0;
+        if (step === 0) return;
+        event.preventDefault();
+        const next = sidebarWidth(width + step);
+        if (next !== width) onresize(next);
+    }
 </script>
 
-<aside class="sidebar" aria-label="Folder">
+<aside class="sidebar" aria-label="Folder" style:width="{shownWidth}px">
     <header class="header">
         <span class="name" title={folder.path}>{folder.name}</span>
+        <button
+            type="button"
+            class="tool"
+            aria-label="Expand All"
+            title="Expand All"
+            onclick={() => folder.expandAll()}
+        >
+            <Icon name="unfold" />
+        </button>
+        <button
+            type="button"
+            class="tool"
+            aria-label="Collapse All"
+            title="Collapse All"
+            onclick={() => folder.collapseAll()}
+        >
+            <Icon name="fold" />
+        </button>
+        <button type="button" class="tool" aria-label="More" title="More" aria-haspopup="menu" onclick={folderMenu}>
+            <Icon name="kebab-horizontal" />
+        </button>
     </header>
     {#if folder.gone}
         <div class="message">
@@ -66,7 +237,7 @@
     {:else if folder.empty && folder.scan.state === 'complete'}
         <p class="message">No Markdown files in this folder.</p>
     {:else}
-        <div class="tree" role="tree" aria-label={folder.name} bind:this={tree}>
+        <div class="tree" role="tree" aria-label={folder.name} tabindex="-1" bind:this={tree} onkeydown={keydown}>
             {#each folder.rows as row (row.key)}
                 {#if row.kind === 'folder'}
                     <button
@@ -76,8 +247,15 @@
                         aria-expanded={row.expanded}
                         aria-level={row.depth + 1}
                         aria-selected="false"
+                        tabindex={row.key === tabStop ? 0 : -1}
+                        data-key={row.key}
+                        title={row.path}
                         style:padding-left="{6 + row.depth * 14}px"
-                        onclick={() => folder.toggle(row.key)}
+                        onclick={() => {
+                            focusKey = row.key;
+                            folder.toggle(row.key);
+                        }}
+                        oncontextmenu={(event) => rowMenu(event, row)}
                     >
                         <span class="icon"><Icon name={row.expanded ? 'chevron-down' : 'chevron-right'} /></span>
                         <span class="label">{row.name}</span>
@@ -90,9 +268,15 @@
                         role="treeitem"
                         aria-level={row.depth + 1}
                         aria-selected={row.key === activeKey}
+                        tabindex={row.key === tabStop ? 0 : -1}
+                        data-key={row.key}
                         title={row.path}
                         style:padding-left="{6 + row.depth * 14}px"
-                        onclick={() => onopen(row.path)}
+                        onclick={() => {
+                            focusKey = row.key;
+                            onopen(row.path);
+                        }}
+                        oncontextmenu={(event) => rowMenu(event, row)}
                     >
                         <span class="icon"><Icon name="file" /></span>
                         <span class="label">{row.name}</span>
@@ -117,14 +301,35 @@
             {/if}
         </footer>
     {/if}
+    <!-- A focusable separator is a widget that ← and → move (WAI-ARIA's window splitter), which Svelte's check doesn't know. -->
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+    <div
+        class="edge"
+        class:dragging={dragged !== undefined}
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize the sidebar"
+        aria-valuemin={SIDEBAR_MIN}
+        aria-valuemax={SIDEBAR_MAX}
+        aria-valuenow={shownWidth}
+        tabindex="0"
+        onpointerdown={edgeDown}
+        onpointermove={edgeMove}
+        onpointerup={edgeUp}
+        onpointercancel={edgeUp}
+        onlostpointercapture={edgeUp}
+        onkeydown={edgeKey}
+    ></div>
 </aside>
 
 <style>
     .sidebar {
+        position: relative;
         display: flex;
         flex: none;
         flex-direction: column;
-        width: var(--sidebar-width);
+        /* A window narrower than the stored width keeps room for the document area, and the edge in reach. */
+        max-width: calc(100% - 240px);
         min-height: 0;
         font-size: var(--ui-text);
         color: var(--ui-fg);
@@ -136,11 +341,14 @@
         display: flex;
         flex: none;
         align-items: center;
+        gap: 2px;
         height: 36px;
-        padding: 0 12px;
+        padding: 0 6px 0 12px;
     }
 
     .name {
+        flex: 1;
+        min-width: 0;
         overflow: hidden;
         font-weight: 600;
         white-space: nowrap;
@@ -237,7 +445,53 @@
         min-width: 0;
     }
 
-    button:not(.row) {
+    .tool {
+        display: flex;
+        flex: none;
+        align-items: center;
+        justify-content: center;
+        width: 26px;
+        height: 26px;
+        padding: 0;
+        color: var(--ui-muted);
+        background: none;
+        border: none;
+        border-radius: var(--radius);
+    }
+
+    .tool:hover {
+        color: var(--ui-fg);
+        background: var(--ui-hover);
+    }
+
+    .tool:focus-visible {
+        outline: 2px solid var(--focus);
+        outline-offset: -2px;
+    }
+
+    /* The edge to drag: 6 px wide over the border, so it's easy to catch. */
+    .edge {
+        position: absolute;
+        top: 0;
+        right: -3px;
+        bottom: 0;
+        z-index: 1;
+        box-sizing: border-box;
+        width: 6px;
+        padding: 0 2px;
+        cursor: col-resize;
+        touch-action: none;
+        background-clip: content-box;
+    }
+
+    .edge:hover,
+    .edge.dragging,
+    .edge:focus-visible {
+        background-color: var(--accent);
+        outline: none;
+    }
+
+    button:not(.row, .tool) {
         height: 24px;
         padding: 0 10px;
         font: inherit;
@@ -248,11 +502,11 @@
         white-space: nowrap;
     }
 
-    button:not(.row):hover {
+    button:not(.row, .tool):hover {
         background: var(--ui-hover);
     }
 
-    button:not(.row):focus-visible {
+    button:not(.row, .tool):focus-visible {
         outline: 2px solid var(--focus);
         outline-offset: 2px;
     }

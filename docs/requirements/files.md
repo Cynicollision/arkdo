@@ -28,7 +28,7 @@ How documents and folders get into Arkdo: double-clicking, the command line, the
 | FILE-3.2 | Dropping a folder when none is open shall open it. | Implemented |
 | FILE-3.3 | Opening a folder while another is open, whether by dropping it, the dialog, **Open Recent** or the command line, shall first ask **Open "new" instead of "current"?** with **Open Folder** and **Cancel**. **Open Folder** replaces it (FILE-4.2). | Implemented |
 | FILE-3.4 | Dropping more than one folder at once shall say only one folder can be open at a time and open none of them. Any documents in the same drop still open. | Implemented |
-| FILE-3.5 | While something is dragged over the window, an overlay shall say what dropping it will do (**Open folder**, **Open 3 files**, or **Arkdo opens Markdown files** for anything else). | Planned |
+| FILE-3.5 | While something is dragged over the window, an overlay shall say what dropping it will do (**Open folder**, **Open 3 files**, or **Arkdo opens Markdown files** for anything else). | Implemented |
 
 ## FILE-4 One folder at a time
 
@@ -70,11 +70,11 @@ How documents and folders get into Arkdo: double-clicking, the command line, the
 - **A folder's session isn't saved yet** (FILE-2.3, FILE-4.2): closing or replacing a folder closes its tabs without keeping them for next time. Sessions come with M01 T8.
 - **Opening the folder already open from outside the app** doesn't bring the window to the front yet (FILE-4.3). That comes with running once, in M01 T8.
 - **A folder whose system takes the watch but never reports changes** (some network shares) isn't checked every 2 seconds, since only a watch the system refuses is noticed (FILE-6.6). **Rescan** brings its tree up to date (M01 T7b).
-- **The drop overlay** comes with M01 T7b (FILE-3.5).
-- **Reveal in File Explorer is in the File menu, a tab's menu and the status bar's menu** (FILE-7.1). The tree's and Home's come with M01 T7b and T8.
+- **Reveal in File Explorer isn't on Home yet** (FILE-7.1), which comes with M01 T8.
 
 ## Notes
 
+- The drop overlay also says **Open file** for one document, **Open folder and 2 files** for a folder dropped with documents, and **Only one folder can be open at a time** for two folders or more (FILE-3.5, FILE-3.4).
 - A symbolic link to a document isn't shown in the tree, since links aren't followed (FILE-5.5).
 - Filtering the tree with the folder's `.gitignore` is parked in the backlog (owner, 2026-11-29). Skipping `.git` and `node_modules` (TREE-1.3) covers the common case.
 - Several folders at once, each in its own window, is parked too (M01, decision 10).

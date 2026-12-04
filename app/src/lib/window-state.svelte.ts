@@ -34,6 +34,7 @@ import {
 import { Folder } from './folder.svelte.ts';
 import { Settings } from './settings.svelte.ts';
 import { pathKey } from './tabs.ts';
+import type { TreeRow } from './tree.ts';
 
 /** A file over this many bytes is shown as plain text until the reader asks for it rendered (VIEW-7.4). */
 export const RENDER_LIMIT = 1024 * 1024;
@@ -263,6 +264,8 @@ export class WindowState {
     menuDiagram: string | undefined;
     /** The tab a context menu was opened on, for the tab menu's items (TAB-3). */
     menuTab: Tab | undefined;
+    /** The tree's row a context menu was opened on, for its items (TREE-2.5). */
+    menuRow: TreeRow | undefined;
     /**
      * Asks the document view for the reader's place in its document. The view sets it while it's mounted, so for a
      * moment after a switch it's still the last tab's view, whose place isn't the tab's shown.
@@ -370,20 +373,26 @@ export class WindowState {
     /** Walks the folder from scratch, as a new opening in the core. */
     async #walk(folder: Folder): Promise<void> {
         const id = ++this.#folderOpening;
+        const before = folder.id;
         folder.restart(id);
         try {
             const polling = await openFolder(folder.path, id);
             if (folder.id === id) folder.polling = polling;
         } catch (error) {
             if (folder.id !== id) return;
+            // The core keeps the opening before, and its watchers, so their events are taken again.
+            folder.id = before;
             folder.scan = { state: 'stopped', documents: 0 };
             this.notice = `The folder couldn't be read: ${String(error)}`;
         }
     }
 
-    /** **Rescan**: walks the open folder again from scratch (FILE-5.2). */
+    /**
+     * **Rescan**: walks the open folder again from scratch (FILE-5.2, TREE-2.7). A folder that's gone isn't, since
+     * it's walked again when it comes back (FILE-6.5).
+     */
     async rescan(): Promise<void> {
-        if (this.folder) await this.#walk(this.folder);
+        if (this.folder && !this.folder.gone) await this.#walk(this.folder);
     }
 
     /** **Stop**: the walk ends, keeping what it found (FILE-5.2). */
@@ -754,6 +763,22 @@ export class WindowState {
     /** **View → Theme** (APP-1.3). */
     async setTheme(value: Theme): Promise<void> {
         await this.#saving(this.settings.setTheme(value));
+    }
+
+    /** **View → Show Sidebar** (TREE-2.6), while a folder is open. */
+    async toggleSidebar(): Promise<void> {
+        if (!this.folder) return;
+        await this.#saving(this.settings.setSidebar(!this.settings.sidebar));
+    }
+
+    /** The sidebar's width, once its edge is dragged (TREE-2.6). */
+    async setSidebarWidth(width: number): Promise<void> {
+        await this.#saving(this.settings.setSidebarWidth(width));
+    }
+
+    /** A path relative to the open folder, in forward slashes, if it's inside it (TREE-2.5, TAB-3.1, APP-2.3). */
+    relativePath(path: string): string | undefined {
+        return this.folder?.relativePath(path);
     }
 
     /** **Zoom In**, **Zoom Out** by `steps`, or **Actual Size** for none (VIEW-6.3). */

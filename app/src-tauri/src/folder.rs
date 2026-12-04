@@ -535,7 +535,10 @@ mod tests {
         } else {
             watch_folder(root, closed, send).expect("watch")
         };
-        thread::sleep(Duration::from_millis(200));
+        // The Mac's FSEvents can report changes made just before watching began, late, and the debouncer may then
+        // merge a test's own setup into the change it makes, so the watcher is left to settle first.
+        let settle = if cfg!(target_os = "macos") { 1000 } else { 200 };
+        thread::sleep(Duration::from_millis(settle));
         while receiver.recv_timeout(Duration::from_millis(500)).is_ok() {}
         (watcher, receiver)
     }

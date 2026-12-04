@@ -4,9 +4,12 @@
     import DocumentView from './document/DocumentView.svelte';
     import { copySelection, selectDocument } from './document/selection.ts';
     import Bar from './lib/Bar.svelte';
+    import { dropMessage, type DropMessage } from './lib/drop.ts';
+    import DropOverlay from './lib/DropOverlay.svelte';
     import {
+        inspectPaths,
         onDocumentChanged,
-        onDrop,
+        onDrag,
         onFolderChanged,
         onFolderScan,
         onMenu,
@@ -25,6 +28,7 @@
     import Sidebar from './lib/Sidebar.svelte';
     import TabRows from './lib/TabRows.svelte';
     import { tabLabels } from './lib/tabs.ts';
+    import type { TreeRow } from './lib/tree.ts';
     import { WindowState, type Tab } from './lib/window-state.svelte.ts';
 
     const windowState = new WindowState(new Settings());
@@ -71,6 +75,7 @@
             const tab = windowState.unpinnedTabs[Number(action.slice('tab-list-'.length))];
             if (tab) windowState.activate(tab);
         } else if (action.startsWith('tab-')) runOnTab(action, windowState.menuTab);
+        else if (action.startsWith('tree-')) runOnRow(action, windowState.menuRow);
         switch (action) {
             case 'open-file':
                 void openFile();
@@ -126,6 +131,26 @@
             case 'copy-path':
                 if (windowState.document) void copyText(windowState.document.path).catch(() => undefined);
                 return;
+            case 'copy-relative-path': {
+                const relative = windowState.document && windowState.relativePath(windowState.document.path);
+                if (relative !== undefined) void copyText(relative).catch(() => undefined);
+                return;
+            }
+            case 'show-sidebar':
+                void windowState.toggleSidebar();
+                return;
+            case 'expand-all':
+                windowState.folder?.expandAll();
+                return;
+            case 'collapse-all':
+                windowState.folder?.collapseAll();
+                return;
+            case 'rescan':
+                void windowState.rescan();
+                return;
+            case 'folder-reveal':
+                if (windowState.folder) void windowState.reveal(windowState.folder.path);
+                return;
             case 'copy-source':
                 if (windowState.menuDiagram !== undefined) {
                     void copyText(windowState.menuDiagram).catch(() => undefined);
@@ -162,7 +187,54 @@
             case 'tab-reveal':
                 void windowState.reveal(tab.document.path);
                 return;
+            case 'tab-copy-relative-path': {
+                const relative = windowState.relativePath(tab.document.path);
+                if (relative !== undefined) void copyText(relative).catch(() => undefined);
+                return;
+            }
         }
+    }
+
+    /**
+     * A tree row's menu item, for the row it was opened on (TREE-2.5), while the tree still has it. The rows are made
+     * anew whenever the tree changes, so it's found again by its key and path.
+     */
+    function runOnRow(action: Action, menuRow: TreeRow | undefined): void {
+        const row = windowState.folder?.rows.find((other) => other.key === menuRow?.key && other.path === menuRow.path);
+        if (!row) return;
+        switch (action) {
+            case 'tree-open':
+                void windowState.openDocument(row.path);
+                return;
+            case 'tree-reveal':
+                void windowState.reveal(row.path);
+                return;
+            case 'tree-copy-path':
+                void copyText(row.path).catch(() => undefined);
+                return;
+            case 'tree-copy-relative-path':
+                void copyText(row.relative).catch(() => undefined);
+                return;
+        }
+    }
+
+    /** What dropping what's dragged over the window will do, while it's there (FILE-3.5). */
+    let dragged = $state<DropMessage>();
+    /** Counts drags, so a slow look at one that's gone shows nothing. */
+    let drags = 0;
+
+    function dragEnter(paths: string[]): void {
+        const drag = ++drags;
+        void inspectPaths(paths)
+            .then((inspected) => {
+                if (drag === drags) dragged = dropMessage(inspected.map(({ kind }) => kind));
+            })
+            .catch(() => undefined);
+    }
+
+    function dragEnd(): void {
+        drags++;
+        dragged = undefined;
     }
 
     /** A tab's menu (TAB-3), with what Close Others and Close to the Right would close. */
@@ -174,6 +246,7 @@
             pinned: tab.pinned,
             others: !tab.pinned && unpinned.some((other) => other !== tab),
             right: !tab.pinned && unpinned.indexOf(tab) < unpinned.length - 1,
+            relative: windowState.relativePath(tab.document.path) !== undefined,
         }).catch(() => undefined);
     }
 
@@ -259,7 +332,14 @@
         Promise.all([
             onDocumentChanged((change) => void windowState.changed(change)),
             onMenu(run),
-            onDrop((paths) => void windowState.open(paths)),
+            onDrag({
+                enter: dragEnter,
+                drop: (paths) => {
+                    dragEnd();
+                    void windowState.open(paths);
+                },
+                leave: dragEnd,
+            }),
             onFolderScan((scan) => windowState.scanned(scan)),
             onFolderChanged((change) => windowState.folderChanged(change)),
         ])
@@ -320,17 +400,29 @@
     {/if}
     {#if windowState.folder || windowState.active}
         <div class="main">
-            {#if windowState.folder}
+            {#if windowState.folder && windowState.settings.sidebar}
                 <Sidebar
                     folder={windowState.folder}
                     active={windowState.document?.path}
+                    width={windowState.settings.sidebarWidth}
                     onopen={(path) => void windowState.openDocument(path)}
                     onstop={() => void windowState.stopScan()}
                     onrescan={() => void windowState.rescan()}
                     onclose={() => void windowState.closeFolder()}
+                    onrowmenu={(row) => {
+                        windowState.menuRow = row;
+                        void showContextMenu({ kind: 'treeRow', document: row.kind === 'document' }).catch(
+                            () => undefined,
+                        );
+                    }}
+                    onfoldermenu={(x, y) => void showContextMenu({ kind: 'folderMenu', x, y }).catch(() => undefined)}
+                    onresize={(width) => void windowState.setSidebarWidth(width)}
                 />
             {/if}
             <div class="document-area">
+                {#if dragged}
+                    <DropOverlay drop={dragged} />
+                {/if}
                 {#if windowState.active}
                     <TabRows
                         tabs={windowState.tabs}
@@ -384,13 +476,20 @@
                 link={windowState.hoveredLink}
                 zoom={windowState.settings.zoom}
                 oncopy={() => copyText(windowState.document?.path ?? '')}
-                onpathmenu={() => void showContextMenu({ kind: 'path' }).catch(() => undefined)}
+                onpathmenu={() =>
+                    void showContextMenu({
+                        kind: 'path',
+                        relative: windowState.relativePath(windowState.document?.path ?? '') !== undefined,
+                    }).catch(() => undefined)}
                 onresetzoom={() => void windowState.zoom(undefined)}
             />
         {/if}
     {:else}
         <!-- Home takes this place in M01 T8. -->
         <main class="nothing-open">
+            {#if dragged}
+                <DropOverlay drop={dragged} />
+            {/if}
             <button type="button" class="primary" onclick={() => void openFile()}>Open File…</button>
             <p class="hint">Or drop a document anywhere in the window.</p>
         </main>
@@ -411,6 +510,7 @@
     }
 
     .document-area {
+        position: relative;
         display: flex;
         flex: 1;
         flex-direction: column;
@@ -419,6 +519,7 @@
     }
 
     .nothing-open {
+        position: relative;
         flex: 1;
         display: flex;
         flex-direction: column;

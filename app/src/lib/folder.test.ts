@@ -25,7 +25,15 @@ test('TREE-1.4 folders come first, then files, by name ignoring case and with nu
 test('TREE-1.5 and TREE-1.6 names show as on disk, and folders start collapsed', () => {
     const tree = makeTree([found('Docs', 'Notes.MD')], true);
     expect(treeRows(tree, new Set())).toEqual([
-        { kind: 'folder', name: 'Docs', key: 'docs', expanded: false, depth: 0 },
+        {
+            kind: 'folder',
+            name: 'Docs',
+            path: `${root}\\Docs`,
+            relative: 'Docs',
+            key: 'docs',
+            expanded: false,
+            depth: 0,
+        },
     ]);
     expect(treeRows(tree, new Set(['docs'])).map((row) => `${row.depth} ${row.name}`)).toEqual([
         '0 Docs',
@@ -58,4 +66,35 @@ test('TREE-3.1 the folders above a document expand, so its row shows', () => {
     expect(folder.rows.map((row) => row.name)).toEqual(['docs', 'deep', 'a.md']);
     expect(folder.keyOf(`${root}\\DOCS\\deep\\A.md`)).toBe('docs/deep/a.md');
     expect(folder.keyOf(`${root}\\docs\\other.md`)).toBeUndefined();
+});
+
+test('TREE-2.3 Expand All expands every folder, and Collapse All collapses them', () => {
+    const folder = new Folder(root, true);
+    const documents = [found('docs', 'deep', 'a.md'), found('notes', 'b.md'), found('c.md')];
+    folder.scanned({ id: 0, found: documents, documents: 3, end: 'complete' });
+    folder.expandAll();
+    expect(folder.rows.map((row) => row.name)).toEqual(['docs', 'deep', 'a.md', 'notes', 'b.md', 'c.md']);
+    folder.collapseAll();
+    expect(folder.rows.map((row) => row.name)).toEqual(['docs', 'notes', 'c.md']);
+});
+
+test('TREE-2.5 a row has its path, and its path relative to the folder in forward slashes', () => {
+    const folder = new Folder(root, true);
+    folder.scanned({ id: 0, found: [found('Docs', 'Deep', 'a.md')], documents: 1, end: 'complete' });
+    folder.expandAll();
+    expect(folder.rows.map(({ path, relative }) => [path, relative])).toEqual([
+        [`${root}\\Docs`, 'Docs'],
+        [`${root}\\Docs\\Deep`, 'Docs/Deep'],
+        [`${root}\\Docs\\Deep\\a.md`, 'Docs/Deep/a.md'],
+    ]);
+    expect(folder.relativePath('c:\\REPO\\Docs\\Deep\\a.md')).toBe('Docs/Deep/a.md');
+    expect(folder.relativePath('C:\\elsewhere\\a.md')).toBeUndefined();
+    const unix = new Folder('/home/me/repo', false);
+    unix.scanned({
+        id: 0,
+        found: [{ path: '/home/me/repo/docs/a.md', parts: ['docs', 'a.md'] }],
+        documents: 1,
+        end: 'complete',
+    });
+    expect(unix.rows[0]?.path).toBe('/home/me/repo/docs');
 });
