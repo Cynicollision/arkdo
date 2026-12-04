@@ -274,7 +274,7 @@ function partsIn(folder: string, path: string): string[] | undefined {
 
 /** The folders a walk skips, as the core's does (TREE-1.3). */
 function isSkipped(name: string): boolean {
-    return /^(\.git|node_modules)$/i.test(name);
+    return /^(\.git|\.claude|node_modules)$/i.test(name);
 }
 
 /** The documents in a folder on the fake disk, as a walk finds them. */

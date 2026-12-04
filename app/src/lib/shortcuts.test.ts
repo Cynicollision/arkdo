@@ -69,3 +69,7 @@ test('APP-3.4 ⌘[ and ⌘] are Back and Forward on the Mac', () => {
     expect(shortcutFor(press(']', { metaKey: true }), true)).toBe('forward');
     expect(shortcutFor(press('ArrowLeft', { altKey: true }), true)).toBeUndefined();
 });
+
+test('APP-3.5 Alt+F is no shortcut, since the ☰ button’s menu has no File submenu', () => {
+    expect(shortcutFor(press('f', { altKey: true }), false)).toBeUndefined();
+});
