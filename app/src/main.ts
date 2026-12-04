@@ -15,7 +15,7 @@ async function start(): Promise<void> {
             pickFolder: 'C:\\fake\\fixtures',
         });
         // For changing the fake's files from the browser's console, as an editor would.
-        // `fakeCore.menu('theme-dark')` chooses a menu item, since the browser has no menu bar, and
+        // `fakeCore.menu('theme-dark')` chooses a menu item, since the fake core shows no menus, and
         // `fakeCore.open([path, …])` opens files as a drop on the window would. `fakeCore.drag([path, …])` drags files
         // over the window, showing the drop overlay, and `fakeCore.drag()` takes them away again.
         const { emit } = await import('@tauri-apps/api/event');

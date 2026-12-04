@@ -35,6 +35,7 @@ const files = {
     [`${repo}\\docs\\guide.md`]: '# Guide',
     [`${repo}\\docs\\notes.txt`]: 'not a document',
     [`${repo}\\node_modules\\lib\\README.md`]: '# Skipped',
+    [`${repo}\\.claude\\skills\\SKILL.md`]: '# Skipped',
     [`${other}\\index.md`]: '# Other',
     'C:\\loose.md': '# Loose',
 };

@@ -6,7 +6,7 @@ How Arkdo's window looks, from the design pass (T2), for the tasks that build it
 
 Each was an open question, decided by the owner on 2026-11-29:
 
-- **Menus** (was APP-Q1): the system's own menu bar under the system's title bar, which is now APP-3.5. Tauri's menus on Windows are native, so access keys, dark mode and screen readers come with them. A custom title bar with a menu button was rejected because it gives up Windows 11's Snap layouts (APP-1.4).
+- **Menus** (was APP-Q1): the system's own menu bar under the system's title bar. A custom title bar with the menus in it was rejected because it gives up Windows 11's Snap layouts (APP-1.4). **Changed by the owner on 2026-12-04:** the menu bar's row took space for three menus and looked cramped, so the window has no menu bar, and a ☰ button opens one native menu with all their items in groups, now APP-3.5. A menu of File ▸, View ▸ and Go ▸ was tried first, and the owner chose the flat one, a click shorter. The system's title bar, Snap layouts, the menus' dark mode and screen readers all stay. The button isn't in the tab row: it starts the sidebar's header, or the status bar when there's no sidebar.
 - **Document width** (was VIEW-Q1): Document at 80% by default, with the text never wider than 980 px at 100% zoom, whatever the share (VIEW-2.2). Without the cap, 80% of a maximized 1920 px window runs to about 170 characters a line.
 - **The icon** (was APP-Q2): the ark, a page carried in a blue hull. Its source is `app/src-tauri/icons/icon.svg`, and the app's icon files are made from it ([04-development.md](../../04-development.md), Where things are).
 
@@ -15,9 +15,8 @@ Each was an open question, decided by the owner on 2026-11-29:
 ```
 ┌───────────────────────────────────────────────────────────────┐
 │ ◆ file.md — folder — Arkdo                        ─   □   ✕  │ system title bar
-│ File  View  Go  Help                                          │ system menu bar
 ├──────────────┬────────────────────────────────────────────────┤
-│ folder  ⇕ ⇳ ⋯│ 📌 roadmap.md  📌 M01-daily-viewer.md           │ pinned row (only with pins)
+│☰ folder ⇕ ⇳ ⋯│ 📌 roadmap.md  📌 M01-daily-viewer.md           │ pinned row (only with pins)
 │ ▾ docs       │ ← →  02-architecture.md ×  README.md · docs   ▾│ tab row
 │   ▸ planning ├────────────────────────────────────────────────┤
 │   ▌02-arch…  │ bar (web images, deleted file …), when needed   │
@@ -29,7 +28,8 @@ Each was an open question, decided by the owner on 2026-11-29:
 └───────────────────────────────────────────────────────────────┘
 ```
 
-- The title bar, the menu bar and every menu (the menu bar's, the context menus of APP-1.5) are the system's. The app doesn't style them.
+- The title bar and every menu (the ☰ button's, the context menus of APP-1.5) are the system's. The app doesn't style them. On the Mac the menus are the system's menu bar, and there's no ☰ button.
+- **The ☰ button** (APP-3.5) is a 26 px icon button, Octicons' three bars in `--ui-muted`, at the start of the sidebar's header. With no sidebar it starts the status bar, 24 by 20 px, and the status bar shows even with no document, and its menu opens from the button's top, so the system puts it above the bar when there's no room below. On Home it's at the top left, 6 px in.
 - The tabs sit over the document only, not over the sidebar, since they belong to the document and the sidebar to the folder.
 - The interface's text is `--font-ui` at `--ui-text` (13 px), and the status bar's is `--ui-small` (12 px).
 - Icons are GitHub's [Octicons](https://primer.style/octicons/) at 16 px, as inline SVG in `currentColor`, which matches the alert icons in documents. They are credited in `CREDITS.md`, since the alerts in documents use them (T3a).
@@ -48,7 +48,7 @@ Each was an open question, decided by the owner on 2026-11-29:
 ## Sidebar and tree
 
 - `--sidebar-width` (260 px) wide by default on `--ui-sidebar`, with a `--ui-border` line on its right. Its edge can be dragged between 160 and 600 px, and shows a 2 px `--accent` line while it's hovered, dragged or focused (TREE-2.6).
-- **The header** is 36 px: the folder's name in semibold, then **Expand All**, **Collapse All** and a ⋯ menu with **Rescan** and **Reveal in File Explorer** (TREE-2.3, TREE-2.7), all 26 px icon buttons.
+- **The header** is 36 px: the ☰ button where there is one (APP-3.5), the folder's name in semibold, then **Expand All**, **Collapse All** and a ⋯ menu with **Rescan** and **Reveal in File Explorer** (TREE-2.3, TREE-2.7), all 26 px icon buttons.
 - **Rows** are `--row-height` (24 px), indented 14 px a level, with a chevron for a folder and a file icon for a document, both in `--ui-muted`. Rows have `--radius` corners and 6 px of margin on each side. **The active document's row** (TREE-3.1) is `--ui-selected`, with a 3 px `--accent` bar at its left, as in Windows 11's own navigation.
 - **The foot** shows only while something is going on, above a `--ui-border` line, in `--ui-small` and `--ui-muted`:
   - While scanning (FILE-5.1): a spinner, **Scanning… 1,240 files** and **Stop**.
@@ -85,6 +85,8 @@ A bar sits between the tabs and the document, across the whole document area, wi
 
 `--status-bar-height` (24 px) on `--ui-surface`, with a `--ui-border` line above it and text in `--ui-small` and `--ui-muted`.
 
+- With no sidebar, the ☰ button starts the bar (APP-3.5).
+
 - The path fills the bar, cut short with an ellipsis (APP-2.2).
 - Clicking the path shows **Copied** after it, in `--alert-tip`, for a little over a second.
 - While a link is hovered, the bar shows where it goes in place of the path, in `--ui-fg` (APP-2.4): a web link's URL, or a file's full path with any `#heading`.
@@ -93,6 +95,7 @@ A bar sits between the tabs and the document, across the whole document area, wi
 ## Home
 
 - One centered column, at most 600 px wide, with 56 px of padding above and 32 px at the sides, on `--doc-bg`. It has no sidebar and no status bar, since nothing is open. The groups below are 28 px apart.
+- The ☰ button sits at the top left (APP-3.5).
 - **At the top:** the icon at 40 px beside **Arkdo** in `--font-display` at 26 px semibold. Then **Open File…** (primary) and **Open Folder…**, both 32 px buttons with icons. Under them, a hint in `--ui-small` and `--ui-muted`: **Or drop files and folders anywhere in the window.**
 - Each group has a heading in 12 px semibold `--ui-muted`.
 - **The last session** is a card: `--ui-sidebar` with a `--ui-border` outline and `--radius-panel` corners. It shows the folder's name in semibold, the tab count below it in `--ui-muted` (**6 tabs, 2 of them pinned**), and **Reopen** at its right.

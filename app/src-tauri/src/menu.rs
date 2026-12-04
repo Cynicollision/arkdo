@@ -1,8 +1,12 @@
-//! The window's menu bar and context menus, the system's own (APP-3.5, APP-1.5). An item appears once the task that
-//! builds its feature does (APP-3.1). Choosing one sends its id to the front end as a [`crate::events::MENU`] event,
-//! except **Exit**, which the core handles itself.
+//! The app's menus and context menus, the system's own (APP-3.5, APP-1.5). An item appears once the task that builds
+//! its feature does (APP-3.1). Choosing one sends its id to the front end as a [`crate::events::MENU`] event, except
+//! **Exit**, which the core handles itself.
 //!
-//! The menu bar shows the settings it changes: **Width** and **Theme** check the one chosen, **Show Sidebar** is
+//! On the Mac, **File**, **View** and **Go** are the system's menu bar. Elsewhere the window has no menu bar: their
+//! items are one menu, in groups split by lines, that the window's ☰ button opens ([`ContextMenu::AppMenu`]), which
+//! saves the menu bar's row and keeps the system's title bar (APP-3.5).
+//!
+//! The menus show the settings they change: **Width** and **Theme** check the one chosen, **Show Sidebar** is
 //! checked while the sidebar is shown, and the zoom's items are
 //! greyed out where they can't go further. The core keeps them in step itself, in [`sync`], whenever the settings
 //! change, and the front end says what the tabs' items depend on ([`set_state`]).
@@ -121,33 +125,23 @@ pub struct Menus<R: Runtime> {
     collapse_all: MenuItem<R>,
     widths: Vec<(Width, CheckMenuItem<R>)>,
     themes: Vec<(Theme, CheckMenuItem<R>)>,
+    /// The ☰ button's menu, where the window has no menu bar; on the Mac, the menu bar.
+    app_menu: Menu<R>,
 }
 
-/// Builds the menu bar, showing `settings`, and gives it to the app. `&` marks each item's access key on Windows.
+/// Builds the menus, showing `settings`: on the Mac as the menu bar, and elsewhere as the ☰ button's menu. `&` marks
+/// each item's access key on Windows.
 pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Result<()> {
-    let reveal = MenuItem::with_id(app, REVEAL, REVEAL_LABEL, false, None::<&str>)?;
+    let open_file = MenuItem::with_id(app, OPEN_FILE, "&Open File…", true, Some("CmdOrCtrl+O"))?;
+    let open_folder = MenuItem::with_id(app, OPEN_FOLDER, "Open &Folder…", true, Some("CmdOrCtrl+Shift+O"))?;
     let close_tab = MenuItem::with_id(app, CLOSE_TAB, "&Close Tab", false, Some("CmdOrCtrl+W"))?;
-    let close_folder = MenuItem::with_id(app, CLOSE_FOLDER, "Close F&older", false, None::<&str>)?;
-    let file = Submenu::with_items(
-        app,
-        "&File",
-        true,
-        &[
-            &MenuItem::with_id(app, OPEN_FILE, "&Open File…", true, Some("CmdOrCtrl+O"))?,
-            &MenuItem::with_id(app, OPEN_FOLDER, "Open &Folder…", true, Some("CmdOrCtrl+Shift+O"))?,
-            &PredefinedMenuItem::separator(app)?,
-            &close_tab,
-            &close_folder,
-            &PredefinedMenuItem::separator(app)?,
-            &reveal,
-            &PredefinedMenuItem::separator(app)?,
-            &MenuItem::with_id(app, EXIT, "E&xit", true, None::<&str>)?,
-        ],
-    )?;
+    let close_folder = MenuItem::with_id(app, CLOSE_FOLDER, "Close Fo&lder", false, None::<&str>)?;
+    let reveal = MenuItem::with_id(app, REVEAL, REVEAL_LABEL, false, None::<&str>)?;
+    let exit = MenuItem::with_id(app, EXIT, "E&xit", true, None::<&str>)?;
 
     let zoom_in = MenuItem::with_id(app, ZOOM_IN, "Zoom &In", true, Some("CmdOrCtrl+="))?;
-    let zoom_out = MenuItem::with_id(app, ZOOM_OUT, "Zoom &Out", true, Some("CmdOrCtrl+-"))?;
-    let actual_size = MenuItem::with_id(app, ACTUAL_SIZE, "&Actual Size", true, Some("CmdOrCtrl+0"))?;
+    let zoom_out = MenuItem::with_id(app, ZOOM_OUT, "Zoom O&ut", true, Some("CmdOrCtrl+-"))?;
+    let actual_size = MenuItem::with_id(app, ACTUAL_SIZE, "Actual Si&ze", true, Some("CmdOrCtrl+0"))?;
     let widths = Width::ALL
         .iter()
         .map(|&width| {
@@ -163,49 +157,43 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
         })
         .collect::<tauri::Result<Vec<_>>>()?;
     let show_sidebar = CheckMenuItem::with_id(app, SHOW_SIDEBAR, "Show &Sidebar", false, true, Some("CmdOrCtrl+B"))?;
-    let expand_all = MenuItem::with_id(app, EXPAND_ALL, "&Expand All", false, None::<&str>)?;
-    let collapse_all = MenuItem::with_id(app, COLLAPSE_ALL, "&Collapse All", false, None::<&str>)?;
+    let expand_all = MenuItem::with_id(app, EXPAND_ALL, "Expan&d All", false, None::<&str>)?;
+    let collapse_all = MenuItem::with_id(app, COLLAPSE_ALL, "Colla&pse All", false, None::<&str>)?;
     let width = Submenu::with_items(app, "&Width", true, &items(&widths))?;
     let theme = Submenu::with_items(app, "&Theme", true, &items(&themes))?;
-    let view = Submenu::with_items(
-        app,
-        "&View",
-        true,
-        &[
-            &zoom_in,
-            &zoom_out,
-            &actual_size,
-            &PredefinedMenuItem::separator(app)?,
-            &width,
-            &theme,
-            &PredefinedMenuItem::separator(app)?,
-            &show_sidebar,
-            &expand_all,
-            &collapse_all,
-        ],
-    )?;
 
     let back = MenuItem::with_id(app, BACK, "&Back", false, Some(BACK_KEYS.0))?;
-    let forward = MenuItem::with_id(app, FORWARD, "&Forward", false, Some(BACK_KEYS.1))?;
+    let forward = MenuItem::with_id(app, FORWARD, "Forwa&rd", false, Some(BACK_KEYS.1))?;
     let next_tab = MenuItem::with_id(app, NEXT_TAB, "&Next Tab", false, Some("CmdOrCtrl+Tab"))?;
-    let previous_tab = MenuItem::with_id(app, PREVIOUS_TAB, "&Previous Tab", false, Some("CmdOrCtrl+Shift+Tab"))?;
-    let reopen_tab = MenuItem::with_id(app, REOPEN_TAB, "&Reopen Closed Tab", false, Some("CmdOrCtrl+Shift+T"))?;
-    let go = Submenu::with_items(
-        app,
-        "&Go",
-        true,
-        &[
-            &back,
-            &forward,
-            &PredefinedMenuItem::separator(app)?,
-            &next_tab,
-            &previous_tab,
-            &PredefinedMenuItem::separator(app)?,
-            &reopen_tab,
-        ],
-    )?;
+    let previous_tab = MenuItem::with_id(app, PREVIOUS_TAB, "Pre&vious Tab", false, Some("CmdOrCtrl+Shift+Tab"))?;
+    let reopen_tab = MenuItem::with_id(app, REOPEN_TAB, "Reopen Closed T&ab", false, Some("CmdOrCtrl+Shift+T"))?;
 
-    app.set_menu(Menu::with_items(app, &[&file, &view, &go])?)?;
+    // The groups of items, in order, each group a menu's share of them, with a line between groups.
+    let file: [&[&dyn IsMenuItem<R>]; 4] = [
+        &[&open_file, &open_folder],
+        &[&close_tab, &close_folder],
+        &[&reveal],
+        &[&exit],
+    ];
+    let view: [&[&dyn IsMenuItem<R>]; 3] = [
+        &[&zoom_in, &zoom_out, &actual_size],
+        &[&width, &theme],
+        &[&show_sidebar, &expand_all, &collapse_all],
+    ];
+    let go: [&[&dyn IsMenuItem<R>]; 3] = [&[&back, &forward], &[&next_tab, &previous_tab], &[&reopen_tab]];
+    let app_menu = if cfg!(target_os = "macos") {
+        // The Mac's menu bar: File, View and Go.
+        let file = Submenu::with_items(app, "&File", true, &with_lines(app, &file)?.items())?;
+        let view = Submenu::with_items(app, "&View", true, &with_lines(app, &view)?.items())?;
+        let go = Submenu::with_items(app, "&Go", true, &with_lines(app, &go)?.items())?;
+        let bar = Menu::with_items(app, &[&file, &view, &go])?;
+        app.set_menu(bar.clone())?;
+        bar
+    } else {
+        // The ☰ button's menu: every item, File's first, then View's and Go's, with Exit last.
+        let groups = [&file[..3], &view[..], &go[..], &file[3..]].concat();
+        Menu::with_items(app, &with_lines(app, &groups)?.items())?
+    };
     app.manage(Menus {
         reveal,
         close_tab,
@@ -223,9 +211,39 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
         collapse_all,
         widths,
         themes,
+        app_menu,
     });
     sync(app, settings);
     Ok(())
+}
+
+/// Groups of items with a line between each group and the next.
+struct Lined<'a, R: Runtime> {
+    groups: &'a [&'a [&'a dyn IsMenuItem<R>]],
+    lines: Vec<PredefinedMenuItem<R>>,
+}
+
+impl<'a, R: Runtime> Lined<'a, R> {
+    fn items(&self) -> Vec<&dyn IsMenuItem<R>> {
+        let mut items = Vec::new();
+        for (index, group) in self.groups.iter().enumerate() {
+            if let Some(line) = index.checked_sub(1).and_then(|line| self.lines.get(line)) {
+                items.push(line as &dyn IsMenuItem<R>);
+            }
+            items.extend(group.iter().copied());
+        }
+        items
+    }
+}
+
+fn with_lines<'a, R: Runtime>(
+    app: &AppHandle<R>,
+    groups: &'a [&'a [&'a dyn IsMenuItem<R>]],
+) -> tauri::Result<Lined<'a, R>> {
+    let lines = (1..groups.len())
+        .map(|_| PredefinedMenuItem::separator(app))
+        .collect::<tauri::Result<Vec<_>>>()?;
+    Ok(Lined { groups, lines })
 }
 
 fn items<T, R: Runtime>(checks: &[(T, CheckMenuItem<R>)]) -> Vec<&dyn IsMenuItem<R>> {
@@ -315,6 +333,9 @@ pub enum ContextMenu {
     /// top left.
     #[serde(rename_all = "camelCase")]
     FolderMenu { x: f64, y: f64 },
+    /// The ☰ button's menu at `x` and `y`, in logical pixels from the window's top left (APP-3.5).
+    #[serde(rename_all = "camelCase")]
+    AppMenu { x: f64, y: f64 },
     /// The ▾ list of the unpinned row's tabs (TAB-1.8), by name, with the active one checked, under the button at
     /// `x` and `y`, in logical pixels from the window's top left.
     #[serde(rename_all = "camelCase")]
@@ -376,6 +397,12 @@ pub fn popup<R: Runtime>(window: &Window<R>, menu: ContextMenu) -> tauri::Result
             }
             items.extend([&reveal as &dyn IsMenuItem<R>, &copy_path, &copy_relative]);
             Menu::with_items(app, &items)?
+        }
+        ContextMenu::AppMenu { x, y } => {
+            let Some(menus) = app.try_state::<Menus<R>>() else {
+                return Ok(());
+            };
+            return window.popup_menu_at(&menus.app_menu, LogicalPosition::new(x, y));
         }
         ContextMenu::FolderMenu { x, y } => {
             let menu = Menu::with_items(

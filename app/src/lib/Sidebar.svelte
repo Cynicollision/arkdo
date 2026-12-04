@@ -7,6 +7,7 @@
 -->
 <script lang="ts">
     import Icon from './Icon.svelte';
+    import MenuButton from './MenuButton.svelte';
     import type { Folder } from './folder.svelte.ts';
     import { SIDEBAR_MAX, SIDEBAR_MIN, sidebarWidth } from './settings.svelte.ts';
     import type { TreeRow } from './tree.ts';
@@ -21,6 +22,7 @@
         onclose,
         onrowmenu,
         onfoldermenu,
+        onappmenu,
         onresize,
     }: {
         folder: Folder;
@@ -36,6 +38,8 @@
         onrowmenu: (row: TreeRow) => void;
         /** The ⋯ button was clicked, with where its menu goes, in the window (TREE-2.7). */
         onfoldermenu: (x: number, y: number) => void;
+        /** Opens the app's menus, from the ☰ button the header starts with, where the window has no menu bar. */
+        onappmenu?: (x: number, y: number) => void;
         /** Its edge was dragged, or moved with the keyboard, to this width (TREE-2.6). */
         onresize: (width: number) => void;
     } = $props();
@@ -205,7 +209,10 @@
 </script>
 
 <aside class="sidebar" aria-label="Folder" style:width="{shownWidth}px">
-    <header class="header">
+    <header class="header" class:with-menu={onappmenu !== undefined}>
+        {#if onappmenu}
+            <MenuButton onopen={onappmenu} />
+        {/if}
         <span class="name" title={folder.path}>{folder.name}</span>
         <button
             type="button"
@@ -344,6 +351,11 @@
         gap: 2px;
         height: 36px;
         padding: 0 6px 0 12px;
+    }
+
+    .header.with-menu {
+        gap: 4px;
+        padding-left: 6px;
     }
 
     .name {
