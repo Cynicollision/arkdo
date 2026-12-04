@@ -7,8 +7,11 @@
     import {
         onDocumentChanged,
         onDrop,
+        onFolderChanged,
+        onFolderScan,
         onMenu,
         pickDocuments,
+        pickFolder,
         setMenuState,
         setWindowTitle,
         showContextMenu,
@@ -19,6 +22,7 @@
     import { commandHeld, shortcutFor, type Action } from './lib/shortcuts.ts';
     import StatusBar from './lib/StatusBar.svelte';
     import { Settings } from './lib/settings.svelte.ts';
+    import Sidebar from './lib/Sidebar.svelte';
     import TabRows from './lib/TabRows.svelte';
     import { tabLabels } from './lib/tabs.ts';
     import { WindowState, type Tab } from './lib/window-state.svelte.ts';
@@ -35,6 +39,18 @@
         picking = true;
         try {
             await windowState.open(await pickDocuments());
+        } finally {
+            picking = false;
+        }
+    }
+
+    /** **Open Folder…** (FILE-2.2). */
+    async function openFolder(): Promise<void> {
+        if (picking) return;
+        picking = true;
+        try {
+            const path = await pickFolder();
+            if (path !== null) await windowState.openFolder(path);
         } finally {
             picking = false;
         }
@@ -58,6 +74,12 @@
         switch (action) {
             case 'open-file':
                 void openFile();
+                return;
+            case 'open-folder':
+                void openFolder();
+                return;
+            case 'close-folder':
+                void windowState.closeFolder();
                 return;
             case 'reveal':
             case 'reveal-path':
@@ -238,6 +260,8 @@
             onDocumentChanged((change) => void windowState.changed(change)),
             onMenu(run),
             onDrop((paths) => void windowState.open(paths)),
+            onFolderScan((scan) => windowState.scanned(scan)),
+            onFolderChanged((change) => windowState.folderChanged(change)),
         ])
             .then((unlisten) => {
                 stops = unlisten;
@@ -258,6 +282,7 @@
 
     const menuState = $derived({
         documentOpen: windowState.document !== undefined,
+        folderOpen: windowState.folder !== undefined,
         severalTabs: windowState.tabs.length > 1,
         closedTabs: windowState.closed.length > 0,
         canGoBack: windowState.canGoBack,
@@ -293,58 +318,76 @@
     {#if windowState.notice !== undefined}
         <Bar kind="info" message={windowState.notice} dismiss={() => (windowState.notice = undefined)} />
     {/if}
-    {#if windowState.active}
-        <TabRows
-            tabs={windowState.tabs}
-            active={windowState.active}
-            onactivate={(tab) => windowState.activate(tab)}
-            onclose={(tab) => windowState.closeTab(tab)}
-            onmove={(tab, pinned, index) => windowState.move(tab, pinned, index)}
-            onmenu={tabMenu}
-            onlist={tabList}
-            canGoBack={windowState.canGoBack}
-            canGoForward={windowState.canGoForward}
-            onback={() => void windowState.goBy(-1)}
-            onforward={() => void windowState.goBy(1)}
-        />
-    {/if}
-    {#if windowState.active && windowState.document}
-        {#key windowState.document}
-            <DocumentView
-                document={windowState.document}
-                place={windowState.active.place}
-                oncapture={(reader, gone) => {
-                    if (reader) windowState.reader = reader;
-                    else if (windowState.reader === gone) windowState.reader = undefined;
-                }}
-                onclose={() => windowState.closeTab()}
-                onfollow={(target) => void windowState.follow(target)}
-                onheading={(id) => windowState.goToHeading(id)}
-                onwebimages={(value) => void windowState.setWebImages(value)}
+    {#if windowState.folder || windowState.active}
+        <div class="main">
+            {#if windowState.folder}
+                <Sidebar
+                    folder={windowState.folder}
+                    active={windowState.document?.path}
+                    onopen={(path) => void windowState.openDocument(path)}
+                    onstop={() => void windowState.stopScan()}
+                    onrescan={() => void windowState.rescan()}
+                    onclose={() => void windowState.closeFolder()}
+                />
+            {/if}
+            <div class="document-area">
+                {#if windowState.active}
+                    <TabRows
+                        tabs={windowState.tabs}
+                        active={windowState.active}
+                        onactivate={(tab) => windowState.activate(tab)}
+                        onclose={(tab) => windowState.closeTab(tab)}
+                        onmove={(tab, pinned, index) => windowState.move(tab, pinned, index)}
+                        onmenu={tabMenu}
+                        onlist={tabList}
+                        canGoBack={windowState.canGoBack}
+                        canGoForward={windowState.canGoForward}
+                        onback={() => void windowState.goBy(-1)}
+                        onforward={() => void windowState.goBy(1)}
+                    />
+                {/if}
+                {#if windowState.active && windowState.document}
+                    {#key windowState.document}
+                        <DocumentView
+                            document={windowState.document}
+                            place={windowState.active.place}
+                            oncapture={(reader, gone) => {
+                                if (reader) windowState.reader = reader;
+                                else if (windowState.reader === gone) windowState.reader = undefined;
+                            }}
+                            onclose={() => windowState.closeTab()}
+                            onfollow={(target) => void windowState.follow(target)}
+                            onheading={(id) => windowState.goToHeading(id)}
+                            onwebimages={(value) => void windowState.setWebImages(value)}
+                            zoom={windowState.settings.zoom}
+                            width={windowState.settings.width}
+                            theme={shownTheme}
+                            onhover={(address) => (windowState.hoveredLink = address)}
+                            oncontextmenu={({ link, selection, diagram }) => {
+                                windowState.menuLink = link;
+                                windowState.menuDiagram = diagram;
+                                void showContextMenu({
+                                    kind: 'document',
+                                    selection,
+                                    link: link !== undefined,
+                                    diagram: diagram !== undefined,
+                                }).catch(() => undefined);
+                            }}
+                        />
+                    {/key}
+                {/if}
+            </div>
+        </div>
+        {#if windowState.document}
+            <StatusBar
+                path={windowState.document.path}
+                link={windowState.hoveredLink}
                 zoom={windowState.settings.zoom}
-                width={windowState.settings.width}
-                theme={shownTheme}
-                onhover={(address) => (windowState.hoveredLink = address)}
-                oncontextmenu={({ link, selection, diagram }) => {
-                    windowState.menuLink = link;
-                    windowState.menuDiagram = diagram;
-                    void showContextMenu({
-                        kind: 'document',
-                        selection,
-                        link: link !== undefined,
-                        diagram: diagram !== undefined,
-                    }).catch(() => undefined);
-                }}
+                oncopy={() => copyText(windowState.document?.path ?? '')}
+                onpathmenu={() => void showContextMenu({ kind: 'path' }).catch(() => undefined)}
+                onresetzoom={() => void windowState.zoom(undefined)}
             />
-        {/key}
-        <StatusBar
-            path={windowState.document.path}
-            link={windowState.hoveredLink}
-            zoom={windowState.settings.zoom}
-            oncopy={() => copyText(windowState.document?.path ?? '')}
-            onpathmenu={() => void showContextMenu({ kind: 'path' }).catch(() => undefined)}
-            onresetzoom={() => void windowState.zoom(undefined)}
-        />
+        {/if}
     {:else}
         <!-- Home takes this place in M01 T8. -->
         <main class="nothing-open">
@@ -359,6 +402,20 @@
         display: flex;
         flex-direction: column;
         height: 100%;
+    }
+
+    .main {
+        display: flex;
+        flex: 1;
+        min-height: 0;
+    }
+
+    .document-area {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        min-width: 0;
+        background: var(--doc-bg);
     }
 
     .nothing-open {

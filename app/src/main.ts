@@ -8,7 +8,12 @@ async function start(): Promise<void> {
     if (import.meta.env.MODE === 'web') {
         const fake = await import('./fake/fake-core.ts');
         const { webFiles } = await import('./fake/web-files.ts');
-        fake.installFakeCore({ files: webFiles(), startupPaths: [fake.welcomePath], picks: [fake.welcomePath] });
+        fake.installFakeCore({
+            files: webFiles(),
+            startupPaths: ['C:\\fake', fake.welcomePath],
+            picks: [fake.welcomePath],
+            pickFolder: 'C:\\fake\\fixtures',
+        });
         // For changing the fake's files from the browser's console, as an editor would.
         // `fakeCore.menu('theme-dark')` chooses a menu item, since the browser has no menu bar, and
         // `fakeCore.open([path, …])` opens files as a drop on the window would.
@@ -18,6 +23,7 @@ async function start(): Promise<void> {
             fakeCore: {
                 setFile: fake.setFakeFile,
                 deleteFile: fake.deleteFakeFile,
+                deleteFolder: fake.deleteFakeFolder,
                 menu: fake.chooseFakeMenuItem,
                 open,
             },

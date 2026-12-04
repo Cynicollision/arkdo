@@ -22,6 +22,7 @@ interface Shortcut {
 
 const SHORTCUTS: readonly Shortcut[] = [
     { key: 'o', action: 'open-file' },
+    { key: 'o', shift: true, action: 'open-folder' },
     // Zoom In is Ctrl+=, and Ctrl++ too, on the keyboard's row and the number pad (VIEW-6.3).
     { key: '=', shift: 'either', action: 'zoom-in' },
     { key: '+', shift: 'either', action: 'zoom-in' },

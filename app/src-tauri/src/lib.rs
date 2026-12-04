@@ -4,6 +4,7 @@
 //! named in [`events`]. No command writes, moves or deletes the user's files (APP-5.4).
 
 mod document;
+mod folder;
 mod links;
 mod menu;
 mod paths;
@@ -36,11 +37,17 @@ pub mod events {
     pub const DOCUMENT_CHANGED: &str = "document-changed";
     /// A menu item was chosen. Its payload is the item's id, from [`crate::menu`].
     pub const MENU: &str = "menu";
+    /// The open folder's walk found documents, or ended. Its payload is [`crate::commands::FolderScan`].
+    pub const FOLDER_SCAN: &str = "folder-scan";
+    /// Something changed in the open folder, or the folder itself went or came back. Its payload is
+    /// [`crate::commands::FolderChanged`].
+    pub const FOLDER_CHANGED: &str = "folder-changed";
 }
 
 mod commands {
     use super::AppInfo;
     use crate::document::{self, Document, ReadError};
+    use crate::folder::{self, Changes, FolderWatcher, Found, ScanEnd};
     use crate::links::{self, ImageAccess};
     use crate::paths::{self, InspectedPath};
     use crate::settings::{self, Settings, SettingsChange};
@@ -48,10 +55,11 @@ mod commands {
     use serde::Serialize;
     use std::collections::HashMap;
     use std::collections::hash_map::Entry;
-    use std::path::PathBuf;
-    use std::sync::{Mutex, MutexGuard};
+    use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex, MutexGuard};
     use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
-    use tauri_plugin_dialog::DialogExt;
+    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
     /// The paths the app was started with (FILE-1.3).
     pub struct StartupPaths(pub Vec<PathBuf>);
@@ -62,6 +70,38 @@ mod commands {
 
     /// The settings file, read once at startup (PREF).
     pub struct SettingsStore(pub Mutex<settings::Store>);
+
+    /// The open folder's walk and watchers, while one is open (FILE-4.1).
+    #[derive(Default)]
+    pub struct OpenFolder(pub Mutex<Option<Opened>>);
+
+    pub struct Opened {
+        /// Set to stop the walk (FILE-5.2).
+        stop: Arc<AtomicBool>,
+        _watcher: Option<FolderWatcher>,
+        _itself: Option<FileWatcher>,
+    }
+
+    /// What the open folder's walk found: documents, and how many so far; or, as its last word, how it ended.
+    #[derive(Debug, Clone, Serialize)]
+    pub struct FolderScan {
+        pub id: u64,
+        pub found: Vec<Found>,
+        pub documents: usize,
+        pub end: Option<ScanEnd>,
+    }
+
+    /// What changed in the open folder (FILE-6.2), or whether the folder itself is there (FILE-6.5).
+    #[derive(Debug, Clone, Serialize)]
+    #[serde(rename_all = "camelCase")]
+    pub struct FolderChanged {
+        pub id: u64,
+        #[serde(flatten)]
+        pub changes: Changes,
+        pub exists: Option<bool>,
+    }
+
+
 
     #[derive(Debug, Clone, Serialize)]
     pub struct DocumentChanged {
@@ -234,6 +274,161 @@ mod commands {
         .unwrap_or_default()
     }
 
+    /// Opens a folder: starts watching it, then walks it in the background, sending what it finds as
+    /// [`super::events::FOLDER_SCAN`] events (FILE-5.1). The folder open before, if any, is closed. Opening the
+    /// same folder again walks it from scratch, as **Rescan** does (TREE-2.7). The front end numbers each opening
+    /// with `id`, which every event about it carries, so an older opening's events are told apart. Says whether the
+    /// system can't watch the folder, so it's checked every 2 seconds instead (FILE-6.6).
+    #[tauri::command]
+    pub async fn open_folder(app: AppHandle, path: PathBuf, id: u64) -> Result<bool, String> {
+        tauri::async_runtime::spawn_blocking(move || {
+            close(&app);
+            let emitter = app.clone();
+            let watcher = folder::watch_folder(&path, move |changes| {
+                let _ = emitter.emit(
+                    super::events::FOLDER_CHANGED,
+                    FolderChanged {
+                        id,
+                        changes,
+                        exists: None,
+                    },
+                );
+            })
+            .ok();
+            let emitter = app.clone();
+            let itself = crate::watch::watch_folder_itself(&path, move |exists| {
+                let _ = emitter.emit(
+                    super::events::FOLDER_CHANGED,
+                    FolderChanged {
+                        id,
+                        changes: Changes::default(),
+                        exists: Some(exists),
+                    },
+                );
+            })
+            .ok();
+            let polling = watcher.as_ref().is_some_and(|watcher| watcher.polling);
+            let stop = Arc::new(AtomicBool::new(false));
+            *folder_lock(&app) = Some(Opened {
+                stop: stop.clone(),
+                _watcher: watcher,
+                _itself: itself,
+            });
+            let emitter = app.clone();
+            std::thread::spawn(move || walk(&emitter, id, &path, &stop));
+            Ok(polling)
+        })
+        .await
+        .map_err(|error| error.to_string())?
+    }
+
+    /// Walks the folder, sending what it finds and then how it ended.
+    fn walk(app: &AppHandle, id: u64, path: &Path, stop: &AtomicBool) {
+        let (end, documents) = folder::scan(path, stop, folder::FOLDER_LIMIT, |found, documents| {
+            let _ = app.emit(
+                super::events::FOLDER_SCAN,
+                FolderScan {
+                    id,
+                    found,
+                    documents,
+                    end: None,
+                },
+            );
+        });
+        let _ = app.emit(
+            super::events::FOLDER_SCAN,
+            FolderScan {
+                id,
+                found: Vec::new(),
+                documents,
+                end: Some(end),
+            },
+        );
+    }
+
+    /// **Stop**: the walk ends, keeping what it found (FILE-5.2). The folder is still watched.
+    #[tauri::command]
+    pub fn stop_folder_scan(folder: State<'_, OpenFolder>) {
+        if let Some(opened) = folder.0.lock().expect("the folder's lock isn't poisoned").as_ref() {
+            opened.stop.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// Closes the open folder: its walk stops and its watching ends (FILE-2.3).
+    #[tauri::command]
+    pub async fn close_folder(app: AppHandle) {
+        let _ = tauri::async_runtime::spawn_blocking(move || close(&app)).await;
+    }
+
+    /// Stops the open folder's walk and watching, outside the lock, since stopping a watcher can wait on the disk.
+    fn close(app: &AppHandle) {
+        let closed = folder_lock(app).take();
+        if let Some(opened) = closed {
+            opened.stop.store(true, Ordering::Relaxed);
+            drop(opened);
+        }
+    }
+
+    fn folder_lock(app: &AppHandle) -> MutexGuard<'_, Option<Opened>> {
+        app.state::<OpenFolder>()
+            .inner()
+            .0
+            .lock()
+            .expect("the folder's lock isn't poisoned")
+    }
+
+    /// The system's folder dialog, for **Open Folder…** (FILE-2.2). Nothing chosen is nothing.
+    #[tauri::command]
+    pub async fn pick_folder(window: WebviewWindow) -> Option<PathBuf> {
+        let dialog = window.dialog().file().set_parent(&window);
+        tauri::async_runtime::spawn_blocking(move || dialog.blocking_pick_folder())
+            .await
+            .ok()
+            .flatten()
+            .and_then(|path| path.into_path().ok())
+    }
+
+    /// Asks what opening a folder needs asked first, in the system's own dialogs: whether to replace the folder open
+    /// (FILE-3.3), and whether to open one that may hold a very large number of files (FILE-5.3). Says whether to go
+    /// ahead.
+    #[tauri::command]
+    pub async fn confirm_open_folder(window: WebviewWindow, path: PathBuf, current: Option<PathBuf>) -> bool {
+        let home = window.path().home_dir().ok();
+        let ask = |message: String, ok: &str| {
+            window
+                .dialog()
+                .message(message)
+                .title("Arkdo")
+                .kind(MessageDialogKind::Warning)
+                .parent(&window)
+                .buttons(MessageDialogButtons::OkCancelCustom(ok.into(), "Cancel".into()))
+        };
+        let mut questions = Vec::new();
+        if let Some(current) = current {
+            questions.push(ask(
+                format!("Open \"{}\" instead of \"{}\"?", name(&path), name(&current)),
+                "Open Folder",
+            ));
+        }
+        if folder::is_large(&path, home.as_deref()) {
+            questions.push(ask(
+                "This folder may contain a very large number of files.".into(),
+                "Open Anyway",
+            ));
+        }
+        tauri::async_runtime::spawn_blocking(move || questions.into_iter().all(|question| question.blocking_show()))
+            .await
+            .unwrap_or(false)
+    }
+
+    /// A folder's name as the questions show it: its last part, or the whole path for a drive's root.
+    fn name(path: &Path) -> String {
+        path.file_name().map_or_else(
+            || path.display().to_string(),
+            |name| name.to_string_lossy().into_owned(),
+        )
+    }
+
     /// The system's file dialog, filtered to Markdown, for **Open File…** (FILE-2.1). Nothing chosen is an empty list.
     /// It belongs to the window, so the window waits while it's open, and it waits on a thread of its own rather than
     /// one of the async runtime's.
@@ -263,6 +458,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(commands::StartupPaths(startup))
         .manage(commands::Watchers::default())
+        .manage(commands::OpenFolder::default())
         .setup(|app| {
             let store = settings::Store::load(app.path().app_config_dir()?.join("settings.json"));
             let settings = store.settings();
@@ -287,6 +483,11 @@ pub fn run() {
             commands::allow_images,
             commands::set_menu_state,
             commands::show_context_menu,
+            commands::open_folder,
+            commands::stop_folder_scan,
+            commands::close_folder,
+            commands::pick_folder,
+            commands::confirm_open_folder,
         ])
         .run(tauri::generate_context!())
         .expect("failed to run Arkdo");

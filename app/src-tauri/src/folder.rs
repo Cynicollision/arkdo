@@ -1,0 +1,475 @@
+//! The open folder (FILE-4, FILE-5, FILE-6.2): walking it for its documents, and watching it for changes.
+//!
+//! The walk runs off the window's thread and hands over what it finds in batches, so the tree fills in as it goes
+//! (FILE-5.1). It skips `.git` and `node_modules` (TREE-1.3), folders it can't read and links (FILE-5.5), and keeps
+//! only documents. It can be stopped (FILE-5.2), and stops by itself after visiting [`FOLDER_LIMIT`] folders (FILE-5.4).
+//!
+//! The watcher is one recursive watcher on the folder. Each change is reported by whether its path is there now: a
+//! document there is added, a folder there is walked for its documents, and anything not there is removed, with
+//! whatever was under it. So a rename is one path gone and one new (FILE-6.4). Where the system can't watch the
+//! folder, it's checked every [`POLL_EVERY`] instead (FILE-6.6).
+
+use crate::document::is_markdown;
+use crate::watch::same_name;
+use ignore::WalkBuilder;
+use notify::{EventKind, PollWatcher, RecommendedWatcher, RecursiveMode, Watcher};
+use notify_debouncer_full::{Config, DebounceEventResult, Debouncer, RecommendedCache, new_debouncer_opt};
+use serde::Serialize;
+use std::collections::BTreeSet;
+use std::ffi::OsStr;
+use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+
+/// How many folders a walk visits before it stops by itself (FILE-5.4, owner, 2026-12-03).
+pub const FOLDER_LIMIT: usize = 20_000;
+
+/// How often a walk hands over what it has found.
+const BATCH_EVERY: Duration = Duration::from_millis(100);
+
+/// How long a burst of changes is gathered before it's reported.
+const DEBOUNCE: Duration = Duration::from_millis(100);
+
+/// How often a folder the system can't watch is checked for changes (FILE-6.6, owner, 2026-12-03).
+pub const POLL_EVERY: Duration = Duration::from_secs(2);
+
+/// A document found in the folder: its path, and the names from the folder down to it, its own last.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Found {
+    pub path: PathBuf,
+    pub parts: Vec<String>,
+}
+
+/// How a walk ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ScanEnd {
+    /// It visited every folder.
+    Complete,
+    /// It was stopped (FILE-5.2).
+    Stopped,
+    /// It reached [`FOLDER_LIMIT`] (FILE-5.4).
+    Limit,
+}
+
+/// The folders the tree never shows or walks into (TREE-1.3).
+pub fn is_skipped(name: &OsStr) -> bool {
+    same_name(name, OsStr::new(".git")) || same_name(name, OsStr::new("node_modules"))
+}
+
+/// Walks the folder at `root` for its documents, calling `on_found` with each batch found and the count so far,
+/// until it has visited every folder, `stop` is set, or it has visited `limit` folders. Returns how it ended and how
+/// many documents it found.
+pub fn scan(
+    root: &Path,
+    stop: &AtomicBool,
+    limit: usize,
+    mut on_found: impl FnMut(Vec<Found>, usize),
+) -> (ScanEnd, usize) {
+    let mut batch = Vec::new();
+    let mut documents = 0;
+    let mut folders = 0;
+    let mut handed = Instant::now();
+    let mut end = ScanEnd::Complete;
+    let walk = WalkBuilder::new(root)
+        // Hidden files, `.gitignore` and the like are all shown (TREE-1.3): only `is_skipped` leaves anything out.
+        .standard_filters(false)
+        // A link is never followed, to a folder or a file, so a walk can't loop or leave the folder (FILE-5.5). On
+        // Windows a junction counts as a link.
+        .follow_links(false)
+        .filter_entry(|entry| entry.depth() == 0 || !is_skipped(entry.file_name()))
+        .build();
+    for entry in walk {
+        if stop.load(Ordering::Relaxed) {
+            end = ScanEnd::Stopped;
+            break;
+        }
+        // A folder that can't be read is skipped without a word (FILE-5.5).
+        let Ok(entry) = entry else { continue };
+        let Some(kind) = entry.file_type() else { continue };
+        if kind.is_dir() {
+            if folders == limit {
+                end = ScanEnd::Limit;
+                break;
+            }
+            folders += 1;
+        } else if kind.is_file()
+            && is_markdown(entry.path())
+            && let Some(found) = found(root, entry.path())
+        {
+            batch.push(found);
+            documents += 1;
+        }
+        if !batch.is_empty() && handed.elapsed() >= BATCH_EVERY {
+            on_found(std::mem::take(&mut batch), documents);
+            handed = Instant::now();
+        }
+    }
+    if !batch.is_empty() {
+        on_found(batch, documents);
+    }
+    (end, documents)
+}
+
+/// `path` as found in the folder at `root`.
+fn found(root: &Path, path: &Path) -> Option<Found> {
+    Some(Found {
+        path: path.to_path_buf(),
+        parts: parts(root, path)?,
+    })
+}
+
+/// The names from `root` down to `path`, or nothing if it isn't inside `root`.
+fn parts(root: &Path, path: &Path) -> Option<Vec<String>> {
+    let relative = path.strip_prefix(root).ok()?;
+    let parts: Vec<String> = relative
+        .components()
+        .map(|component| match component {
+            Component::Normal(name) => Some(name.to_string_lossy().into_owned()),
+            _ => None,
+        })
+        .collect::<Option<_>>()?;
+    (!parts.is_empty()).then_some(parts)
+}
+
+/// What changed in the folder: documents added, and paths removed, by their names from the folder down. A path
+/// removed may have been a folder, whose documents go with it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct Changes {
+    pub added: Vec<Found>,
+    pub removed: Vec<Vec<String>>,
+}
+
+impl Changes {
+    pub fn is_empty(&self) -> bool {
+        self.added.is_empty() && self.removed.is_empty()
+    }
+}
+
+/// What the changes to these paths in the folder at `root` amount to, by what's at each path now.
+pub fn changes(root: &Path, paths: impl IntoIterator<Item = PathBuf>) -> Changes {
+    let mut result = Changes::default();
+    let paths: BTreeSet<PathBuf> = paths.into_iter().collect();
+    for path in paths {
+        let Some(names) = parts(root, &path) else { continue };
+        if names.iter().any(|name| is_skipped(OsStr::new(name))) {
+            continue;
+        }
+        match path.symlink_metadata() {
+            Ok(meta) if meta.is_dir() => {
+                // A folder moved or copied in: its documents are added. One with too many folders is cut short, as
+                // a walk is.
+                scan(&path, &AtomicBool::new(false), FOLDER_LIMIT, |batch, _| {
+                    result
+                        .added
+                        .extend(batch.into_iter().filter_map(|inside| found(root, &inside.path)));
+                });
+            }
+            Ok(meta) if meta.is_file() => {
+                if is_markdown(&path) {
+                    result.added.push(Found { path, parts: names });
+                }
+            }
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => result.removed.push(names),
+            // Something there that can't be looked at just now is left as it was.
+            Err(_) => {}
+        }
+    }
+    result
+}
+
+/// The open folder being watched. Dropping it stops the watching.
+pub struct FolderWatcher {
+    _debouncer: Box<dyn Send>,
+    /// Whether the system couldn't watch the folder, so it's checked every [`POLL_EVERY`] (FILE-6.6).
+    pub polling: bool,
+}
+
+/// Starts watching the folder at `root`, calling `on_change` with what changed in it. Where the system can't watch
+/// it, it's checked every [`POLL_EVERY`] instead (FILE-6.6).
+pub fn watch_folder(
+    root: &Path,
+    on_change: impl Fn(Changes) + Send + Sync + 'static,
+) -> Result<FolderWatcher, notify::Error> {
+    let on_change = Arc::new(on_change);
+    match watch_with::<RecommendedWatcher>(root, Config::default(), on_change.clone()) {
+        Ok(debouncer) => Ok(FolderWatcher {
+            _debouncer: Box::new(debouncer),
+            polling: false,
+        }),
+        Err(_) => poll_folder(root, on_change),
+    }
+}
+
+/// Watches the folder at `root` by checking it every [`POLL_EVERY`] (FILE-6.6).
+fn poll_folder(root: &Path, on_change: Arc<dyn Fn(Changes) + Send + Sync>) -> Result<FolderWatcher, notify::Error> {
+    let config = Config::default().with_notify_config(notify::Config::default().with_poll_interval(POLL_EVERY));
+    let debouncer = watch_with::<PollWatcher>(root, config, on_change)?;
+    Ok(FolderWatcher {
+        _debouncer: Box::new(debouncer),
+        polling: true,
+    })
+}
+
+fn watch_with<W: Watcher + Send + 'static>(
+    root: &Path,
+    config: Config,
+    on_change: Arc<dyn Fn(Changes) + Send + Sync>,
+) -> Result<Debouncer<W, RecommendedCache>, notify::Error> {
+    let folder = root.to_path_buf();
+    let mut debouncer = new_debouncer_opt::<_, W, RecommendedCache>(
+        config.with_timeout(DEBOUNCE),
+        move |result: DebounceEventResult| {
+            let Ok(events) = result else { return };
+            // Some systems report reading a file as access, which isn't a change.
+            let paths = events
+                .into_iter()
+                .filter(|event| !matches!(event.kind, EventKind::Access(_)))
+                .flat_map(|event| event.event.paths);
+            let changed = changes(&folder, paths);
+            if !changed.is_empty() {
+                on_change(changed);
+            }
+        },
+        RecommendedCache::new(),
+    )?;
+    debouncer.watch(root, RecursiveMode::Recursive)?;
+    Ok(debouncer)
+}
+
+/// Whether opening this folder asks first, as one that may hold a very large number of files: a drive's root, or
+/// the user's home folder (FILE-5.3).
+pub fn is_large(path: &Path, home: Option<&Path>) -> bool {
+    path.parent().is_none() || home.is_some_and(|home| same_path(path, home))
+}
+
+/// Whether two paths name the same place, compared as the system compares names (`watch::same_name`).
+pub fn same_path(a: &Path, b: &Path) -> bool {
+    let a: Vec<_> = a.components().collect();
+    let b: Vec<_> = b.components().collect();
+    a.len() == b.len() && a.iter().zip(&b).all(|(a, b)| same_name(a.as_os_str(), b.as_os_str()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::sync::mpsc::{Receiver, channel};
+    use std::thread;
+
+    fn write(root: &Path, relative: &str) {
+        let path = root.join(relative);
+        fs::create_dir_all(path.parent().expect("a parent")).expect("create");
+        fs::write(path, "# x").expect("write");
+    }
+
+    /// What a walk of `root` finds, as sorted names from the folder down joined with `/`.
+    fn walked(root: &Path, limit: usize) -> (ScanEnd, Vec<String>) {
+        let mut all = Vec::new();
+        let (end, count) = scan(root, &AtomicBool::new(false), limit, |batch, _| all.extend(batch));
+        assert_eq!(count, all.len());
+        let mut names: Vec<String> = all.into_iter().map(|found| found.parts.join("/")).collect();
+        names.sort();
+        (end, names)
+    }
+
+    #[test]
+    fn tree_1_2_finds_only_documents_at_any_depth() {
+        let dir = tempfile::tempdir().expect("dir");
+        write(dir.path(), "README.md");
+        write(dir.path(), "docs/deep/er/notes.MARKDOWN");
+        write(dir.path(), "docs/image.png");
+        write(dir.path(), "src/main.rs");
+        assert_eq!(
+            walked(dir.path(), FOLDER_LIMIT),
+            (
+                ScanEnd::Complete,
+                vec!["README.md".to_string(), "docs/deep/er/notes.MARKDOWN".to_string()]
+            )
+        );
+    }
+
+    #[test]
+    fn tree_1_3_skips_git_and_node_modules_but_not_other_dot_folders() {
+        let dir = tempfile::tempdir().expect("dir");
+        write(dir.path(), ".git/notes.md");
+        write(dir.path(), "node_modules/a/README.md");
+        write(dir.path(), "app/node_modules/b/README.md");
+        write(dir.path(), ".github/CONTRIBUTING.md");
+        write(dir.path(), ".hidden.md");
+        assert_eq!(
+            walked(dir.path(), FOLDER_LIMIT).1,
+            vec![".github/CONTRIBUTING.md".to_string(), ".hidden.md".to_string()]
+        );
+    }
+
+    #[test]
+    fn file_5_4_stops_after_the_limit_keeping_what_it_found() {
+        let dir = tempfile::tempdir().expect("dir");
+        for index in 0..10 {
+            write(dir.path(), &format!("f{index}/a.md"));
+        }
+        let (end, found) = walked(dir.path(), 4);
+        assert_eq!(end, ScanEnd::Limit);
+        // The root and three of its folders were visited.
+        assert_eq!(found.len(), 3);
+        assert_eq!(walked(dir.path(), 11).0, ScanEnd::Complete);
+    }
+
+    #[test]
+    fn file_5_2_stops_when_asked_keeping_what_it_found() {
+        let dir = tempfile::tempdir().expect("dir");
+        for index in 0..300 {
+            write(dir.path(), &format!("f{index}/a.md"));
+        }
+        let stop = AtomicBool::new(false);
+        let mut found = 0;
+        let (end, count) = scan(dir.path(), &stop, FOLDER_LIMIT, |batch, _| {
+            found += batch.len();
+            stop.store(true, Ordering::Relaxed);
+        });
+        // Nothing found is handed over before the first batch's time, so stopping then leaves the rest unwalked,
+        // unless the whole walk took less than that.
+        assert_eq!(found, count);
+        assert!(end == ScanEnd::Stopped || count == 300);
+        let stopped = AtomicBool::new(true);
+        assert_eq!(
+            scan(dir.path(), &stopped, FOLDER_LIMIT, |_, _| {}),
+            (ScanEnd::Stopped, 0)
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn file_5_5_does_not_follow_links() {
+        let dir = tempfile::tempdir().expect("dir");
+        write(dir.path(), "real/a.md");
+        std::os::unix::fs::symlink(dir.path().join("real"), dir.path().join("link")).expect("link");
+        std::os::unix::fs::symlink(dir.path(), dir.path().join("real/loop")).expect("link");
+        assert_eq!(walked(dir.path(), FOLDER_LIMIT).1, vec!["real/a.md".to_string()]);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn file_5_5_does_not_follow_junctions() {
+        let dir = tempfile::tempdir().expect("dir");
+        write(dir.path(), "real/a.md");
+        let junction = dir.path().join("link");
+        // A junction needs no special rights to make, unlike a symbolic link.
+        let made = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(&junction)
+            .arg(dir.path().join("real"))
+            .output()
+            .expect("mklink runs");
+        assert!(made.status.success(), "mklink /J: {made:?}");
+        assert!(junction.join("a.md").exists());
+        assert_eq!(walked(dir.path(), FOLDER_LIMIT).1, vec!["real/a.md".to_string()]);
+    }
+
+    #[test]
+    fn file_6_2_changes_add_documents_and_folders_and_remove_what_is_gone() {
+        let dir = tempfile::tempdir().expect("dir");
+        let root = dir.path();
+        write(root, "new.md");
+        write(root, "moved/in/a.md");
+        write(root, "notes.txt");
+        write(root, "node_modules/x.md");
+        let changed = changes(
+            root,
+            [
+                root.join("new.md"),
+                root.join("moved"),
+                root.join("notes.txt"),
+                root.join("gone.md"),
+                root.join("node_modules/x.md"),
+                root.join("new.md"),
+            ],
+        );
+        let added: Vec<String> = changed.added.iter().map(|found| found.parts.join("/")).collect();
+        assert_eq!(added, ["moved/in/a.md", "new.md"]);
+        assert_eq!(changed.removed, vec![vec!["gone.md".to_string()]]);
+    }
+
+    fn watched(root: &Path, poll: bool) -> (FolderWatcher, Receiver<Changes>) {
+        let (sender, receiver) = channel();
+        let send = move |changes| {
+            let _ = sender.send(changes);
+        };
+        let watcher = if poll {
+            poll_folder(root, Arc::new(send)).expect("poll")
+        } else {
+            watch_folder(root, send).expect("watch")
+        };
+        thread::sleep(Duration::from_millis(200));
+        while receiver.recv_timeout(Duration::from_millis(500)).is_ok() {}
+        (watcher, receiver)
+    }
+
+    /// Gathers the changes reported until they settle, as names joined with `/`: added, then removed.
+    fn settled(receiver: &Receiver<Changes>, wait: Duration) -> (BTreeSet<String>, BTreeSet<String>) {
+        let mut added = BTreeSet::new();
+        let mut removed = BTreeSet::new();
+        let mut next = receiver.recv_timeout(wait).ok();
+        while let Some(changes) = next {
+            added.extend(changes.added.iter().map(|found| found.parts.join("/")));
+            removed.extend(changes.removed.iter().map(|names| names.join("/")));
+            next = receiver.recv_timeout(Duration::from_millis(600)).ok();
+        }
+        (added, removed)
+    }
+
+    fn names(names: &[&str]) -> BTreeSet<String> {
+        names.iter().map(|name| (*name).to_string()).collect()
+    }
+
+    #[test]
+    fn file_6_2_reports_a_new_document_in_a_subfolder_and_its_deletion() {
+        let dir = tempfile::tempdir().expect("dir");
+        fs::create_dir(dir.path().join("sub")).expect("create");
+        let (_watcher, changes) = watched(dir.path(), false);
+        write(dir.path(), "sub/new.md");
+        assert_eq!(settled(&changes, Duration::from_secs(5)).0, names(&["sub/new.md"]));
+        fs::remove_file(dir.path().join("sub/new.md")).expect("delete");
+        assert_eq!(settled(&changes, Duration::from_secs(5)).1, names(&["sub/new.md"]));
+    }
+
+    #[test]
+    fn file_6_4_reports_a_rename_as_one_gone_and_one_new() {
+        let dir = tempfile::tempdir().expect("dir");
+        write(dir.path(), "old.md");
+        let (_watcher, changes) = watched(dir.path(), false);
+        fs::rename(dir.path().join("old.md"), dir.path().join("new.md")).expect("rename");
+        let (added, removed) = settled(&changes, Duration::from_secs(5));
+        assert_eq!(added, names(&["new.md"]));
+        assert_eq!(removed, names(&["old.md"]));
+    }
+
+    #[test]
+    fn file_6_6_checks_for_changes_where_the_folder_cannot_be_watched() {
+        let dir = tempfile::tempdir().expect("dir");
+        let (watcher, changes) = watched(dir.path(), true);
+        assert!(watcher.polling);
+        write(dir.path(), "new.md");
+        assert_eq!(settled(&changes, POLL_EVERY * 3).0, names(&["new.md"]));
+    }
+
+    #[test]
+    fn file_5_3_asks_about_a_drive_root_and_the_home_folder() {
+        let dir = tempfile::tempdir().expect("dir");
+        let root = dir.path().ancestors().last().expect("a root");
+        assert!(is_large(root, None));
+        assert!(is_large(dir.path(), Some(dir.path())));
+        assert!(!is_large(&dir.path().join("docs"), Some(dir.path())));
+        assert!(!is_large(dir.path(), None));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn file_4_3_compares_folders_without_case_on_windows() {
+        assert!(same_path(Path::new(r"C:\Docs\Notes"), Path::new(r"c:\docs\notes\")));
+        assert!(!same_path(Path::new(r"C:\Docs"), Path::new(r"C:\Docs\Notes")));
+    }
+}

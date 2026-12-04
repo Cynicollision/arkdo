@@ -40,9 +40,10 @@ The libraries below are the ones Arkdo uses directly. Each brings in libraries o
 | Octicons | 19.43.0 | MIT | https://github.com/primer/octicons | Icons: the alerts' icons in documents, and the interface's, such as the bars' |
 | Mermaid | 12.4.0 | MIT | https://github.com/mermaid-js/mermaid | Draws diagrams. It brings its own libraries for layout and drawing, such as d3, dagre, cytoscape and DOMPurify |
 | morphdom | 2.7.8 | MIT | https://github.com/patrick-steele-idem/morphdom | Puts a reloaded document into the page, changing only what changed |
-| notify | 9.0.0 | CC0-1.0 | https://github.com/notify-rs/notify | Watches open documents for changes |
+| notify | 9.0.0 | CC0-1.0 | https://github.com/notify-rs/notify | Watches open documents and the open folder for changes |
+| ignore | 0.4.35 | Unlicense or MIT, used under MIT | https://github.com/BurntSushi/ripgrep | Walks the open folder for its documents |
 | notify-debouncer-full | 0.8.0 | MIT or Apache-2.0, used under MIT | https://github.com/notify-rs/notify | Gathers a save's file system events into one change |
-| `tauri-plugin-dialog` | 2.8.4 | Apache-2.0 or MIT, used under MIT | https://github.com/tauri-apps/plugins-workspace | The system's file dialog, for **Open File…** |
+| `tauri-plugin-dialog` | 2.8.4 | Apache-2.0 or MIT, used under MIT | https://github.com/tauri-apps/plugins-workspace | The system's file and folder dialogs, for **Open File…** and **Open Folder…**, and the questions before opening a folder |
 | rfd | 0.17.2 | MIT | https://github.com/PolyMeilex/rfd | The dialog plugin's file dialogs |
 | `tauri-plugin-opener` | 2.7.3 | Apache-2.0 or MIT, used under MIT | https://github.com/tauri-apps/plugins-workspace | Opens web and mail links in the system's apps, and shows a linked file in the file manager |
 | open | 5.4.5 | MIT | https://github.com/Byron/open-rs | The opener plugin's way of handing a link to the system |
@@ -54,7 +55,7 @@ The app's icon was drawn for Arkdo, and is under Arkdo's MIT licence.
 
 ### MIT
 
-Tauri, wry, `@tauri-apps/api`, `tauri-plugin-dialog`, `tauri-plugin-opener`, open, Svelte, serde, serde_json, Octicons, Mermaid, morphdom, notify-debouncer-full, rfd, Shiki, oniguruma-to-es, KaTeX, and unified with the remark, rehype and syntax-tree libraries above, are used under the MIT licence, with these copyright notices:
+Tauri, wry, `@tauri-apps/api`, `tauri-plugin-dialog`, `tauri-plugin-opener`, open, Svelte, serde, serde_json, Octicons, Mermaid, morphdom, notify-debouncer-full, ignore, rfd, Shiki, oniguruma-to-es, KaTeX, and unified with the remark, rehype and syntax-tree libraries above, are used under the MIT licence, with these copyright notices:
 
 - Tauri, `@tauri-apps/api`, `tauri-plugin-dialog` and `tauri-plugin-opener`: Copyright (c) 2017 - Present Tauri Apps Contributors
 - wry: Copyright (c) 2020-2023 Ngo Iok Ui & Tauri Programme within The Commons Conservancy
@@ -65,6 +66,7 @@ Tauri, wry, `@tauri-apps/api`, `tauri-plugin-dialog`, `tauri-plugin-opener`, ope
 - Mermaid: Copyright (c) 2014 - 2022 Knut Sveidqvist
 - morphdom: Copyright (c) Patrick Steele-Idem
 - notify-debouncer-full: Copyright (c) 2023 Notify Contributors
+- ignore: Copyright (c) 2015 Andrew Gallant
 - rfd: Copyright (c) 2022 Bartłomiej Maryńczak
 - Shiki and its packages: Copyright (c) 2021 Pine Wu, Copyright (c) 2023 Anthony Fu
 - oniguruma-to-es: Copyright (c) 2024-2026 Steven Levithan

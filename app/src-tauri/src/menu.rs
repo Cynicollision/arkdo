@@ -13,6 +13,8 @@ use tauri::{AppHandle, Emitter, LogicalPosition, Manager, Runtime, Window};
 
 /// The ids of the menu items the front end handles, the context menus' included.
 pub const OPEN_FILE: &str = "open-file";
+pub const OPEN_FOLDER: &str = "open-folder";
+pub const CLOSE_FOLDER: &str = "close-folder";
 pub const REVEAL: &str = "reveal";
 pub const ZOOM_IN: &str = "zoom-in";
 pub const ZOOM_OUT: &str = "zoom-out";
@@ -93,6 +95,7 @@ pub fn literal_label(text: &str) -> String {
 pub struct Menus<R: Runtime> {
     reveal: MenuItem<R>,
     close_tab: MenuItem<R>,
+    close_folder: MenuItem<R>,
     back: MenuItem<R>,
     forward: MenuItem<R>,
     next_tab: MenuItem<R>,
@@ -109,14 +112,17 @@ pub struct Menus<R: Runtime> {
 pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Result<()> {
     let reveal = MenuItem::with_id(app, REVEAL, REVEAL_LABEL, false, None::<&str>)?;
     let close_tab = MenuItem::with_id(app, CLOSE_TAB, "&Close Tab", false, Some("CmdOrCtrl+W"))?;
+    let close_folder = MenuItem::with_id(app, CLOSE_FOLDER, "Close F&older", false, None::<&str>)?;
     let file = Submenu::with_items(
         app,
         "&File",
         true,
         &[
             &MenuItem::with_id(app, OPEN_FILE, "&Open File…", true, Some("CmdOrCtrl+O"))?,
+            &MenuItem::with_id(app, OPEN_FOLDER, "Open &Folder…", true, Some("CmdOrCtrl+Shift+O"))?,
             &PredefinedMenuItem::separator(app)?,
             &close_tab,
+            &close_folder,
             &PredefinedMenuItem::separator(app)?,
             &reveal,
             &PredefinedMenuItem::separator(app)?,
@@ -181,6 +187,7 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
     app.manage(Menus {
         reveal,
         close_tab,
+        close_folder,
         back,
         forward,
         next_tab,
@@ -223,6 +230,8 @@ pub fn sync<R: Runtime>(app: &AppHandle<R>, settings: &Settings) {
 pub struct MenuState {
     /// A document is open: **Close Tab** and **Reveal in File Explorer** (FILE-7.1, TAB-4.1).
     pub document_open: bool,
+    /// A folder is open: **Close Folder** (FILE-2.3).
+    pub folder_open: bool,
     /// More than one tab is open: **Next Tab** and **Previous Tab** (TAB-4.2).
     pub several_tabs: bool,
     /// A closed tab can be reopened: **Reopen Closed Tab** (TAB-4.3).
@@ -240,6 +249,7 @@ pub fn set_state<R: Runtime>(app: &AppHandle<R>, state: MenuState) {
     };
     let _ = menus.reveal.set_enabled(state.document_open);
     let _ = menus.close_tab.set_enabled(state.document_open);
+    let _ = menus.close_folder.set_enabled(state.folder_open);
     let _ = menus.next_tab.set_enabled(state.several_tabs);
     let _ = menus.previous_tab.set_enabled(state.several_tabs);
     let _ = menus.reopen_tab.set_enabled(state.closed_tabs);

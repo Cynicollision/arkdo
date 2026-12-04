@@ -1,0 +1,109 @@
+/**
+ * Pure helpers for the tree (TREE-1): its order, and making it from the folder's documents. The documents are kept
+ * flat, by their names from the folder down, and the tree is made from them, so a folder shows only when a document
+ * is somewhere inside it (TREE-1.2), and goes with its last one (FILE-6.2).
+ */
+import type { Found } from './core.ts';
+import { isWindows } from './tabs.ts';
+
+/** A document in the tree. */
+export interface TreeDocument {
+    kind: 'document';
+    name: string;
+    path: string;
+    key: string;
+}
+
+/** A folder in the tree, with its folders and documents in the tree's order (TREE-1.4). */
+export interface TreeFolder {
+    kind: 'folder';
+    name: string;
+    key: string;
+    folders: TreeFolder[];
+    documents: TreeDocument[];
+}
+
+/** A row of the tree as shown: a document, or a folder and whether it's expanded, at its depth. */
+export type TreeRow = (TreeDocument | (Omit<TreeFolder, 'folders' | 'documents'> & { expanded: boolean })) & {
+    depth: number;
+};
+
+/** Names in the tree's order: ignoring case, with numbers in numeric order, so `step-2` is before `step-10` (TREE-1.4). */
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+
+export function byName(a: { name: string }, b: { name: string }): number {
+    return collator.compare(a.name, b.name) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+}
+
+/** A key for names from the folder down, compared as the tabs compare paths (FILE-1.4). Names never hold `/`. */
+export function partsKey(parts: readonly string[], windows = isWindows()): string {
+    return parts.map((part) => (windows ? part.toLowerCase() : part)).join('/');
+}
+
+/** Makes the tree from the folder's documents. */
+export function makeTree(documents: Iterable<Found>, windows = isWindows()): TreeFolder {
+    const root: TreeFolder = { kind: 'folder', name: '', key: '', folders: [], documents: [] };
+    const folders = new Map<string, TreeFolder>([['', root]]);
+    for (const { path, parts } of documents) {
+        let parent = root;
+        for (let depth = 1; depth < parts.length; depth++) {
+            const key = partsKey(parts.slice(0, depth), windows);
+            let folder = folders.get(key);
+            if (!folder) {
+                folder = { kind: 'folder', name: parts[depth - 1] ?? '', key, folders: [], documents: [] };
+                folders.set(key, folder);
+                parent.folders.push(folder);
+            }
+            parent = folder;
+        }
+        parent.documents.push({ kind: 'document', name: parts.at(-1) ?? '', path, key: partsKey(parts, windows) });
+    }
+    for (const folder of folders.values()) {
+        folder.folders.sort(byName);
+        folder.documents.sort(byName);
+    }
+    return root;
+}
+
+/** The tree's rows as shown: folders first, then documents, and inside each expanded folder its own (TREE-1.4). */
+export function treeRows(root: TreeFolder, expanded: ReadonlySet<string>): TreeRow[] {
+    const rows: TreeRow[] = [];
+    const add = (folder: TreeFolder, depth: number) => {
+        for (const inner of folder.folders) {
+            const open = expanded.has(inner.key);
+            rows.push({ kind: 'folder', name: inner.name, key: inner.key, expanded: open, depth });
+            if (open) add(inner, depth + 1);
+        }
+        for (const document of folder.documents) rows.push({ ...document, depth });
+    };
+    add(root, 0);
+    return rows;
+}
+
+/** A folder with no documents found yet. */
+export const noDocuments: ReadonlyMap<string, Found> = new Map();
+
+/** The folder's documents with these added, by {@link partsKey}. */
+export function withAdded(
+    documents: ReadonlyMap<string, Found>,
+    added: readonly Found[],
+    windows = isWindows(),
+): ReadonlyMap<string, Found> {
+    const next = new Map(documents);
+    for (const document of added) next.set(partsKey(document.parts, windows), document);
+    return next;
+}
+
+/** The folder's documents without these paths, by their names from the folder down, and anything under them. */
+export function withRemoved(
+    documents: ReadonlyMap<string, Found>,
+    removed: readonly string[][],
+    windows = isWindows(),
+): ReadonlyMap<string, Found> {
+    const keys = removed.map((parts) => partsKey(parts, windows));
+    const next = new Map(documents);
+    for (const key of documents.keys()) {
+        if (keys.some((gone) => key === gone || key.startsWith(`${gone}/`))) next.delete(key);
+    }
+    return next;
+}

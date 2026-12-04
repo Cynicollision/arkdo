@@ -16,6 +16,11 @@ fn main() {
         "allow_images",
         "set_menu_state",
         "show_context_menu",
+        "open_folder",
+        "stop_folder_scan",
+        "close_folder",
+        "pick_folder",
+        "confirm_open_folder",
     ]);
     // tauri-build embeds `icons/icon.ico` in the exe but doesn't ask to run again when it changes, so a new icon
     // would otherwise stay out of the build until a clean one.
