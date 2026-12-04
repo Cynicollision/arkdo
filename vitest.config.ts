@@ -20,6 +20,14 @@ export default defineConfig({
         projects: [
             {
                 test: {
+                    // The repository's own tooling.
+                    name: 'repo',
+                    include: ['tests/**/*.test.ts'],
+                    environment: 'node',
+                },
+            },
+            {
+                test: {
                     name: 'render-node',
                     root: 'packages/render',
                     include: ['src/**/*.test.ts'],
