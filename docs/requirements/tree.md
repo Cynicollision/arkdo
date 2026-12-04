@@ -8,7 +8,7 @@ The sidebar's tree of the open folder's Markdown files, how the user moves aroun
 |---|---|---|
 | TREE-1.1 | With a folder open, the sidebar shall show the folder's name as its header and the tree below it. | Implemented |
 | TREE-1.2 | The tree shall show only documents (`.md`, `.markdown`), and only the folders that contain one at some depth. | Implemented |
-| TREE-1.3 | The tree shall skip `.git` and `node_modules` folders. Other folders whose names start with a dot (`.github`) are shown like any other. | Implemented |
+| TREE-1.3 | The tree shall skip `.git`, `.claude` and `node_modules` folders (`.claude` owner, 2026-12-04). Other folders whose names start with a dot (`.github`) are shown like any other. | Implemented |
 | TREE-1.4 | Each folder's contents shall be sorted folders first, then files, by name, ignoring case and with numbers in numeric order (`step-2` before `step-10`). | Implemented |
 | TREE-1.5 | Names shall be shown as they are on disk, extension included. | Implemented |
 | TREE-1.6 | When a folder is opened for the first time, its subfolders shall be collapsed. After that, which are expanded is remembered with the folder's session (HOME-3). | Partial |

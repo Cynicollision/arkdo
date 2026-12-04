@@ -22,7 +22,8 @@
         type Theme,
         type Width,
     } from './lib/core.ts';
-    import { commandHeld, shortcutFor, type Action } from './lib/shortcuts.ts';
+    import MenuButton, { appMenuAnchor, shownMenuButton } from './lib/MenuButton.svelte';
+    import { commandHeld, isMac, shortcutFor, type Action } from './lib/shortcuts.ts';
     import StatusBar from './lib/StatusBar.svelte';
     import { Settings } from './lib/settings.svelte.ts';
     import Sidebar from './lib/Sidebar.svelte';
@@ -66,6 +67,25 @@
             windowState.notice = `That couldn't be copied: ${String(error)}`;
             throw error;
         });
+    }
+
+    /**
+     * Whether the window has a ☰ button for the app's menus rather than a menu bar: everywhere but the Mac, whose menu
+     * bar is the system's (APP-3.5).
+     */
+    const menuButton = !isMac();
+
+    /** Opens the app's menu at `x` and `y` in the window. */
+    function appMenu(x: number, y: number): void {
+        void showContextMenu({ kind: 'appMenu', x, y }).catch(() => undefined);
+    }
+
+    /** Opens the app's menu from the keyboard, under the ☰ button the window shows. */
+    function openAppMenu(): void {
+        const button = shownMenuButton();
+        if (!button) return;
+        const { x, y } = appMenuAnchor(button);
+        appMenu(x, y);
     }
 
     function run(action: Action): void {
@@ -270,11 +290,27 @@
         return target?.closest('input, textarea, [contenteditable="true"]') != null;
     }
 
+    /** Alt is down, and nothing else has been pressed since, so letting it go opens the menus (APP-3.5). */
+    let altAlone = false;
+
     function keydown(event: KeyboardEvent): void {
+        altAlone = menuButton && event.key === 'Alt' && !event.ctrlKey && !event.metaKey && !event.shiftKey;
+        if (menuButton && event.key === 'F10' && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+            event.preventDefault();
+            openAppMenu();
+            return;
+        }
         const action = shortcutFor(event);
         if (!action || (action === 'select-all' && inField(event))) return;
         event.preventDefault();
         run(action);
+    }
+
+    function keyup(event: KeyboardEvent): void {
+        if (event.key !== 'Alt' || !altAlone) return;
+        altAlone = false;
+        event.preventDefault();
+        openAppMenu();
     }
 
     /**
@@ -300,6 +336,7 @@
      * webview never goes back itself.
      */
     function mousedown(event: MouseEvent): void {
+        altAlone = false;
         if (event.button === 3 || event.button === 4) event.preventDefault();
     }
 
@@ -356,6 +393,9 @@
         };
     });
 
+    /** The sidebar shows, so the ☰ button is in its header; otherwise it's in the status bar. */
+    const sidebarShown = $derived(windowState.folder !== undefined && windowState.settings.sidebar);
+
     $effect(() => {
         void setWindowTitle(windowState.title).catch(() => undefined);
     });
@@ -386,7 +426,13 @@
     });
 </script>
 
-<svelte:window onkeydown={keydown} oncontextmenu={contextmenu} onmousedown={mousedown} onmouseup={mouseup} />
+<svelte:window
+    onkeydown={keydown}
+    onkeyup={keyup}
+    oncontextmenu={contextmenu}
+    onmousedown={mousedown}
+    onmouseup={mouseup}
+/>
 
 <div class="window">
     {#if failed !== undefined}
@@ -400,7 +446,7 @@
     {/if}
     {#if windowState.folder || windowState.active}
         <div class="main">
-            {#if windowState.folder && windowState.settings.sidebar}
+            {#if windowState.folder && sidebarShown}
                 <Sidebar
                     folder={windowState.folder}
                     active={windowState.document?.path}
@@ -417,6 +463,7 @@
                     }}
                     onfoldermenu={(x, y) => void showContextMenu({ kind: 'folderMenu', x, y }).catch(() => undefined)}
                     onresize={(width) => void windowState.setSidebarWidth(width)}
+                    onappmenu={menuButton ? appMenu : undefined}
                 />
             {/if}
             <div class="document-area">
@@ -470,9 +517,9 @@
                 {/if}
             </div>
         </div>
-        {#if windowState.document}
+        {#if windowState.document || (menuButton && !sidebarShown)}
             <StatusBar
-                path={windowState.document.path}
+                path={windowState.document?.path}
                 link={windowState.hoveredLink}
                 zoom={windowState.settings.zoom}
                 oncopy={() => copyText(windowState.document?.path ?? '')}
@@ -482,11 +529,15 @@
                         relative: windowState.relativePath(windowState.document?.path ?? '') !== undefined,
                     }).catch(() => undefined)}
                 onresetzoom={() => void windowState.zoom(undefined)}
+                onappmenu={menuButton && !sidebarShown ? appMenu : undefined}
             />
         {/if}
     {:else}
         <!-- Home takes this place in M01 T8. -->
         <main class="nothing-open">
+            {#if menuButton}
+                <div class="home-menu"><MenuButton onopen={appMenu} /></div>
+            {/if}
             {#if dragged}
                 <DropOverlay drop={dragged} />
             {/if}
@@ -527,6 +578,12 @@
         justify-content: center;
         gap: 8px;
         background: var(--doc-bg);
+    }
+
+    .home-menu {
+        position: absolute;
+        top: 6px;
+        left: 6px;
     }
 
     .primary {

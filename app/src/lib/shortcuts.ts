@@ -1,7 +1,7 @@
 /**
- * The app's keyboard shortcuts, in one table (02-architecture.md, Platforms). The menu bar shows the same keys, but on
- * Windows the webview takes key presses while it has focus, so the menu never sees them: the front end handles every
- * shortcut itself. Ctrl on Windows is ⌘ on the Mac (APP-3.4).
+ * The app's keyboard shortcuts, in one table (02-architecture.md, Platforms). The menus show the same keys, but on
+ * Windows the webview takes key presses while it has focus, and the menus aren't the window's own, so they never see
+ * them: the front end handles every shortcut itself. Ctrl on Windows is ⌘ on the Mac (APP-3.4).
  */
 import type { MenuItem } from './core.ts';
 

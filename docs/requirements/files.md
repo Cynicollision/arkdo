@@ -76,5 +76,5 @@ How documents and folders get into Arkdo: double-clicking, the command line, the
 
 - The drop overlay also says **Open file** for one document, **Open folder and 2 files** for a folder dropped with documents, and **Only one folder can be open at a time** for two folders or more (FILE-3.5, FILE-3.4).
 - A symbolic link to a document isn't shown in the tree, since links aren't followed (FILE-5.5).
-- Filtering the tree with the folder's `.gitignore` is parked in the backlog (owner, 2026-11-29). Skipping `.git` and `node_modules` (TREE-1.3) covers the common case.
+- Filtering the tree with the folder's `.gitignore` is parked in the backlog (owner, 2026-11-29). Skipping `.git`, `.claude` and `node_modules` (TREE-1.3) covers the common case.
 - Several folders at once, each in its own window, is parked too (M01, decision 10).
