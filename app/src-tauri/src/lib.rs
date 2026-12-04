@@ -75,11 +75,24 @@ mod commands {
     #[derive(Default)]
     pub struct OpenFolder(pub Mutex<Option<Opened>>);
 
+    /// The folder the front end last asked to open, by the number it gave the opening, and its walk and watchers
+    /// once they're set up. Setting them up can wait on the disk, outside the lock, so an opening that's no longer
+    /// the latest by then (another folder asked for, or this one closed) drops its own rather than replace newer ones.
     pub struct Opened {
+        id: u64,
         /// Set to stop the walk (FILE-5.2).
         stop: Arc<AtomicBool>,
-        _watcher: Option<FolderWatcher>,
-        _itself: Option<FileWatcher>,
+        /// Set when the folder is closed or replaced, to stop the watcher walking a folder moved in.
+        closed: Arc<AtomicBool>,
+        _watchers: Option<(Option<FolderWatcher>, Option<FileWatcher>)>,
+    }
+
+    impl Opened {
+        fn close(self) {
+            self.stop.store(true, Ordering::Relaxed);
+            self.closed.store(true, Ordering::Relaxed);
+            drop(self);
+        }
     }
 
     /// What the open folder's walk found: documents, and how many so far; or, as its last word, how it ended.
@@ -280,9 +293,21 @@ mod commands {
     #[tauri::command]
     pub async fn open_folder(app: AppHandle, path: PathBuf, id: u64) -> Result<bool, String> {
         tauri::async_runtime::spawn_blocking(move || {
-            close(&app);
+            // A folder that isn't there, or can't be read, says so rather than looking empty.
+            std::fs::read_dir(&path).map_err(|error| error.to_string())?;
+            let stop = Arc::new(AtomicBool::new(false));
+            let closed = Arc::new(AtomicBool::new(false));
+            let replaced = folder_lock(&app).replace(Opened {
+                id,
+                stop: stop.clone(),
+                closed: closed.clone(),
+                _watchers: None,
+            });
+            if let Some(replaced) = replaced {
+                replaced.close();
+            }
             let emitter = app.clone();
-            let watcher = folder::watch_folder(&path, move |changes| {
+            let watcher = folder::watch_folder(&path, closed.clone(), move |changes| {
                 let _ = emitter.emit(
                     super::events::FOLDER_CHANGED,
                     FolderChanged {
@@ -306,12 +331,19 @@ mod commands {
             })
             .ok();
             let polling = watcher.as_ref().is_some_and(|watcher| watcher.polling);
-            let stop = Arc::new(AtomicBool::new(false));
-            *folder_lock(&app) = Some(Opened {
-                stop: stop.clone(),
-                _watcher: watcher,
-                _itself: itself,
-            });
+            let mut watchers = Some((watcher, itself));
+            {
+                let mut open = folder_lock(&app);
+                if let Some(opened) = open.as_mut().filter(|opened| opened.id == id) {
+                    opened._watchers = watchers.take();
+                }
+            }
+            if watchers.is_some() {
+                // Another folder was asked for, or this one closed, while the watchers were set up.
+                closed.store(true, Ordering::Relaxed);
+                drop(watchers);
+                return Ok(polling);
+            }
             let emitter = app.clone();
             std::thread::spawn(move || walk(&emitter, id, &path, &stop));
             Ok(polling)
@@ -362,8 +394,7 @@ mod commands {
     fn close(app: &AppHandle) {
         let closed = folder_lock(app).take();
         if let Some(opened) = closed {
-            opened.stop.store(true, Ordering::Relaxed);
-            drop(opened);
+            opened.close();
         }
     }
 

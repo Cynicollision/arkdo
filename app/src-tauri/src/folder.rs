@@ -5,17 +5,18 @@
 //! only documents. It can be stopped (FILE-5.2), and stops by itself after visiting [`FOLDER_LIMIT`] folders (FILE-5.4).
 //!
 //! The watcher is one recursive watcher on the folder. Each change is reported by whether its path is there now: a
-//! document there is added, a folder there is walked for its documents, and anything not there is removed, with
-//! whatever was under it. So a rename is one path gone and one new (FILE-6.4). Where the system can't watch the
-//! folder, it's checked every [`POLL_EVERY`] instead (FILE-6.6).
+//! document there is added, a folder that arrived there (created, or moved or renamed in) is walked for its
+//! documents, and anything not there is removed, with whatever was under it. So a rename is one path gone and one
+//! new (FILE-6.4). Where the system can't watch the folder, it's checked every [`POLL_EVERY`] instead (FILE-6.6).
 
 use crate::document::is_markdown;
 use crate::watch::same_name;
 use ignore::WalkBuilder;
+use notify::event::ModifyKind;
 use notify::{EventKind, PollWatcher, RecommendedWatcher, RecursiveMode, Watcher};
 use notify_debouncer_full::{Config, DebounceEventResult, Debouncer, RecommendedCache, new_debouncer_opt};
 use serde::Serialize;
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
@@ -120,17 +121,54 @@ fn found(root: &Path, path: &Path) -> Option<Found> {
     })
 }
 
-/// The names from `root` down to `path`, or nothing if it isn't inside `root`.
+/// The names from `root` down to `path`, or nothing if it isn't inside `root`. Names are compared as the system
+/// compares them (`watch::same_name`), so a folder opened in another case than the disk's still matches.
 fn parts(root: &Path, path: &Path) -> Option<Vec<String>> {
-    let relative = path.strip_prefix(root).ok()?;
-    let parts: Vec<String> = relative
-        .components()
+    let mut inside = path.components();
+    for component in root.components() {
+        if !same_name(component.as_os_str(), inside.next()?.as_os_str()) {
+            return None;
+        }
+    }
+    let parts: Vec<String> = inside
         .map(|component| match component {
             Component::Normal(name) => Some(name.to_string_lossy().into_owned()),
             _ => None,
         })
         .collect::<Option<_>>()?;
     (!parts.is_empty()).then_some(parts)
+}
+
+/// The open folder as it was given, and as the system names it, since some systems report changes at the folder's
+/// real path: on the Mac, FSEvents reports `/private/var/…` for a folder opened as `/var/…`, and the real path of
+/// any folder opened through a link.
+pub struct Root {
+    given: PathBuf,
+    real: Option<PathBuf>,
+}
+
+impl Root {
+    pub fn new(path: &Path) -> Root {
+        Root {
+            given: path.to_path_buf(),
+            real: path.canonicalize().ok().filter(|real| real != path),
+        }
+    }
+
+    /// The names from the folder down to a path the system reported, at the folder as given or at its real path.
+    fn parts(&self, path: &Path) -> Option<Vec<String>> {
+        parts(&self.given, path).or_else(|| parts(self.real.as_deref()?, path))
+    }
+
+    /// A document found at a path the system reported, with its path under the folder as given, so it's the path
+    /// the window opens and compares its tabs with.
+    fn found(&self, path: &Path) -> Option<Found> {
+        let parts = self.parts(path)?;
+        Some(Found {
+            path: parts.iter().fold(self.given.clone(), |path, name| path.join(name)),
+            parts,
+        })
+    }
 }
 
 /// What changed in the folder: documents added, and paths removed, by their names from the folder down. A path
@@ -147,28 +185,47 @@ impl Changes {
     }
 }
 
-/// What the changes to these paths in the folder at `root` amount to, by what's at each path now.
-pub fn changes(root: &Path, paths: impl IntoIterator<Item = PathBuf>) -> Changes {
+/// What the changes to these paths in the folder amount to, by what's at each path now. Each path comes with whether
+/// its change can bring a folder there (created, moved or renamed in), which is walked for its documents; a folder
+/// whose contents merely changed isn't, since the change inside it is reported on its own. A folder inside one walked
+/// in the same batch isn't walked again. `closed` stops the walks, when the folder is closed or replaced.
+pub fn changes(root: &Root, paths: impl IntoIterator<Item = (PathBuf, bool)>, closed: &AtomicBool) -> Changes {
     let mut result = Changes::default();
-    let paths: BTreeSet<PathBuf> = paths.into_iter().collect();
-    for path in paths {
-        let Some(names) = parts(root, &path) else { continue };
+    let mut arrived: BTreeMap<PathBuf, bool> = BTreeMap::new();
+    for (path, arrives) in paths {
+        *arrived.entry(path).or_default() |= arrives;
+    }
+    let mut walked: Vec<PathBuf> = Vec::new();
+    for (path, arrives) in arrived {
+        if closed.load(Ordering::Relaxed) {
+            break;
+        }
+        let Some(names) = root.parts(&path) else { continue };
         if names.iter().any(|name| is_skipped(OsStr::new(name))) {
+            continue;
+        }
+        if walked.iter().any(|folder| path.starts_with(folder)) {
             continue;
         }
         match path.symlink_metadata() {
             Ok(meta) if meta.is_dir() => {
+                if !arrives {
+                    continue;
+                }
                 // A folder moved or copied in: its documents are added. One with too many folders is cut short, as
                 // a walk is.
-                scan(&path, &AtomicBool::new(false), FOLDER_LIMIT, |batch, _| {
+                scan(&path, closed, FOLDER_LIMIT, |batch, _| {
                     result
                         .added
-                        .extend(batch.into_iter().filter_map(|inside| found(root, &inside.path)));
+                        .extend(batch.into_iter().filter_map(|inside| root.found(&inside.path)));
                 });
+                walked.push(path);
             }
             Ok(meta) if meta.is_file() => {
-                if is_markdown(&path) {
-                    result.added.push(Found { path, parts: names });
+                if is_markdown(&path)
+                    && let Some(found) = root.found(&path)
+                {
+                    result.added.push(found);
                 }
             }
             Ok(_) => {}
@@ -180,6 +237,15 @@ pub fn changes(root: &Path, paths: impl IntoIterator<Item = PathBuf>) -> Changes
     result
 }
 
+/// Whether a change can bring a folder to its path: a create, a move or rename, or one the system can't say more
+/// about.
+fn can_arrive(kind: &EventKind) -> bool {
+    matches!(
+        kind,
+        EventKind::Create(_) | EventKind::Modify(ModifyKind::Name(_)) | EventKind::Any | EventKind::Other
+    )
+}
+
 /// The open folder being watched. Dropping it stops the watching.
 pub struct FolderWatcher {
     _debouncer: Box<dyn Send>,
@@ -188,25 +254,31 @@ pub struct FolderWatcher {
 }
 
 /// Starts watching the folder at `root`, calling `on_change` with what changed in it. Where the system can't watch
-/// it, it's checked every [`POLL_EVERY`] instead (FILE-6.6).
+/// it, it's checked every [`POLL_EVERY`] instead (FILE-6.6). `closed` stops a walk of a folder moved in, so closing
+/// the folder never waits on one.
 pub fn watch_folder(
     root: &Path,
+    closed: Arc<AtomicBool>,
     on_change: impl Fn(Changes) + Send + Sync + 'static,
 ) -> Result<FolderWatcher, notify::Error> {
     let on_change = Arc::new(on_change);
-    match watch_with::<RecommendedWatcher>(root, Config::default(), on_change.clone()) {
+    match watch_with::<RecommendedWatcher>(root, Config::default(), closed.clone(), on_change.clone()) {
         Ok(debouncer) => Ok(FolderWatcher {
             _debouncer: Box::new(debouncer),
             polling: false,
         }),
-        Err(_) => poll_folder(root, on_change),
+        Err(_) => poll_folder(root, closed, on_change),
     }
 }
 
 /// Watches the folder at `root` by checking it every [`POLL_EVERY`] (FILE-6.6).
-fn poll_folder(root: &Path, on_change: Arc<dyn Fn(Changes) + Send + Sync>) -> Result<FolderWatcher, notify::Error> {
+fn poll_folder(
+    root: &Path,
+    closed: Arc<AtomicBool>,
+    on_change: Arc<dyn Fn(Changes) + Send + Sync>,
+) -> Result<FolderWatcher, notify::Error> {
     let config = Config::default().with_notify_config(notify::Config::default().with_poll_interval(POLL_EVERY));
-    let debouncer = watch_with::<PollWatcher>(root, config, on_change)?;
+    let debouncer = watch_with::<PollWatcher>(root, config, closed, on_change)?;
     Ok(FolderWatcher {
         _debouncer: Box::new(debouncer),
         polling: true,
@@ -216,9 +288,10 @@ fn poll_folder(root: &Path, on_change: Arc<dyn Fn(Changes) + Send + Sync>) -> Re
 fn watch_with<W: Watcher + Send + 'static>(
     root: &Path,
     config: Config,
+    closed: Arc<AtomicBool>,
     on_change: Arc<dyn Fn(Changes) + Send + Sync>,
 ) -> Result<Debouncer<W, RecommendedCache>, notify::Error> {
-    let folder = root.to_path_buf();
+    let folder = Root::new(root);
     let mut debouncer = new_debouncer_opt::<_, W, RecommendedCache>(
         config.with_timeout(DEBOUNCE),
         move |result: DebounceEventResult| {
@@ -227,9 +300,12 @@ fn watch_with<W: Watcher + Send + 'static>(
             let paths = events
                 .into_iter()
                 .filter(|event| !matches!(event.kind, EventKind::Access(_)))
-                .flat_map(|event| event.event.paths);
-            let changed = changes(&folder, paths);
-            if !changed.is_empty() {
+                .flat_map(|event| {
+                    let arrives = can_arrive(&event.kind);
+                    event.event.paths.into_iter().map(move |path| (path, arrives))
+                });
+            let changed = changes(&folder, paths, &closed);
+            if !changed.is_empty() && !closed.load(Ordering::Relaxed) {
                 on_change(changed);
             }
         },
@@ -255,6 +331,7 @@ pub fn same_path(a: &Path, b: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeSet;
     use std::fs;
     use std::sync::mpsc::{Receiver, channel};
     use std::thread;
@@ -378,19 +455,73 @@ mod tests {
         write(root, "notes.txt");
         write(root, "node_modules/x.md");
         let changed = changes(
-            root,
+            &Root::new(root),
             [
-                root.join("new.md"),
-                root.join("moved"),
-                root.join("notes.txt"),
-                root.join("gone.md"),
-                root.join("node_modules/x.md"),
-                root.join("new.md"),
+                (root.join("new.md"), true),
+                (root.join("moved"), true),
+                (root.join("moved/in"), true),
+                (root.join("notes.txt"), true),
+                (root.join("gone.md"), false),
+                (root.join("node_modules/x.md"), true),
+                (root.join("new.md"), false),
             ],
+            &AtomicBool::new(false),
         );
         let added: Vec<String> = changed.added.iter().map(|found| found.parts.join("/")).collect();
         assert_eq!(added, ["moved/in/a.md", "new.md"]);
         assert_eq!(changed.removed, vec![vec!["gone.md".to_string()]]);
+    }
+
+    #[test]
+    fn file_6_2_a_folder_whose_contents_changed_is_not_walked_again() {
+        let dir = tempfile::tempdir().expect("dir");
+        write(dir.path(), "docs/a.md");
+        let changed = changes(
+            &Root::new(dir.path()),
+            [(dir.path().join("docs"), false)],
+            &AtomicBool::new(false),
+        );
+        assert!(changed.is_empty());
+        let closed = AtomicBool::new(true);
+        assert!(changes(&Root::new(dir.path()), [(dir.path().join("docs"), true)], &closed).is_empty());
+    }
+
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    #[test]
+    fn file_6_2_changes_match_a_folder_opened_in_another_case() {
+        let dir = tempfile::tempdir().expect("dir");
+        write(dir.path(), "Docs/a.md");
+        let given = dir.path().join("DOCS");
+        let changed = changes(
+            &Root::new(&given),
+            [(dir.path().join("Docs/a.md"), true)],
+            &AtomicBool::new(false),
+        );
+        assert_eq!(
+            changed.added,
+            vec![Found {
+                path: given.join("a.md"),
+                parts: vec!["a.md".to_string()],
+            }]
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn file_6_2_changes_reported_at_the_real_path_match_a_folder_opened_through_a_link() {
+        let dir = tempfile::tempdir().expect("dir");
+        write(dir.path(), "real/a.md");
+        let link = dir.path().join("link");
+        std::os::unix::fs::symlink(dir.path().join("real"), &link).expect("link");
+        let real = dir.path().join("real").canonicalize().expect("real");
+        let changed = changes(&Root::new(&link), [(real.join("a.md"), true)], &AtomicBool::new(false));
+        assert_eq!(
+            changed.added,
+            vec![Found {
+                path: link.join("a.md"),
+                parts: vec!["a.md".to_string()],
+            }]
+        );
     }
 
     fn watched(root: &Path, poll: bool) -> (FolderWatcher, Receiver<Changes>) {
@@ -398,10 +529,11 @@ mod tests {
         let send = move |changes| {
             let _ = sender.send(changes);
         };
+        let closed = Arc::new(AtomicBool::new(false));
         let watcher = if poll {
-            poll_folder(root, Arc::new(send)).expect("poll")
+            poll_folder(root, closed, Arc::new(send)).expect("poll")
         } else {
-            watch_folder(root, send).expect("watch")
+            watch_folder(root, closed, send).expect("watch")
         };
         thread::sleep(Duration::from_millis(200));
         while receiver.recv_timeout(Duration::from_millis(500)).is_ok() {}

@@ -3,7 +3,7 @@
 use crate::document::is_markdown;
 use serde::Serialize;
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 /// What a path given to the app turned out to be.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -25,14 +25,33 @@ pub struct InspectedPath {
     pub kind: PathKind,
 }
 
-/// The paths on the command line after the program's own, made absolute against `current_dir`. Arguments starting
-/// with `-` are options for the app or its tooling, not paths.
+/// The paths on the command line after the program's own, made absolute against `current_dir`, with `.` and `..`
+/// taken out, so `arkdo .` opens the folder by its name. Arguments starting with `-` are options for the app or its
+/// tooling, not paths.
 pub fn command_line_paths(args: impl IntoIterator<Item = OsString>, current_dir: &Path) -> Vec<PathBuf> {
     args.into_iter()
         .skip(1)
         .filter(|arg| !arg.to_string_lossy().starts_with('-'))
-        .map(|arg| current_dir.join(arg))
+        .map(|arg| normalize(&current_dir.join(arg)))
         .collect()
+}
+
+/// A path with `.` and `..` folded away by its text alone, as the shell reads them, so links aren't followed. `..`
+/// above the root stays at the root.
+fn normalize(path: &Path) -> PathBuf {
+    let mut normal = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if matches!(normal.components().next_back(), Some(Component::Normal(_))) {
+                    normal.pop();
+                }
+            }
+            other => normal.push(other),
+        }
+    }
+    normal
 }
 
 /// Says what each path is, so the front end can open documents and refuse the rest by FILE-1.5's rule.
@@ -68,6 +87,19 @@ mod tests {
             command_line_paths(args, dir.path()),
             vec![dir.path().join("a.md"), absolute]
         );
+    }
+
+    #[test]
+    fn file_1_3_takes_dots_out_of_command_line_paths() {
+        let dir = tempfile::tempdir().expect("dir");
+        let current = dir.path().join("repo");
+        let args = ["arkdo", ".", "../other/./a.md", "docs/.."].map(OsString::from);
+        assert_eq!(
+            command_line_paths(args, &current),
+            vec![current.clone(), dir.path().join("other").join("a.md"), current]
+        );
+        let root = dir.path().ancestors().last().expect("a root").to_path_buf();
+        assert_eq!(normalize(&root.join("..")), root);
     }
 
     #[test]
