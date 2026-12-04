@@ -7,7 +7,7 @@ import type { WebImages, Width } from '../lib/core.ts';
 import { Settings } from '../lib/settings.svelte.ts';
 import { OpenDocument, type Reader } from '../lib/window-state.svelte.ts';
 import type { Target } from './addresses.ts';
-import type { DiagramTheme } from './diagrams.ts';
+import { drawDiagram, type DiagramTheme } from './diagrams.ts';
 import DocumentView from './DocumentView.svelte';
 import { capturePlace } from './place.ts';
 
@@ -450,17 +450,41 @@ test('DIAG-1.5 a diagram is centered, and shrinks to fit the document but is nev
  * What the page and the diagrams' page loaded from this host. A request the policy blocked never left, and is listed
  * with no time and nothing transferred, if at all.
  */
+/** The addresses a page's Content Security Policy refused, as its reports named them, since {@link heedRefusals}. */
+const refused = new Set<string>();
+
+/**
+ * Forgets what the window's pages, its own and the diagrams' page, have loaded so far, since earlier tests' requests
+ * weren't heeded, and notes what they refuse to load from now on.
+ */
+async function heedRefusals(): Promise<void> {
+    // Drawing a diagram makes the diagrams' page, if it isn't there yet.
+    await drawDiagram('flowchart LR\n    Ready', 'light');
+    for (const page of pages()) {
+        page?.performance.clearResourceTimings();
+        page?.addEventListener('securitypolicyviolation', (event) => refused.add(event.blockedURI));
+    }
+}
+
+function pages(): (Window | null)[] {
+    return [window, ...[...document.querySelectorAll('iframe')].map((frame) => frame.contentWindow)];
+}
+
+/**
+ * The addresses at `host` the window's pages loaded or tried to, other than those their policy refused. Chromium lists
+ * a request its policy refused among the resources too, taking next to no time but sometimes a little, so a refusal is
+ * known by the policy's own report, never by how long it took.
+ */
 function loaded(host: string): string[] {
-    const pages = [window, ...[...document.querySelectorAll('iframe')].map((frame) => frame.contentWindow)];
-    return pages.flatMap((page) =>
+    return pages().flatMap((page) =>
         (page?.performance.getEntriesByType('resource') ?? [])
-            .filter((entry) => entry.name.includes(host))
-            .filter((entry) => entry.duration > 0 || (entry as PerformanceResourceTiming).transferSize > 0)
-            .map(({ name }) => name),
+            .map(({ name }) => name)
+            .filter((name) => name.includes(host) && !refused.has(name)),
     );
 }
 
 test('DIAG-1.7 nothing in a diagram loads from the web, neither while it’s drawn nor once it’s shown', async () => {
+    await heedRefusals();
     const { scroller } = await show(
         [
             '```mermaid',
@@ -482,7 +506,8 @@ test('DIAG-1.7 nothing in a diagram loads from the web, neither while it’s dra
     // The drawing's references within itself stay, such as its arrowheads.
     expect(labelled?.innerHTML).toMatch(/url\(["']?#/);
     expect(node?.querySelector('.arkdo-diagram-error')).not.toBeNull();
-    expect(loaded('example.com')).toEqual([]);
+    // A refusal is reported a moment after it's made.
+    await expect.poll(() => loaded('example.com')).toEqual([]);
 });
 
 test('DIAG-2.1 DIAG-2.2 a diagram that doesn’t parse shows the error above its source, and the others still draw', async () => {

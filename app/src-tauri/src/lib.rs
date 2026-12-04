@@ -306,8 +306,9 @@ mod commands {
             if let Some(replaced) = replaced {
                 replaced.close();
             }
+            let known = Arc::new(folder::Known::default());
             let emitter = app.clone();
-            let watcher = folder::watch_folder(&path, closed.clone(), move |changes| {
+            let watcher = folder::watch_folder(&path, closed.clone(), known.clone(), move |changes| {
                 let _ = emitter.emit(
                     super::events::FOLDER_CHANGED,
                     FolderChanged {
@@ -345,16 +346,18 @@ mod commands {
                 return Ok(polling);
             }
             let emitter = app.clone();
-            std::thread::spawn(move || walk(&emitter, id, &path, &stop));
+            std::thread::spawn(move || walk(&emitter, id, &path, &stop, &known));
             Ok(polling)
         })
         .await
         .map_err(|error| error.to_string())?
     }
 
-    /// Walks the folder, sending what it finds and then how it ended.
-    fn walk(app: &AppHandle, id: u64, path: &Path, stop: &AtomicBool) {
+    /// Walks the folder, sending what it finds and then how it ended. The watcher is told what it found, so it can
+    /// tell when one of them goes without the system saying so.
+    fn walk(app: &AppHandle, id: u64, path: &Path, stop: &AtomicBool, known: &folder::Known) {
         let (end, documents) = folder::scan(path, stop, folder::FOLDER_LIMIT, |found, documents| {
+            known.add(&found);
             let _ = app.emit(
                 super::events::FOLDER_SCAN,
                 FolderScan {
