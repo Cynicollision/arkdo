@@ -101,8 +101,6 @@ mod commands {
         pub exists: Option<bool>,
     }
 
-
-
     #[derive(Debug, Clone, Serialize)]
     pub struct DocumentChanged {
         pub path: String,
