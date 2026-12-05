@@ -260,23 +260,27 @@ test('TREE-2.4 the tree is one stop for Tab, and its keys move, expand, collapse
     await expect.poll(focused).toBe('docs');
 });
 
-test('TREE-2.3 Expand All and Collapse All, in the header and the View menu', async () => {
+test('TREE-2.3 the header’s one button collapses all while a folder is open, else expands all, as the View menu does', async () => {
     const screen = await started();
     await expect.poll(rows).toEqual(['docs', 'README.md']);
     await screen.getByRole('button', { name: 'Expand All' }).click();
     await expect.poll(rows).toEqual(['docs', 'guide.md', 'README.md']);
     await screen.getByRole('button', { name: 'Collapse All' }).click();
     await expect.poll(rows).toEqual(['docs', 'README.md']);
-    await chooseFakeMenuItem('expand-all');
+    await screen.getByRole('treeitem', { name: 'docs' }).click();
     await expect.poll(rows).toEqual(['docs', 'guide.md', 'README.md']);
+    await expect.element(screen.getByRole('button', { name: 'Collapse All' })).toBeInTheDocument();
     await chooseFakeMenuItem('collapse-all');
     await expect.poll(rows).toEqual(['docs', 'README.md']);
+    await expect.element(screen.getByRole('button', { name: 'Expand All' })).toBeInTheDocument();
+    await chooseFakeMenuItem('expand-all');
+    await expect.poll(rows).toEqual(['docs', 'guide.md', 'README.md']);
 });
 
 test('TREE-2.5 a row’s menu opens, reveals and copies its path, relative in forward slashes', async () => {
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
     const screen = await started();
-    await screen.getByRole('button', { name: 'Expand All' }).click();
+    await chooseFakeMenuItem('expand-all');
     await screen.getByRole('treeitem', { name: 'docs' }).click({ button: 'right' });
     expect(fakeContextMenus().at(-1)).toEqual({ kind: 'treeRow', document: false });
     await chooseFakeMenuItem('tree-copy-relative-path');

@@ -12,16 +12,16 @@
 
 use crate::document::is_markdown;
 use crate::watch::same_name;
-use ignore::WalkBuilder;
+use ignore::{WalkBuilder, WalkState};
 use notify::event::ModifyKind;
 use notify::{EventKind, PollWatcher, RecommendedWatcher, RecursiveMode, Watcher};
-use notify_debouncer_full::{Config, DebounceEventResult, Debouncer, RecommendedCache, new_debouncer_opt};
+use notify_debouncer_full::{Config, DebounceEventResult, Debouncer, NoCache, new_debouncer_opt};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 /// How many folders a walk visits before it stops by itself (FILE-5.4, owner, 2026-12-03).
@@ -65,17 +65,27 @@ pub fn is_skipped(name: &OsStr) -> bool {
 /// Walks the folder at `root` for its documents, calling `on_found` with each batch found and the count so far,
 /// until it has visited every folder, `stop` is set, or it has visited `limit` folders. Returns how it ended and how
 /// many documents it found.
-pub fn scan(
+///
+/// The folders are walked on several threads at once, in no set order, and `on_found` is called on this one. Once
+/// `limit` folders have been visited, no further folder is gone into, so the documents directly in the folders
+/// visited are all found.
+pub fn scan(root: &Path, stop: &AtomicBool, limit: usize, on_found: impl FnMut(Vec<Found>, usize)) -> (ScanEnd, usize) {
+    scan_on(0, root, stop, limit, on_found)
+}
+
+/// [`scan`] on `threads` threads, or as many as the system suggests for 0. A folder that arrives while the open
+/// folder is watched is walked on one, since it's usually small and a build can bring many at once.
+fn scan_on(
+    threads: usize,
     root: &Path,
     stop: &AtomicBool,
     limit: usize,
     mut on_found: impl FnMut(Vec<Found>, usize),
 ) -> (ScanEnd, usize) {
-    let mut batch = Vec::new();
-    let mut documents = 0;
-    let mut folders = 0;
-    let mut handed = Instant::now();
-    let mut end = ScanEnd::Complete;
+    let folders = AtomicUsize::new(0);
+    let limited = AtomicBool::new(false);
+    let stopped = AtomicBool::new(false);
+    let (sender, receiver) = mpsc::channel::<Found>();
     let walk = WalkBuilder::new(root)
         // Hidden files, `.gitignore` and the like are all shown (TREE-1.3): only `is_skipped` leaves anything out.
         .standard_filters(false)
@@ -83,36 +93,76 @@ pub fn scan(
         // Windows a junction counts as a link.
         .follow_links(false)
         .filter_entry(|entry| entry.depth() == 0 || !is_skipped(entry.file_name()))
-        .build();
-    for entry in walk {
-        if stop.load(Ordering::Relaxed) {
-            end = ScanEnd::Stopped;
-            break;
-        }
-        // A folder that can't be read is skipped without a word (FILE-5.5).
-        let Ok(entry) = entry else { continue };
-        let Some(kind) = entry.file_type() else { continue };
-        if kind.is_dir() {
-            if folders == limit {
-                end = ScanEnd::Limit;
-                break;
+        .threads(threads)
+        .build_parallel();
+    let mut documents = 0;
+    std::thread::scope(|scope| {
+        let (folders, limited, stopped) = (&folders, &limited, &stopped);
+        scope.spawn(move || {
+            walk.run(|| {
+                let sender = sender.clone();
+                Box::new(move |entry| {
+                    if stop.load(Ordering::Relaxed) {
+                        stopped.store(true, Ordering::Relaxed);
+                        return WalkState::Quit;
+                    }
+                    // A folder that can't be read is skipped without a word (FILE-5.5).
+                    let Ok(entry) = entry else {
+                        return WalkState::Continue;
+                    };
+                    let Some(kind) = entry.file_type() else {
+                        return WalkState::Continue;
+                    };
+                    if kind.is_dir() {
+                        if folders.fetch_add(1, Ordering::Relaxed) >= limit {
+                            limited.store(true, Ordering::Relaxed);
+                            return WalkState::Skip;
+                        }
+                    } else if kind.is_file()
+                        && is_markdown(entry.path())
+                        && let Some(found) = found(root, entry.path())
+                        && sender.send(found).is_err()
+                    {
+                        return WalkState::Quit;
+                    }
+                    WalkState::Continue
+                })
+            });
+            // Every visitor's sender is gone once the walk ends, so the last one goes here and the receiving ends.
+            drop(sender);
+        });
+        let mut batch = Vec::new();
+        let mut handed = Instant::now();
+        loop {
+            let wait = if batch.is_empty() {
+                BATCH_EVERY
+            } else {
+                BATCH_EVERY.saturating_sub(handed.elapsed())
+            };
+            match receiver.recv_timeout(wait) {
+                Ok(found) => {
+                    batch.push(found);
+                    documents += 1;
+                }
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(mpsc::RecvTimeoutError::Disconnected) => break,
             }
-            folders += 1;
-        } else if kind.is_file()
-            && is_markdown(entry.path())
-            && let Some(found) = found(root, entry.path())
-        {
-            batch.push(found);
-            documents += 1;
+            if !batch.is_empty() && handed.elapsed() >= BATCH_EVERY {
+                on_found(std::mem::take(&mut batch), documents);
+                handed = Instant::now();
+            }
         }
-        if !batch.is_empty() && handed.elapsed() >= BATCH_EVERY {
-            on_found(std::mem::take(&mut batch), documents);
-            handed = Instant::now();
+        if !batch.is_empty() {
+            on_found(batch, documents);
         }
-    }
-    if !batch.is_empty() {
-        on_found(batch, documents);
-    }
+    });
+    let end = if stopped.load(Ordering::Relaxed) {
+        ScanEnd::Stopped
+    } else if limited.load(Ordering::Relaxed) {
+        ScanEnd::Limit
+    } else {
+        ScanEnd::Complete
+    };
     (end, documents)
 }
 
@@ -280,7 +330,7 @@ pub fn changes(
                 }
                 // A folder moved or copied in: its documents are added. One with too many folders is cut short, as
                 // a walk is.
-                scan(&path, closed, FOLDER_LIMIT, |batch, _| {
+                scan_on(1, &path, closed, FOLDER_LIMIT, |batch, _| {
                     result
                         .added
                         .extend(batch.into_iter().filter_map(|inside| root.found(&inside.path)));
@@ -369,9 +419,12 @@ fn watch_with<W: Watcher + Send + 'static>(
     closed: Arc<AtomicBool>,
     known: Arc<Known>,
     on_change: Arc<dyn Fn(Changes) + Send + Sync>,
-) -> Result<Debouncer<W, RecommendedCache>, notify::Error> {
+) -> Result<Debouncer<W, NoCache>, notify::Error> {
     let folder = Root::new(root);
-    let mut debouncer = new_debouncer_opt::<_, W, RecommendedCache>(
+    // No cache of file IDs is kept: it's only for pairing a rename's two names, which `changes` doesn't need since it
+    // looks at each path on its own, and building it walks every file in the folder, skipped folders too, before
+    // watching begins.
+    let mut debouncer = new_debouncer_opt::<_, W, NoCache>(
         config.with_timeout(DEBOUNCE),
         move |result: DebounceEventResult| {
             let Ok(events) = result else { return };
@@ -388,7 +441,7 @@ fn watch_with<W: Watcher + Send + 'static>(
                 on_change(changed);
             }
         },
-        RecommendedCache::new(),
+        NoCache::new(),
     )?;
     debouncer.watch(root, RecursiveMode::Recursive)?;
     Ok(debouncer)

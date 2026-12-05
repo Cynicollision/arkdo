@@ -20,7 +20,7 @@ The sidebar's tree of the open folder's Markdown files, how the user moves aroun
 |---|---|---|
 | TREE-2.1 | Clicking a document shall open it in a tab, or switch to its tab if it's already open. | Implemented |
 | TREE-2.2 | Clicking a folder shall expand or collapse it. | Implemented |
-| TREE-2.3 | **Expand All** and **Collapse All** shall be buttons in the sidebar's header and items in the View menu. | Implemented |
+| TREE-2.3 | **Collapse All** and **Expand All** shall be one button in the sidebar's header, which collapses every folder while one shown is expanded and otherwise expands them all, and two items in the View menu. | Implemented |
 | TREE-2.4 | With the tree focused: ↑ and ↓ move, → expands or moves into a folder, ← collapses or moves to the parent, Enter opens a document, and typing a name's first letters jumps to it. | Implemented |
 | TREE-2.5 | Right-clicking a document shall offer **Open**, **Reveal in File Explorer**, **Copy Path** and **Copy Relative Path**. Right-clicking a folder shall offer **Reveal in File Explorer**, **Copy Path** and **Copy Relative Path**. | Implemented |
 | TREE-2.6 | The sidebar can be hidden and shown (**View → Show Sidebar**, Ctrl+B) and resized by dragging its edge. Both are remembered. | Implemented |
