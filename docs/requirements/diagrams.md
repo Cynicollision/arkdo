@@ -33,11 +33,12 @@ Mermaid diagrams in documents: rendering them, showing their errors, redrawing t
 | ID | Requirement | Status |
 |---|---|---|
 | DIAG-4.1 | Clicking a diagram's expand button shall open it filling the window, where it can be panned by dragging and zoomed with the wheel, **+** and **−**, and **Fit**. Esc closes it. | Implemented |
-| DIAG-4.2 | The expanded view shall update if the diagram changes on disk while it's open. | Implemented |
+| DIAG-4.2 | The expanded view shall update if the diagram changes on disk while it's open. | Partial |
 | DIAG-4.3 | Right-clicking a diagram shall offer **Copy Source**, which copies its Mermaid text. | Implemented |
 
 ## Known gaps
 
+- **The expanded view closes** when a block is added above its diagram, since the reload replaces the diagram rather than keeping it (DIAG-4.2, VIEW-5.3).
 - **An image node from the web can't be drawn** (`A@{ img: "https://…" }`). Mermaid loads the image to measure it, which DIAG-1.7 forbids, so the diagram shows Mermaid's error, **The source image cannot be decoded.**, above its source. An image in a label is left out, and the rest of the diagram draws.
 - **Mermaid's line numbers in an error count from its own start,** which can be a few lines after the block's first line, as on GitHub.
 
