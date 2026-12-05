@@ -8,6 +8,7 @@ import { isMac } from './lib/shortcuts.ts';
 import {
     chooseFakeMenuItem,
     deleteFakeFolder,
+    fakeClosedFolders,
     fakeContextMenus,
     fakeFolderOpenings,
     fakeFolderQuestions,
@@ -18,6 +19,7 @@ import {
     fakeStarted,
     fakeTitle,
     installFakeCore,
+    setFakeDelay,
     setFakeFile,
     type FakeCoreOptions,
 } from './fake/fake-core.ts';
@@ -211,6 +213,47 @@ test('FILE-2.3 Close Folder closes its tabs, keeps the others, and with none lef
     await expect.poll(() => fakeMenuState().folderOpen).toBe(false);
     await chooseFakeMenuItem('close-tab');
     await expect.element(screen.getByRole('button', { name: 'Open File…' })).toBeVisible();
+});
+
+test('FILE-2.2 a folder that can’t be read isn’t opened, says why, and the core closes the folder it replaced', async () => {
+    const locked = 'C:\\locked';
+    const screen = await started({
+        startupPaths: [repo, `${repo}\\README.md`],
+        unreadableFolders: [locked],
+        pickFolder: locked,
+    });
+    await expect.element(screen.getByRole('tree', { name: 'repo' })).toBeVisible();
+    await chooseFakeMenuItem('open-folder');
+    await expect.element(screen.getByText(/The folder couldn't be read: Access is denied\./)).toBeVisible();
+    expect(document.querySelector('.sidebar')).toBeNull();
+    expect(tabNames()).toEqual([]);
+    expect(fakeOpenFolder()).toBeUndefined();
+    expect(fakeClosedFolders()).toHaveLength(1);
+});
+
+test('FILE-2.2 FILE-4.1 a folder that turns out unreadable after a newer one opened leaves the newer one open', async () => {
+    const locked = 'C:\\locked';
+    const screen = await started({ startupPaths: [], unreadableFolders: [locked], pickFolder: locked });
+    // The core's answers arrive late, so the unreadable folder's failure comes after the next folder has opened.
+    setFakeDelay('open_folder', 300);
+    await chooseFakeMenuItem('open-folder');
+    // The unreadable folder shows while the core's answer is on its way, and then the next folder is dropped.
+    await expect.element(screen.getByRole('tree', { name: 'locked' })).toBeVisible();
+    await drop([repo]);
+    await expect.element(screen.getByRole('tree', { name: 'repo' })).toBeVisible();
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(fakeOpenFolder()).toBe(repo);
+    expect(fakeClosedFolders()).toEqual([]);
+    expect(screen.getByRole('tree', { name: 'repo' }).query()).not.toBeNull();
+});
+
+test('FILE-2.3 FILE-5.2 Close Folder and Stop carry the opening’s number, so the core never applies them to a newer one', async () => {
+    const screen = await started({ holdScan: true });
+    await expect.element(screen.getByRole('button', { name: 'Stop' })).toBeVisible();
+    await screen.getByRole('button', { name: 'Stop' }).click();
+    await expect.element(screen.getByRole('button', { name: 'Rescan' })).toBeVisible();
+    await chooseFakeMenuItem('close-folder');
+    await expect.poll(() => fakeClosedFolders().length).toBe(1);
 });
 
 test('TAB-1.7 closing the last tab with a folder open shows the folder with no tab', async () => {

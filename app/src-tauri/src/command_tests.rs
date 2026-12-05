@@ -20,6 +20,8 @@ struct Core {
     _app: tauri::App<MockRuntime>,
     window: WebviewWindow<MockRuntime>,
     scans: mpsc::Receiver<Value>,
+    changes: mpsc::Receiver<Value>,
+    documents: mpsc::Receiver<Value>,
     dir: tempfile::TempDir,
 }
 
@@ -34,6 +36,14 @@ impl Core {
         app.listen_any(crate::events::FOLDER_SCAN, move |event| {
             let _ = sender.send(serde_json::from_str::<Value>(event.payload()).expect("JSON"));
         });
+        let (sender, changes) = mpsc::channel();
+        app.listen_any(crate::events::FOLDER_CHANGED, move |event| {
+            let _ = sender.send(serde_json::from_str::<Value>(event.payload()).expect("JSON"));
+        });
+        let (sender, documents) = mpsc::channel();
+        app.listen_any(crate::events::DOCUMENT_CHANGED, move |event| {
+            let _ = sender.send(serde_json::from_str::<Value>(event.payload()).expect("JSON"));
+        });
         let window = WebviewWindowBuilder::new(&app, "main", Default::default())
             .build()
             .expect("the window opens");
@@ -41,8 +51,37 @@ impl Core {
             _app: app,
             window,
             scans,
+            changes,
+            documents,
             dir,
         }
+    }
+
+    /// Whether the core reports a change to `document` within `wait`, once it's written.
+    fn told_of_a_save(&self, document: &Path, wait: Duration) -> bool {
+        while self.documents.try_recv().is_ok() {}
+        fs::write(document, "# Saved").expect("write");
+        self.documents.recv_timeout(wait).is_ok()
+    }
+
+    /// Whether the open folder's walk has been told to stop, if a folder is open.
+    fn stopping(&self) -> Option<bool> {
+        use tauri::Manager;
+        self._app.state::<crate::commands::OpenFolder>().stopping()
+    }
+
+    /// The numbers of the openings that reported a change in their folder within `wait`, once a document is
+    /// written into `folder`.
+    fn openings_told_of_a_change(&self, folder: &Path, wait: Duration) -> Vec<u64> {
+        while self.changes.try_recv().is_ok() {}
+        fs::write(folder.join("new.md"), "# New").expect("write");
+        let mut told = Vec::new();
+        while let Ok(change) = self.changes.recv_timeout(wait) {
+            told.push(change["id"].as_u64().expect("a number"));
+        }
+        told.sort_unstable();
+        told.dedup();
+        told
     }
 
     /// A folder in the test's own folder, with these files in it, by their paths inside it.
@@ -160,7 +199,67 @@ fn file_4_2_opening_one_folder_after_another_opens_each_and_the_core_keeps_answe
         "save_session",
         json!({ "window": session(&second, &[]), "folder": session(&second, &[]) }),
     );
-    core.ok::<()>("close_folder", json!({}));
+    core.ok::<()>("close_folder", json!({ "id": 6 }));
+}
+
+#[test]
+fn file_4_1_an_opening_older_than_the_newest_does_nothing_when_it_arrives() {
+    let core = Core::new(Vec::new());
+    let newer = core.folder("newer", &["a.md"]);
+    let older = core.folder("older", &["b.md"]);
+    core.open_folder(&newer, 2);
+    // The opening numbered 1 arrives last, as when two Rescans run at once.
+    assert!(!core.ok::<bool>("open_folder", json!({ "path": older, "id": 1 })));
+    assert_eq!(core.recent_folders(), std::slice::from_ref(&newer));
+    assert_eq!(core.openings_told_of_a_change(&newer, Duration::from_secs(2)), [2]);
+    assert!(
+        core.openings_told_of_a_change(&older, Duration::from_secs(1))
+            .is_empty()
+    );
+    // Stop for an older opening leaves the newer one's walk alone; its own stops it.
+    core.ok::<()>("stop_folder_scan", json!({ "id": 1 }));
+    assert_eq!(core.stopping(), Some(false));
+    core.ok::<()>("stop_folder_scan", json!({ "id": 2 }));
+    assert_eq!(core.stopping(), Some(true));
+}
+
+#[test]
+fn file_2_3_closing_a_folder_stops_its_events_and_an_older_opening_doesnt_open_after_it() {
+    let core = Core::new(Vec::new());
+    let folder = core.folder("docs", &["a.md"]);
+    core.open_folder(&folder, 1);
+    core.ok::<()>("close_folder", json!({ "id": 2 }));
+    assert!(
+        core.openings_told_of_a_change(&folder, Duration::from_secs(1))
+            .is_empty()
+    );
+    // An opening numbered before the closing, still on its way, opens nothing.
+    assert!(!core.ok::<bool>("open_folder", json!({ "path": folder, "id": 1 })));
+    assert!(
+        core.openings_told_of_a_change(&folder, Duration::from_secs(1))
+            .is_empty()
+    );
+}
+
+#[test]
+fn app_4_4_a_reloaded_window_starts_its_folder_openings_again() {
+    let core = Core::new(Vec::new());
+    let folder = core.folder("docs", &["a.md"]);
+    let _: Value = core.ok("startup", json!({}));
+    core.open_folder(&folder, 5);
+    let document = folder.join("a.md");
+    core.ok::<()>("watch_document", json!({ "path": document }));
+    assert!(core.told_of_a_save(&document, Duration::from_secs(5)));
+    let reload: Value = core.ok("startup", json!({}));
+    assert_eq!(reload["reload"], true);
+    // The window's watchers are gone with it.
+    assert!(!core.told_of_a_save(&document, Duration::from_secs(1)));
+    // The folder the window had is closed, and its numbering starts again.
+    assert!(
+        core.openings_told_of_a_change(&folder, Duration::from_secs(1))
+            .is_empty()
+    );
+    assert_eq!(core.open_folder(&folder, 1), 2);
 }
 
 #[test]

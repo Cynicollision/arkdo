@@ -192,21 +192,25 @@ export interface FolderChanged {
 
 /**
  * Opens a folder in the core, numbered `id`: it's watched, and walked in the background, its documents coming through
- * {@link onFolderScan} (FILE-5.1). The folder open before is closed. Resolves to whether the system can't watch it,
+ * {@link onFolderScan} (FILE-5.1). The folder open before is closed. The core keeps only the newest opening or
+ * closing, by number, so one that arrives after a newer one does nothing. Resolves to whether the system can't watch it,
  * so it's checked every 2 seconds instead (FILE-6.6).
  */
 export function openFolder(path: string, id: number): Promise<boolean> {
     return invoke<boolean>('open_folder', { path, id });
 }
 
-/** **Stop**: the walk ends, keeping what it found (FILE-5.2). */
-export function stopFolderScan(): Promise<void> {
-    return invoke('stop_folder_scan');
+/** **Stop**: the walk of the opening numbered `id` ends, keeping what it found (FILE-5.2). */
+export function stopFolderScan(id: number): Promise<void> {
+    return invoke('stop_folder_scan', { id });
 }
 
-/** Closes the open folder in the core: its walk and its watching stop. */
-export function closeFolder(): Promise<void> {
-    return invoke('close_folder');
+/**
+ * Closes the open folder in the core, numbered `id` as an opening would be: its walk and its watching stop, and an
+ * older opening still being set up doesn't open after it.
+ */
+export function closeFolder(id: number): Promise<void> {
+    return invoke('close_folder', { id });
 }
 
 /** The system's folder dialog (FILE-2.2). Resolves to nothing when it's cancelled. */

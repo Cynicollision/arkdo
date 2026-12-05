@@ -99,11 +99,33 @@ mod commands {
 
     /// The open folder's walk and watchers, while one is open (FILE-4.1).
     #[derive(Default)]
-    pub struct OpenFolder(pub Mutex<Option<Opened>>);
+    pub struct OpenFolder(pub Mutex<Folders>);
+
+    /// The front end numbers each opening and closing of a folder, in the order it asks, and the core keeps only
+    /// the newest. Commands can arrive out of that order (two **Rescan**s at once, **Close Folder** while an opening
+    /// is still being set up), so one numbered below the newest the core has seen is ignored.
+    #[derive(Default)]
+    pub struct Folders {
+        /// Counts the window's reloads. A reloaded window numbers its openings from the start again, so an opening
+        /// from before the reload, still being set up, is told apart by this rather than by its number.
+        generation: u64,
+        /// The newest number an opening or closing has carried.
+        newest: u64,
+        open: Option<Opened>,
+    }
+
+    #[cfg(test)]
+    impl OpenFolder {
+        /// Whether the open folder's walk has been told to stop, if a folder is open.
+        pub fn stopping(&self) -> Option<bool> {
+            let folders = self.0.lock().expect("the folder's lock isn't poisoned");
+            folders.open.as_ref().map(|opened| opened.stop.load(Ordering::Relaxed))
+        }
+    }
 
     /// The folder the front end last asked to open, by the number it gave the opening, and its walk and watchers
     /// once they're set up. Setting them up can wait on the disk, outside the lock, so an opening that's no longer
-    /// the latest by then (another folder asked for, or this one closed) drops its own rather than replace newer ones.
+    /// the newest by then (another folder asked for, or this one closed) drops its own rather than replace newer ones.
     pub struct Opened {
         id: u64,
         /// Set to stop the walk (FILE-5.2).
@@ -159,14 +181,38 @@ mod commands {
         pub reload: bool,
     }
 
+    /// A window that asks again has been reloaded (APP-4.4). Its documents and folder are opened again from scratch,
+    /// numbered from the start, so the core forgets the watchers and the folder the window had before.
     #[tauri::command]
-    pub fn startup(startup: State<'_, StartupPaths>) -> Startup {
-        match startup.0.lock().expect("the startup paths' lock isn't poisoned").take() {
+    pub async fn startup<R: Runtime>(app: AppHandle<R>) -> Startup {
+        let paths = app
+            .state::<StartupPaths>()
+            .0
+            .lock()
+            .expect("the startup paths' lock isn't poisoned")
+            .take();
+        match paths {
             Some(paths) => Startup { paths, reload: false },
-            None => Startup {
-                paths: Vec::new(),
-                reload: true,
-            },
+            None => {
+                let _ = tauri::async_runtime::spawn_blocking(move || {
+                    let open = {
+                        let mut folders = folder_lock(&app);
+                        folders.generation += 1;
+                        folders.newest = 0;
+                        folders.open.take()
+                    };
+                    if let Some(opened) = open {
+                        opened.close();
+                    }
+                    let watchers = std::mem::take(&mut *lock(&app));
+                    drop(watchers);
+                })
+                .await;
+                Startup {
+                    paths: Vec::new(),
+                    reload: true,
+                }
+            }
         }
     }
 
@@ -502,27 +548,46 @@ mod commands {
     #[tauri::command]
     pub async fn open_folder<R: Runtime>(app: AppHandle<R>, path: PathBuf, id: u64) -> Result<bool, String> {
         tauri::async_runtime::spawn_blocking(move || {
+            let generation = {
+                let mut folders = folder_lock(&app);
+                if id < folders.newest {
+                    // A newer opening or closing came first.
+                    return Ok(false);
+                }
+                folders.newest = id;
+                folders.generation
+            };
             // A folder that isn't there, or can't be read, says so rather than looking empty.
             std::fs::read_dir(&path).map_err(|error| error.to_string())?;
-            // Every way of opening a folder comes here, so here it becomes the most recent (HOME-2.1). A session file
-            // that can't be written doesn't stop the folder opening.
+            let stop = Arc::new(AtomicBool::new(false));
+            let closed = Arc::new(AtomicBool::new(false));
+            let replaced = {
+                let mut folders = folder_lock(&app);
+                if folders.generation != generation || folders.newest != id {
+                    return Ok(false);
+                }
+                folders.open.replace(Opened {
+                    id,
+                    stop: stop.clone(),
+                    closed: closed.clone(),
+                    _watchers: None,
+                })
+            };
+            if let Some(replaced) = replaced {
+                replaced.close();
+            }
+            // Stopping the folder before can wait on the disk, and a newer opening or closing may have come meanwhile.
+            if closed.load(Ordering::Relaxed) {
+                return Ok(false);
+            }
+            // Every way of opening a folder comes here, so here, once it's the newest, it becomes the most recent
+            // (HOME-2.1). A session file that can't be written doesn't stop the folder opening.
             // The lock is let go before the recents are listed again, which takes it too.
             // The list changes in memory even when it can't be written, so Open Recent is made again unless nothing
             // changed.
             let noted = session_lock(&app).note_folder(&path);
             if !matches!(noted, Ok(false)) {
                 recents_changed(&app);
-            }
-            let stop = Arc::new(AtomicBool::new(false));
-            let closed = Arc::new(AtomicBool::new(false));
-            let replaced = folder_lock(&app).replace(Opened {
-                id,
-                stop: stop.clone(),
-                closed: closed.clone(),
-                _watchers: None,
-            });
-            if let Some(replaced) = replaced {
-                replaced.close();
             }
             let known = Arc::new(folder::Known::default());
             let emitter = app.clone();
@@ -552,8 +617,9 @@ mod commands {
             let polling = watcher.as_ref().is_some_and(|watcher| watcher.polling);
             let mut watchers = Some((watcher, itself));
             {
-                let mut open = folder_lock(&app);
-                if let Some(opened) = open.as_mut().filter(|opened| opened.id == id) {
+                let mut folders = folder_lock(&app);
+                let current = folders.generation == generation;
+                if let Some(opened) = folders.open.as_mut().filter(|opened| current && opened.id == id) {
                     opened._watchers = watchers.take();
                 }
             }
@@ -597,29 +663,39 @@ mod commands {
         );
     }
 
-    /// **Stop**: the walk ends, keeping what it found (FILE-5.2). The folder is still watched.
+    /// **Stop**: the walk of the opening numbered `id` ends, keeping what it found (FILE-5.2). The folder is still
+    /// watched. A newer opening's walk goes on.
     #[tauri::command]
-    pub fn stop_folder_scan(folder: State<'_, OpenFolder>) {
-        if let Some(opened) = folder.0.lock().expect("the folder's lock isn't poisoned").as_ref() {
+    pub fn stop_folder_scan(folder: State<'_, OpenFolder>, id: u64) {
+        let folders = folder.0.lock().expect("the folder's lock isn't poisoned");
+        if let Some(opened) = folders.open.as_ref().filter(|opened| opened.id == id) {
             opened.stop.store(true, Ordering::Relaxed);
         }
     }
 
-    /// Closes the open folder: its walk stops and its watching ends (FILE-2.3).
+    /// Closes the open folder, as the closing numbered `id`: its walk stops and its watching ends (FILE-2.3). An
+    /// opening numbered below it that's still being set up doesn't open after this.
     #[tauri::command]
-    pub async fn close_folder<R: Runtime>(app: AppHandle<R>) {
-        let _ = tauri::async_runtime::spawn_blocking(move || close(&app)).await;
+    pub async fn close_folder<R: Runtime>(app: AppHandle<R>, id: u64) {
+        let _ = tauri::async_runtime::spawn_blocking(move || close(&app, id)).await;
     }
 
     /// Stops the open folder's walk and watching, outside the lock, since stopping a watcher can wait on the disk.
-    fn close<R: Runtime>(app: &AppHandle<R>) {
-        let closed = folder_lock(app).take();
+    fn close<R: Runtime>(app: &AppHandle<R>, id: u64) {
+        let closed = {
+            let mut folders = folder_lock(app);
+            if id < folders.newest {
+                return;
+            }
+            folders.newest = id;
+            folders.open.take()
+        };
         if let Some(opened) = closed {
             opened.close();
         }
     }
 
-    fn folder_lock<R: Runtime>(app: &AppHandle<R>) -> MutexGuard<'_, Option<Opened>> {
+    fn folder_lock<R: Runtime>(app: &AppHandle<R>) -> MutexGuard<'_, Folders> {
         app.state::<OpenFolder>()
             .inner()
             .0
