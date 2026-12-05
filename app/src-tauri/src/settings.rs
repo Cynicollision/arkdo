@@ -100,6 +100,8 @@ pub struct Settings {
     pub sidebar: bool,
     /// The sidebar's width, remembered as it's dragged (TREE-2.6).
     pub sidebar_width: u16,
+    /// **Reopen last session at startup** (PREF-2.1, HOME-3.2).
+    pub reopen_session: bool,
 }
 
 impl Default for Settings {
@@ -111,6 +113,7 @@ impl Default for Settings {
             zoom: ZOOM_DEFAULT,
             sidebar: true,
             sidebar_width: SIDEBAR_DEFAULT,
+            reopen_session: true,
         }
     }
 }
@@ -126,6 +129,7 @@ pub struct SettingsChange {
     pub sidebar: Option<bool>,
     /// Kept within [`SIDEBAR_MIN`] and [`SIDEBAR_MAX`].
     pub sidebar_width: Option<u16>,
+    pub reopen_session: Option<bool>,
 }
 
 /// Why a change wasn't made.
@@ -215,6 +219,11 @@ impl Store {
             zoom,
             sidebar: self.stored.get("sidebar").and_then(Value::as_bool).unwrap_or(true),
             sidebar_width,
+            reopen_session: self
+                .stored
+                .get("reopenSession")
+                .and_then(Value::as_bool)
+                .unwrap_or(true),
         }
     }
 
@@ -242,6 +251,9 @@ impl Store {
         }
         if let Some(width) = change.sidebar_width {
             self.stored.insert("sidebarWidth".into(), sidebar_width(width).into());
+        }
+        if let Some(reopen) = change.reopen_session {
+            self.stored.insert("reopenSession".into(), reopen.into());
         }
         // A newer Arkdo's version number stays, since its other fields are still there.
         let version = self
@@ -272,9 +284,9 @@ fn set_aside(path: &Path) -> String {
     }
 }
 
-/// Writes the settings to a file beside them first, then puts it in their place, so a crash mid-write never leaves
-/// half a file.
-fn write(path: &Path, stored: &Map<String, Value>) -> std::io::Result<()> {
+/// Writes one of the app's own files (the settings, the session) to a file beside it first, then puts it in its
+/// place, so a crash mid-write never leaves half a file.
+pub(crate) fn write(path: &Path, stored: &Map<String, Value>) -> std::io::Result<()> {
     if let Some(folder) = path.parent() {
         fs::create_dir_all(folder)?;
     }
@@ -336,6 +348,19 @@ mod tests {
         let settings = Store::load(file(&dir)).settings();
         assert!(settings.sidebar, "a value it doesn't understand is the default");
         assert_eq!(settings.sidebar_width, SIDEBAR_MIN);
+    }
+
+    #[test]
+    fn pref_2_1_reopening_the_last_session_is_on_by_default_and_stored() {
+        let dir = tempfile::tempdir().expect("dir");
+        let mut store = Store::load(file(&dir));
+        assert!(store.settings().reopen_session);
+        let change = SettingsChange {
+            reopen_session: Some(false),
+            ..Default::default()
+        };
+        assert!(!store.update(change).expect("written").reopen_session);
+        assert!(!Store::load(file(&dir)).settings().reopen_session);
     }
 
     #[test]

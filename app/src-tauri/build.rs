@@ -3,7 +3,7 @@ fn main() {
     // callable from a window whose capability (in `capabilities/`) grants it.
     let manifest = tauri_build::AppManifest::new().commands(&[
         "app_info",
-        "startup_paths",
+        "startup",
         "inspect_paths",
         "read_document",
         "watch_document",
@@ -11,6 +11,10 @@ fn main() {
         "pick_documents",
         "get_settings",
         "update_settings",
+        "get_session",
+        "save_session",
+        "folder_session",
+        "finish_closing",
         "open_link",
         "reveal_path",
         "allow_images",

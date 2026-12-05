@@ -25,7 +25,7 @@ The row of open documents across the top, the separate row of pinned tabs above 
 | TAB-2.3 | Pinned tabs shall have no × button. They close from the tab menu's **Close**, or Ctrl+W when active. | Implemented |
 | TAB-2.4 | When pinned tabs don't fit, the pinned row shall wrap onto more lines rather than scroll, so every pinned tab is always visible. | Implemented |
 | TAB-2.5 | Dragging a tab from one row to the other shall pin or unpin it, dropping it where it's released. | Implemented |
-| TAB-2.6 | Pinned tabs shall be saved with the session (HOME-3) and come back with it. | Planned |
+| TAB-2.6 | Pinned tabs shall be saved with the session (HOME-3) and come back with it. | Implemented |
 | TAB-2.7 | Following a link in a pinned tab shall open the target in a new tab, so the pinned tab keeps its document. | Implemented |
 
 ## TAB-3 Each tab has a menu
@@ -57,6 +57,6 @@ Arkdo isn't a web browser: a tab keeps its document for as long as it's open, an
 
 ## Known gaps
 
-- **Closing the last tab with no folder open shows Open File…** until Home (M01 T8) (TAB-1.7). Pinned tabs come back with the session from M01 T8 (TAB-2.6).
+- **Closing the last tab with no folder open shows Open File…** until Home, in M01 T8b (TAB-1.7).
 - **A tab is dragged with the pointer only.** From the keyboard, a tab is pinned or unpinned from its menu (Shift+F10), but not moved along its row.
 - **On the Mac, Next Tab and Previous Tab are ⌘Tab's keys** as the shortcut table maps Ctrl to ⌘, which the system takes for switching apps. The Mac's own keys for them are decided in M03.
