@@ -69,6 +69,8 @@ pub struct Store {
     stored: Map<String, Value>,
     /// What went wrong reading the file, said once.
     note: Option<String>,
+    /// The last write failed, so what's held here isn't on disk yet, and the next save writes it even if unchanged.
+    unwritten: bool,
 }
 
 impl Store {
@@ -86,7 +88,12 @@ impl Store {
                 _ => (Map::new(), Some(set_aside(&path))),
             },
         };
-        Store { path, stored, note }
+        Store {
+            path,
+            stored,
+            note,
+            unwritten: false,
+        }
     }
 
     /// The note about a file that couldn't be read, the first time it's asked for.
@@ -123,7 +130,7 @@ impl Store {
                 self.stored.insert("recentFolders".into(), Value::Array(recents));
             }
         }
-        if self.stored == before {
+        if self.stored == before && !self.unwritten {
             return Ok(());
         }
         self.write()
@@ -135,7 +142,7 @@ impl Store {
         let mut recents = self.recent_folders();
         let entry = match recents.iter().position(|entry| same_entry(entry, path)) {
             Some(index) => {
-                if index == 0 {
+                if index == 0 && !self.unwritten {
                     return Ok(());
                 }
                 recents.remove(index)
@@ -182,7 +189,9 @@ impl Store {
             .unwrap_or(0)
             .max(VERSION);
         self.stored.insert("version".into(), version.into());
-        crate::settings::write(&self.path, &self.stored)
+        let written = crate::settings::write(&self.path, &self.stored);
+        self.unwritten = written.is_err();
+        written
     }
 }
 
@@ -328,6 +337,29 @@ mod tests {
             paths,
             ["/f5", "/f11", "/f10", "/f9", "/f8", "/f7", "/f6", "/f4", "/f3", "/f2"]
         );
+    }
+
+    #[test]
+    fn app_4_5_a_session_that_couldnt_be_written_is_written_at_the_next_save() {
+        let dir = tempfile::tempdir().expect("dir");
+        // A file where the session's folder should be stops it being written.
+        let blocked = dir.path().join("config");
+        fs::write(&blocked, "").expect("write");
+        let path = blocked.join("session.json");
+        let mut store = Store::load(path.clone());
+        let saved = session(None, &["/a.md"]);
+        assert!(store.save(saved.clone(), None).is_err());
+        assert!(store.note_folder(Path::new("/docs")).is_err());
+        fs::remove_file(&blocked).expect("unblocked");
+        store.note_folder(Path::new("/docs")).expect("written though unchanged");
+        assert_eq!(Store::load(path.clone()).last().session, Some(saved.clone()));
+        fs::remove_dir_all(&blocked).expect("removed");
+        fs::write(&blocked, "").expect("blocked again");
+        let changed = session(None, &["/b.md"]);
+        assert!(store.save(changed.clone(), None).is_err());
+        fs::remove_file(&blocked).expect("unblocked");
+        store.save(changed.clone(), None).expect("written though unchanged");
+        assert_eq!(Store::load(path).last().session, Some(changed));
     }
 
     #[test]

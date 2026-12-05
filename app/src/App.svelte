@@ -7,12 +7,14 @@
     import { dropMessage, type DropMessage } from './lib/drop.ts';
     import DropOverlay from './lib/DropOverlay.svelte';
     import {
+        finishClosing,
         getSession,
         inspectPaths,
         onDocumentChanged,
         onDrag,
         onFolderChanged,
         onFolderScan,
+        onClosing,
         onMenu,
         onOpenPaths,
         pickDocuments,
@@ -389,6 +391,8 @@
         if (last.session && !last.endedEmpty && (reload || windowState.settings.reopenSession)) {
             await windowState.restore(last.session);
         }
+        // A window left as it started saves nothing, so starting empty never counts as emptying it (HOME-3.2).
+        windowState.markSessionSaved();
         await windowState.open(paths, 'replace');
     }
 
@@ -431,6 +435,14 @@
             onFolderChanged((change) => windowState.folderChanged(change)),
             // A second Arkdo's paths open here, asking as a drop does (FILE-1.2, FILE-3.3).
             onOpenPaths((paths) => void windowState.open(paths)),
+            // The window closing, or Exit: the session is saved first, so nothing changed just before is lost.
+            onClosing(() => {
+                clearInterval(saving);
+                void windowState
+                    .saveSession()
+                    .finally(() => finishClosing())
+                    .catch(() => undefined);
+            }),
         ])
             .then(async (unlisten) => {
                 stops = unlisten;

@@ -1,6 +1,6 @@
 //! The app's menus and context menus, the system's own (APP-3.5, APP-1.5). An item appears once the task that builds
 //! its feature does (APP-3.1). Choosing one sends its id to the front end as a [`crate::events::MENU`] event, except
-//! **Exit**, which the core handles itself.
+//! **Exit**, which the core handles itself, once the front end has saved the session (`ask_to_close`).
 //!
 //! On the Mac, **File**, **View** and **Go** are the system's menu bar. Elsewhere the window has no menu bar: their
 //! items are one menu, in groups split by lines, that the window's ☰ button opens ([`ContextMenu::AppMenu`]), which
@@ -468,7 +468,11 @@ pub fn popup<R: Runtime>(window: &Window<R>, menu: ContextMenu) -> tauri::Result
 
 pub fn handle<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
     match event.id().as_ref() {
-        EXIT => app.exit(0),
+        EXIT => {
+            if !crate::ask_to_close(app, true) {
+                app.exit(0);
+            }
+        }
         id => {
             // A check item checks itself when it's chosen. It's put back to the setting, which the front end
             // changes in turn.

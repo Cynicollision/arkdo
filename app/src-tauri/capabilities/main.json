@@ -16,6 +16,7 @@
         "allow-get-session",
         "allow-save-session",
         "allow-folder-session",
+        "allow-finish-closing",
         "allow-open-link",
         "allow-reveal-path",
         "allow-allow-images",

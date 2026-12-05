@@ -90,6 +90,7 @@ let sessionNote: string | undefined;
 /** The recent folders' own sessions, by the folder's path in lower case; a recent folder without one has `null`. */
 let folderSessions = new Map<string, Session | null>();
 let sessionSaves = 0;
+let closed = false;
 
 export interface FakeCoreOptions {
     /** The files on the fake disk, by path. */
@@ -157,6 +158,7 @@ export function installFakeCore(options: FakeCoreOptions = {}): void {
         Object.entries(options.folderSessions ?? {}).map(([path, session]) => [folderKey(path), session]),
     );
     sessionSaves = 0;
+    closed = false;
     mockWindows('main');
     mockConvertFileSrc('windows');
     mockIPC(answerLater, { shouldMockEvents: true });
@@ -165,6 +167,16 @@ export function installFakeCore(options: FakeCoreOptions = {}): void {
 /** The last session as the fake core keeps it, and whether the window was emptied since (HOME-3.2). */
 export function fakeSession(): { session: Session | null; endedEmpty: boolean; saves: number } {
     return { session: lastSession, endedEmpty, saves: sessionSaves };
+}
+
+/** Closes the window as its close button or Exit would, which the front end answers once it has saved (APP-4.5). */
+export async function closeFakeWindow(): Promise<void> {
+    await emit('closing', null);
+}
+
+/** Whether the front end has said the window can close. */
+export function fakeClosed(): boolean {
+    return closed;
 }
 
 /** A recent folder's own session as the fake core keeps it (HOME-3.4). */
@@ -396,6 +408,9 @@ function answer(command: string, args: unknown): unknown {
             }
             return null;
         }
+        case 'finish_closing':
+            closed = true;
+            return null;
         case 'folder_session':
             return path === undefined ? null : (folderSessions.get(folderKey(path)) ?? null);
         case 'pick_documents':

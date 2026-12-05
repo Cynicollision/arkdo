@@ -4,6 +4,8 @@ import { cleanup, render } from 'vitest-browser-svelte';
 import App from './App.svelte';
 import {
     chooseFakeMenuItem,
+    closeFakeWindow,
+    fakeClosed,
     fakeFolderQuestions,
     fakeFolderSession,
     fakeOpenFolder,
@@ -78,6 +80,9 @@ test('HOME-3.2 PREF-2.1 with Reopen last session at startup off, the last sessio
     const screen = await started({ session: last, settings: { reopenSession: false } });
     await expect.element(screen.getByRole('button', { name: 'Open File…' })).toBeVisible();
     expect(tabNames()).toEqual([]);
+    // A window left as it started saves nothing, so it doesn't count as emptied.
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    expect(fakeSession()).toEqual({ session: last, endedEmpty: false, saves: 0 });
 });
 
 test('HOME-3.2 a window emptied before Arkdo quit starts with nothing open, keeping the last session', async () => {
@@ -151,4 +156,34 @@ test('HOME-3.6 a session file that couldn’t be read says so, and nothing is br
     const screen = await started({ sessionNote: 'Your last session couldn’t be read, so it was set aside.' });
     await expect.element(screen.getByText('Your last session couldn’t be read, so it was set aside.')).toBeVisible();
     expect(tabNames()).toEqual([]);
+});
+
+test('HOME-3.2 a session whose folder is gone brings back its other tabs, and says so', async () => {
+    const screen = await started({ session: { ...last, folder: 'C:\\gone' } });
+    await expect.element(screen.getByText('The folder C:\\gone no longer exists.')).toBeVisible();
+    expect(fakeOpenFolder()).toBeUndefined();
+    expect(tabNames()).toEqual(['guide.md', 'README.md', 'loose.md']);
+});
+
+test('APP-4.5 closing the window saves what changed just before', async () => {
+    const screen = await started({ startupPaths: ['C:\\loose.md'] });
+    await expect.element(screen.getByRole('heading', { name: 'Loose' })).toBeVisible();
+    await expect.poll(() => fakeSession().session?.tabs.length, { timeout: 3000 }).toBe(1);
+    await chooseFakeMenuItem('close-tab');
+    await closeFakeWindow();
+    await expect.poll(fakeClosed).toBe(true);
+    expect(fakeSession()).toMatchObject({ endedEmpty: true });
+});
+
+test('HOME-3.4 a document opened with a folder stays in front of the folder’s own tabs', async () => {
+    const screen = await started({
+        folderSessions: {
+            [other]: { folder: other, tabs: [{ path: `${other}\\index.md`, pinned: false }], active: 0, expanded: [] },
+        },
+    });
+    await openFakePaths([other, 'C:\\loose.md']);
+    await expect.element(screen.getByRole('heading', { name: 'Loose' })).toBeVisible();
+    expect(tabNames()).toEqual(['index.md', 'loose.md']);
+    // The walk is done before the fake core goes.
+    await expect.poll(rows).toEqual(['index.md']);
 });

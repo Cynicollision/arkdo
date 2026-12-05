@@ -46,6 +46,9 @@ pub mod events {
     /// Arkdo was started again while running, to open these paths in this window (FILE-1.2). Its payload is the
     /// paths, made absolute.
     pub const OPEN_PATHS: &str = "open-paths";
+    /// The window is closing, or the app quitting: the front end saves the session, then calls `finish_closing`
+    /// (APP-4.5). It has no payload.
+    pub const CLOSING: &str = "closing";
 }
 
 mod commands {
@@ -71,6 +74,16 @@ mod commands {
 
     /// The session file, read once at startup (HOME-3).
     pub struct SessionStore(pub Mutex<session::Store>);
+
+    /// Whether the window is closing, and if so whether the app is quitting (**Exit**) or only the window closing.
+    #[derive(Default)]
+    pub struct Closing(pub Mutex<Option<bool>>);
+
+    /// The front end has saved the session as the window closes: the app quits, or the window closes.
+    #[tauri::command]
+    pub fn finish_closing(app: AppHandle) {
+        super::finish_closing(&app);
+    }
 
     /// The watchers of the documents open in the window, by the path the front end gave.
     #[derive(Default)]
@@ -566,6 +579,7 @@ pub fn run() {
         .manage(commands::StartupPaths(Mutex::new(Some(startup))))
         .manage(commands::Watchers::default())
         .manage(commands::OpenFolder::default())
+        .manage(commands::Closing::default())
         .setup(|app| {
             let store = settings::Store::load(app.path().app_config_dir()?.join("settings.json"));
             let settings = store.settings();
@@ -577,6 +591,14 @@ pub fn run() {
             Ok(())
         })
         .on_menu_event(menu::handle)
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event
+                && window.label() == "main"
+                && ask_to_close(window.app_handle(), false)
+            {
+                api.prevent_close();
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
             commands::startup,
@@ -590,6 +612,7 @@ pub fn run() {
             commands::get_session,
             commands::save_session,
             commands::folder_session,
+            commands::finish_closing,
             commands::open_link,
             commands::reveal_path,
             commands::allow_images,
@@ -605,6 +628,50 @@ pub fn run() {
         .expect("failed to run Arkdo");
 }
 
+/// How long the front end has to save the session as the window closes, before it closes anyway.
+const CLOSING_WAIT: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// The window is to close, or the app to quit (**Exit**). The first time, the front end is asked to save the session
+/// first (APP-4.5) and the window stays open until it's done, or until [`CLOSING_WAIT`] has passed, so a front end
+/// that's stuck can't keep it open. Says whether the window was kept open; asked again meanwhile, it isn't.
+pub(crate) fn ask_to_close<R: tauri::Runtime>(app: &tauri::AppHandle<R>, quit: bool) -> bool {
+    use tauri::Emitter;
+    let Some(closing) = app.try_state::<commands::Closing>() else {
+        return false;
+    };
+    {
+        let mut closing = closing.0.lock().expect("the closing lock isn't poisoned");
+        if closing.is_some() {
+            return false;
+        }
+        *closing = Some(quit);
+    }
+    if app.emit(events::CLOSING, ()).is_err() {
+        finish_closing(app);
+        return true;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(CLOSING_WAIT);
+        finish_closing(&app);
+    });
+    true
+}
+
+/// Quits, if **Exit** asked to, or else closes the window, which on Windows quits too.
+fn finish_closing<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    let quit = app
+        .try_state::<commands::Closing>()
+        .and_then(|closing| *closing.0.lock().expect("the closing lock isn't poisoned"))
+        .unwrap_or(true);
+    match app.get_webview_window("main") {
+        Some(window) if !quit => {
+            let _ = window.destroy();
+        }
+        _ => app.exit(0),
+    }
+}
+
 /// Arkdo was started again while running: the paths it was given open in this window, which comes to the front
 /// (FILE-1.2), even when they're already open (FILE-4.3).
 fn forward_paths(app: &tauri::AppHandle, args: Vec<String>, current_dir: String) {
@@ -615,9 +682,21 @@ fn forward_paths(app: &tauri::AppHandle, args: Vec<String>, current_dir: String)
         let _ = window.show();
         let _ = window.set_focus();
     }
-    if !paths.is_empty() {
-        let _ = app.emit(events::OPEN_PATHS, paths);
+    if paths.is_empty() {
+        return;
     }
+    // Until the window has asked what the app started with, it isn't listening yet, so these join those.
+    if let Some(startup) = app.try_state::<commands::StartupPaths>()
+        && let Some(waiting) = startup
+            .0
+            .lock()
+            .expect("the startup paths' lock isn't poisoned")
+            .as_mut()
+    {
+        waiting.extend(paths);
+        return;
+    }
+    let _ = app.emit(events::OPEN_PATHS, paths);
 }
 
 /// Opens the main window from its configuration, which doesn't create it itself (`create: false`), so it can be

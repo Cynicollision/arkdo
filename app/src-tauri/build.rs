@@ -14,6 +14,7 @@ fn main() {
         "get_session",
         "save_session",
         "folder_session",
+        "finish_closing",
         "open_link",
         "reveal_path",
         "allow_images",

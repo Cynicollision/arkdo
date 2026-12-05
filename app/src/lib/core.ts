@@ -74,6 +74,16 @@ export function onOpenPaths(handler: (paths: string[]) => void): Promise<Unliste
     return listen<string[]>('open-paths', (event) => handler(event.payload));
 }
 
+/** The window is closing, or the app quitting: the session is saved, then {@link finishClosing} called (APP-4.5). */
+export function onClosing(handler: () => void): Promise<UnlistenFn> {
+    return listen('closing', () => handler());
+}
+
+/** The session is saved as the window closes: the window closes, or the app quits. */
+export function finishClosing(): Promise<void> {
+    return invoke('finish_closing');
+}
+
 /** A tab as the session keeps it (HOME-3.1). Its place is the document view's, which the core keeps as it is. */
 export interface SavedTab {
     path: string;
