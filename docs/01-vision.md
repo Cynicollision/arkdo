@@ -41,7 +41,7 @@ Every requirement and design decision is checked against these. When two pull ag
 
 Everything in [requirements/](requirements/README.md) that's marked for v1: opening, watching, the tree, tabs and pinning, rendering with Mermaid, Home and recents, search across the folder, preferences, About and credits, and a Windows installer that updates itself. It's installed as the owner's default Markdown viewer on Windows and published on GitHub Releases.
 
-It's built in two milestones, each one released and used along the way: the owner's daily viewer first ([M01](planning/milestones/M01-daily-viewer.md), v0.1.0), then search, preferences and the public release (M02, v1.0.0). Mac support follows (M03, v1.1.0).
+It's built in three milestones, each one ending in a release: the foundation ([M01](planning/milestones/M01-foundation.md), v0.1.0), then search and preferences, used as the owner's daily viewer ([M02](planning/milestones/M02-daily-viewer.md), v0.2.0), then the installer, About, updates and the public release (M03, v1.0.0). Mac support follows (M04, v1.1.0).
 
 ## Later, not never
 

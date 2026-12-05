@@ -75,7 +75,7 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 | ID | Requirement | Status |
 |---|---|---|
 | APP-8.1 | Arkdo shall be supported on Windows 11, and work on Windows 10 as a convenience: fixed when found broken, not tested for each release. | Planned |
-| APP-8.2 | From M03, Arkdo shall be supported on the current and previous macOS release on Apple silicon, with the Mac's conventions (APP-3.4) and its file-open events (FILE-1.1). | Planned |
+| APP-8.2 | From M04, Arkdo shall be supported on the current and previous macOS release on Apple silicon, with the Mac's conventions (APP-3.4) and its file-open events (FILE-1.1). | Planned |
 | APP-8.3 | Linux isn't a target, but nothing in the design shall rule it out. | Planned |
 
 ## APP-9 It's accessible
@@ -88,7 +88,7 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 
 ## Known gaps
 
-- **The menus have only File, View and Go** (APP-3.1): **Open File…**, **Open Folder…**, **Open Recent**, **Close Tab**, **Close Folder**, **Reveal in File Explorer** and **Exit**; the zoom, **Width**, **Theme**, **Show Sidebar**, **Expand All** and **Collapse All**; and **Back**, **Forward**, **Next Tab**, **Previous Tab** and **Reopen Closed Tab**. **Preferences…** and the Find and Help menus arrive with M02.
+- **The menus have only File, View and Go** (APP-3.1): **Open File…**, **Open Folder…**, **Open Recent**, **Close Tab**, **Close Folder**, **Reveal in File Explorer** and **Exit**; the zoom, **Width**, **Theme**, **Show Sidebar**, **Expand All** and **Collapse All**; and **Back**, **Forward**, **Next Tab**, **Previous Tab** and **Reopen Closed Tab**. **Preferences…** and the Find menu arrive with M02, and the Help menu with M03.
 - **Searching isn't off the main thread yet,** since it isn't built (APP-4.1). Reading, watching and walking a folder are. Searching comes with M02.
 
 ## Notes

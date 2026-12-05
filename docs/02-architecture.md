@@ -101,7 +101,7 @@ The front end keeps the window's state (folder, tabs, tree) in one Svelte store 
 
 ## Platforms
 
-| | Windows | Mac (M03) |
+| | Windows | Mac (M04) |
 |---|---|---|
 | File opened from Explorer or Finder | Path arrives as a command-line argument. A second launch is caught by `tauri-plugin-single-instance`, which hands its arguments to the running app: the core brings the window to the front and sends the paths as an `open-paths` event (`forward_paths`). The window's first `startup` call gets the paths the app started with; a later one, after **Reload Window**, gets none and says it's a reload (APP-4.4). | Path arrives as an Apple Event, Tauri's `RunEvent::Opened`, both at launch and while running. |
 | File associations | `bundle.fileAssociations`. The installer registers Arkdo for Open With. Windows itself asks the user to choose a default. | The same config becomes `CFBundleDocumentTypes` in `Info.plist`. |

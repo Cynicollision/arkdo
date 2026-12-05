@@ -2,7 +2,7 @@
 
 A desktop viewer for Markdown, and only a viewer. Double-click a `.md` file and see it rendered the way GitHub would show it, Mermaid diagrams included, updating the moment the file is saved.
 
-> **Status:** early work. Version 1 is built in two milestones, and the first, [M01](docs/planning/milestones/M01-daily-viewer.md), is under way: the repository and CI are set up, and the window is still empty. What the app will do is in [docs/requirements/](docs/requirements/README.md).
+> **Status:** early work, with no release yet. Version 1 is built in three milestones, and the first, [M01](docs/planning/milestones/M01-foundation.md), is closing: the window shows documents live in tabs, with a folder's tree, sessions and Home. [The roadmap](docs/planning/roadmap.md) has what comes next. What the app will do is in [docs/requirements/](docs/requirements/README.md).
 
 ## What it will do
 

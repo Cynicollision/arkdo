@@ -1,0 +1,74 @@
+# M02 — Daily viewer
+
+Status: planned. Release: v0.2.0, a tag with a release note and no installer (M01 decision 15).
+
+# Plan
+
+## Question
+
+Can the owner read the Markdown they work with in Arkdo every day, without opening an editor just to read or find something?
+
+"Yes" means that, reading in the dev build (`npm run dev`) through normal work:
+
+- The owner can find text in a document, search the folder and open a document by name, all from the keyboard, and the search keeps up on their biggest folder.
+- Every setting is in the Preferences window, takes effect as it's changed and is the same after a restart.
+- The window comes back at its size and place, and is sharp at 100%, at 150% and moved between monitors of different scales.
+- Everything the owner found missing for daily reading, within this milestone's scope, is built (T7).
+- Arkdo never froze, crashed, showed a blank page or lost the owner's place, and each bug found was fixed as it was found.
+
+## Scope
+
+In:
+
+- Requirements: SRCH; PREF-1 and PREF-2 except updates (PREF-2.6); VIEW-2.1's serif and VIEW-4.4's Preferences; APP-1.4 and APP-1.6; APP-3.1's **Find** menu and **Preferences…**; APP-4.1's searching.
+- What the owner finds missing for daily reading, within the vision's principles (T7).
+- Tuning the folder walk's limit (FILE-5.4) on the owner's biggest folder.
+
+Out (and where it goes instead):
+
+- The installer, file associations and opening from the file manager (APP-1.1, APP-7.1 to APP-7.3, APP-7.5, APP-8.1, FILE-1.1), the release workflow and `06-releasing.md`; the keyboard and screen-reader pass (APP-3.2, APP-9.2, APP-9.3); About and credits (APP-6) and the **Help** menu; updates (APP-7.4, PREF-2.6); a hardening pass; the public release: M03, which releases v1.0.0. The backlog's M03 section has what's known.
+- The Mac (APP-3.4, APP-8.2): M04. CI keeps building it on every PR.
+- Everything in the vision's non-goals, and everything in the backlog's Parked and Ideas.
+
+## Decisions taken in this plan
+
+From the planning session of 2026-12-05 (owner). Each is cheap to change before its task starts.
+
+1. **The dev build is the daily viewer.** The owner reads in `npm run dev` until M03's installer, opening files and folders from inside the app.
+2. **A design pass first.** The find bar, the search panel, Quick Open and the Preferences window are drawn in light and dark and approved before they're built, as M01's T2 did. The outcome is `M02-design.md`, beside this file.
+3. **The Rust core searches the folder**, off the window's thread (APP-4.1), sending results as it finds them. Clicking a result opens the document and hands off to the find bar (SRCH-2.5).
+4. **Search's open questions are built as their defaults** unless the owner decides otherwise when T3 starts: the text with inline Markdown ignored (SRCH-Q1), and no regular expressions (SRCH-Q2).
+5. **Bugs before features** (M01 decision 17, `CLAUDE.md`): a bug found in daily reading, a review or a PR is fixed before the next task starts, unless the owner defers it.
+
+## How to work on a task
+
+1. Read `CLAUDE.md`, this file, `02-architecture.md`, `M02-design.md` once T1 writes it, and the task's requirements.
+2. Branch `claude/<short-kebab-summary>` from a freshly fetched `origin/main`. One PR per task. Split a task (T3a, T3b) before its first PR if it's more than one session.
+3. Name tests after their requirement IDs.
+4. Try what the task changed in the running app on Windows (`04-development.md`, Try it).
+5. In the PR: tick the task, add a *Changed while doing it* note under it, update requirement statuses, credit anything third-party in `CREDITS.md`, and correct `02-architecture.md` where the code proved it wrong.
+6. Let the owner review and merge before starting the next task.
+
+## Tasks
+
+- [ ] **T1 — Design pass.** Decision 2. Mockups in light and dark of the find bar over a document with its matches, the search panel in the sidebar with results, Quick Open, and the Preferences window; and where **Find…**, **Search Folder…**, **Quick Open…** and **Preferences…** go in the ☰ menu (APP-3.5). *Done when:* the owner has approved the mockups, and `M02-design.md` holds what they decided.
+- [ ] **T2 — Find in the document.** SRCH-1, and APP-3.1's **Find…**, **Find Next** and **Find Previous**. The find bar, highlighting matches in the rendered text, opening a collapsed `<details>` around the current match, following live reloads, and the text carrying over between tabs. *Done when:* Ctrl+F finds a word in a long document with code, tables and collapsed details, F3 steps through every match, the highlights stay right across a live reload, and Ctrl+F then F3 works in each tab in turn.
+- [ ] **T3 — Folder search.** SRCH-2, APP-4.1's searching, APP-3.1's **Search Folder…**, and SRCH-Q1 and SRCH-Q2 decided (decision 4). The core's background search with results as they're found, Stop, and results that update when a document changes; the search panel in place of the tree; a result handing off to the find bar. *Done when:* a folder of 2,000 documents is searched in under a second on the owner's computer, the window stays usable while the owner's biggest folder is searched, and editing a document in the results updates them by themselves.
+- [ ] **T4 — Quick Open.** SRCH-3 and APP-3.1's **Quick Open…**. The box, its loose match on name and path, and the recents before anything is typed. *Done when:* Ctrl+P, part of a path and Enter opens the document without the mouse, and with no folder open it lists the open tabs and the recent files.
+- [ ] **T5 — The Preferences window.** PREF-1, PREF-2.1 to PREF-2.5, VIEW-2.1's serif, VIEW-4.4's Preferences and APP-3.1's **Preferences…**. One window over the settings `settings.rs` already stores, changes taking effect at once in the main window, and **Restore Defaults**. *Done when:* each setting changes from the window and shows at once in the document, is the same after a restart, and **Restore Defaults** asks and then sets them all back.
+- [ ] **T6 — The window's size, place and scale.** APP-1.4 and APP-1.6. The window reopens at its last size, place and maximized state, on a visible screen if that monitor is gone, and stays sharp at every scale. *Done when:* closing the window moved, resized or maximized brings it back the same; a window last on a monitor that's been unplugged opens on the one left; and text and icons are sharp at 100% and 150% and when the window is moved between monitors of the two.
+- [ ] **T7 — What's still missing.** The Question. From the start of the milestone the owner reads in the dev build and notes here what's missing, wrong or slow. Bugs are fixed as they're found (decision 5); missing pieces within the vision are built as their own PRs, after the owner agrees they're in scope, and the rest go to the backlog. FILE-5.4's limit is tuned on the owner's biggest folder. *Done when:* the owner says nothing in scope is missing for daily reading, and this task's list is empty.
+  - *Found so far:* nothing yet.
+
+## Definition of done
+
+- [ ] Every sub-requirement in scope is `Implemented`, or `Retired` or moved to a later milestone or the backlog, with the reason in its row and in Changes to the plan.
+- [ ] T7's list is empty: each item built, or moved with the owner's agreement.
+- [ ] Every bug found during the milestone is fixed, or deferred by the owner with a backlog item.
+- [ ] CI passes on `main`, including the Mac build, and no test is known to fail now and then.
+- [ ] `02-architecture.md`, `03-conventions.md`, `04-development.md` and `05-testing.md` describe the app as built, and what stays true of `M02-design.md` is folded into them.
+- [ ] v0.2.0 is tagged with a GitHub Release note, the Outcome is filled in, the roadmap says released, and M03's file is written.
+
+# Outcome
+
+Written when the milestone closes.
