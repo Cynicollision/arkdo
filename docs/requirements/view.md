@@ -7,11 +7,11 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 | ID | Requirement | Status |
 |---|---|---|
 | VIEW-1.1 | The app shall render CommonMark with GitHub Flavored Markdown: tables (with column alignment), task lists (as checkboxes that can't be ticked), strikethrough, autolinks and footnotes. | Implemented |
-| VIEW-1.2 | The app shall render GitHub's alerts (`> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]`) with their icons and colors. | Implemented |
+| VIEW-1.2 | The app shall render GitHub's alerts (`> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]`) with their icons and colors. | Partial |
 | VIEW-1.3 | Headings shall get the same anchor IDs GitHub gives them, so `#heading` links written for GitHub work. | Implemented |
 | VIEW-1.4 | Fenced code blocks shall be highlighted by their language in the current theme, plain when the language is unknown or missing, with a **Copy** button that copies the code. | Implemented |
 | VIEW-1.5 | Math shall render as GitHub renders it: inline `$…$` and `` $`…`$ ``, display `$$…$$`, and ```` ```math ```` blocks. An expression that fails to render shows its source, marked as an error. | Implemented |
-| VIEW-1.6 | YAML front matter shall show as a table at the top of the document, as GitHub shows it. Front matter that isn't valid YAML shows as a code block. | Implemented |
+| VIEW-1.6 | YAML front matter shall show as a table at the top of the document, as GitHub shows it. Front matter that isn't valid YAML shows as a code block. | Partial |
 | VIEW-1.7 | Emoji shortcodes (`:tada:`) shall render as emoji, as on GitHub. | Implemented |
 | VIEW-1.8 | HTML in a document shall render as GitHub allows it: `<details>` and `<summary>`, `<kbd>`, `<sup>`, `<sub>`, `<br>`, `<img>` with `width`, `height` and `align`, and the rest of GitHub's allowed set. Everything else is removed, and nothing can run (APP-5.3). | Implemented |
 | VIEW-1.9 | A set of test documents covering VIEW-1 and DIAG shall have their expected rendering checked in, each checked by eye against GitHub's rendering when it's written. A difference from GitHub is fixed, or listed under Known gaps when it's kept on purpose. GitHub is the reference for what's standard, not something the tests depend on: they never fetch from GitHub or store its HTML (owner, 2026-11-29). | Partial |
@@ -81,6 +81,8 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 - **Preferences come in M02**, so until then **Web images** is changed back only from the web images bar, which shows while it's **Ask** (VIEW-4.4), and the body text has no serif (VIEW-2.1).
 - **A web image at an `http:` address loads over `https:`**, since the Content Security Policy lets only `https:` images in (VIEW-4.6). An image from a server without `https:` stays broken. GitHub shows it, through its own image proxy.
 - **A link or image on another computer** (`//server/a.md`, `file://server/a.png`) goes nowhere, unless the document is on that same share, so a document can't make the app reach the network (APP-5.2).
+- **An alert whose text starts with formatting** (`**bold**`, code, a link or an image) shows as a blockquote with its `[!NOTE]` marker in it, where GitHub makes it an alert (VIEW-1.2).
+- **Some front matter values differ from GitHub's**: `.inf` and `.nan` show as `null`, `1.0` as `1`, and keys that look like whole numbers come first, in numeric order (VIEW-1.6).
 - **A bar moves the document down.** When a bar appears over a document, such as **This file was deleted or moved.**, the text being read moves down by the bar's height.
 - **Differences from GitHub, kept on purpose** (VIEW-1.9):
   - A heading has no link icon beside it on hover. GitHub's is for copying a link to the heading, which a viewer of local files has less use for.
@@ -88,7 +90,7 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
   - A link to a heading that starts `#user-content-`, as GitHub's own page writes them, finds its heading too.
   - Blocks don't get `dir="auto"`, so a right-to-left paragraph in a left-to-right document is aligned left.
   - `accesskey` is removed from the document's HTML, so a document can't take over the app's shortcuts. GitHub keeps it.
-  - Windows paths in links and images (`C:\docs\a.md`) work, for VIEW-3.1 and VIEW-3.6. GitHub drops them.
+  - Windows paths in links and images (`C:\docs\a.md`) work, for VIEW-3.1 and VIEW-3.6, except in a `<source srcset>`. GitHub drops them.
   - An image at a protocol-relative address (`//example.com/a.png`) is a web image (VIEW-4). GitHub drops it.
   - GitHub's own emoji that aren't Unicode (`:octocat:`, `:shipit:`) stay as their shortcodes.
   - Front matter that isn't valid YAML shows as code, without GitHub's error message above it.
