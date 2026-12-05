@@ -488,7 +488,8 @@ test('DIAG-1.7 nothing in a diagram loads from the web, neither while it’s dra
     const { scroller } = await show(
         [
             '```mermaid',
-            '%%{init: {"themeCSS": ".node rect { fill: url(https://example.com/css.png) }"}}%%',
+            '%%{init: {"themeCSS": ".node rect { fill: url(https://example.com/css.png) } ' +
+                '.label div { background: var(--c, transparent) url(https://example.com/var.png) }"}}%%',
             'flowchart LR',
             `    A["An image: <img src='https://example.com/label.png'>"] --> B`,
             '```',
@@ -646,6 +647,34 @@ test('APP-5.5 VIEW-3.1 a link in an expanded diagram is followed by the app, and
     expect(click.defaultPrevented).toBe(true);
     expect(followed).toEqual([{ kind: 'local', path: 'C:\\docs\\other.md', heading: undefined }]);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
+});
+
+test('APP-5.5 VIEW-3.1 a Mermaid click link is followed by the app, in the document and the expanded view', async () => {
+    const { scroller, followed, hovered } = await show(
+        '```mermaid\nflowchart LR\n    A[Other] --> B[Web]\n    click A "other.md"\n    click B "https://example.com/" _blank\n```',
+    );
+    await drawn(scroller, 1);
+    const inDocument = scroller.querySelectorAll('.arkdo-diagram a');
+    expect(inDocument).toHaveLength(2);
+    for (const link of inDocument) {
+        link.dispatchEvent(new MouseEvent('pointerover', { bubbles: true }));
+        const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+        link.dispatchEvent(click);
+        expect(click.defaultPrevented).toBe(true);
+    }
+    expect(hovered.filter((address) => address !== undefined)).toEqual(['C:\\docs\\other.md', 'https://example.com/']);
+    scroller.querySelector<HTMLElement>('.arkdo-expand')?.click();
+    await tick();
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+    expandedView().querySelector('.canvas a')?.dispatchEvent(click);
+    await tick();
+    expect(click.defaultPrevented).toBe(true);
+    expect(followed).toEqual([
+        { kind: 'local', path: 'C:\\docs\\other.md', heading: undefined },
+        { kind: 'web', url: 'https://example.com/' },
+        { kind: 'local', path: 'C:\\docs\\other.md', heading: undefined },
+    ]);
+    expect(location.href).not.toContain('other.md');
 });
 
 test('DIAG-4.2 an expanded diagram that stops parsing shows its error, fitted at its own size', async () => {

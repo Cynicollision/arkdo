@@ -71,3 +71,37 @@ test('DIAG-1.7 an address can’t hide in a custom property, a var() fallback or
     expect(css).toMatch(/color: red/);
     expect(svg.querySelector('rect')?.getAttribute('style') ?? '').not.toMatch(/example\.com|\\/);
 });
+
+test('DIAG-1.7 an address can’t hide in a shorthand that uses var(), whose parts read as empty', () => {
+    const svg = cleaned(
+        '<svg><style>' +
+            '#d .a { background: var(--c, transparent) url(https://example.com/a.png); }' +
+            '#d .b { border-image: var(--w, 1) url(https://example.com/b.png); color: red; }' +
+            '#d .c { font: var(--f, 12px sans-serif); color: blue; }' +
+            '</style>' +
+            '<rect style="background: var(--c, red) u\\72l(https://example.com/s.png); stroke: blue"/>' +
+            '</svg>',
+    );
+    const css = svg.querySelector('style')?.textContent ?? '';
+    expect(css).not.toMatch(/example\.com|\\/);
+    // A shorthand with var() that names nothing to load stays, as do the rules' other declarations.
+    expect(css).toMatch(/font: var\(--f, 12px sans-serif\)/);
+    expect(css).toMatch(/color: blue/);
+    expect(svg.querySelector('rect')?.getAttribute('style') ?? '').not.toMatch(/example\.com|\\/);
+});
+
+test('APP-5.5 a drawing’s xlink:href link becomes a plain href, which the document view follows', () => {
+    const svg = cleaned(
+        '<svg xmlns:xlink="http://www.w3.org/1999/xlink">' +
+            '<a xlink:href="other.md" target="_blank"><text>A link</text></a>' +
+            '<a href="kept.md" xlink:href="dropped.md"><text>Both</text></a>' +
+            '</svg>',
+    );
+    const [link, both] = [...svg.querySelectorAll('a')];
+    expect(link?.getAttribute('href')).toBe('other.md');
+    expect(both?.getAttribute('href')).toBe('kept.md');
+    for (const a of [link, both]) {
+        expect(a?.hasAttributeNS('http://www.w3.org/1999/xlink', 'href')).toBe(false);
+        expect(a?.hasAttribute('target')).toBe(false);
+    }
+});
