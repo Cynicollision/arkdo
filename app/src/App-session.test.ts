@@ -143,13 +143,14 @@ test('APP-4.4 a reloaded window brings back the session as it was, whatever the 
     expect(tabNames()).toEqual(['loose.md']);
 });
 
-test('FILE-1.2 FILE-3.3 a second Arkdo’s paths open in this window, asking before replacing the folder', async () => {
-    const screen = await started({ startupPaths: [repo] });
+test('FILE-1.2 FILE-3.3 HOME-2.3 a second Arkdo’s paths and Open Recent’s items open in this window, replacing the folder without asking', async () => {
+    // Every question is answered Cancel, so one asked would keep the first folder open.
+    const screen = await started({ startupPaths: [repo], confirmFolder: false });
     await expect.poll(fakeOpenFolder).toBe(repo);
     await openFakePaths(['C:\\loose.md', other]);
     await expect.element(screen.getByRole('heading', { name: 'Loose' })).toBeVisible();
     await expect.poll(fakeOpenFolder).toBe(other);
-    expect(fakeFolderQuestions()).toEqual([{ path: other, current: repo }]);
+    expect(fakeFolderQuestions()).toEqual([]);
 });
 
 test('HOME-3.6 a session file that couldn’t be read says so, and nothing is brought back', async () => {

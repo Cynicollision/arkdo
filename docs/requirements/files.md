@@ -26,7 +26,7 @@ How documents and folders get into Arkdo: double-clicking, the command line, the
 |---|---|---|
 | FILE-3.1 | Dropping documents anywhere on the window shall open each one as a tab. A document from outside the open folder gets a tab but doesn't appear in the tree. | Implemented |
 | FILE-3.2 | Dropping a folder when none is open shall open it. | Implemented |
-| FILE-3.3 | Opening a folder while another is open, whether by dropping it, the dialog, **Open Recent** or the command line, shall first ask **Open "new" instead of "current"?** with **Open Folder** and **Cancel**. **Open Folder** replaces it (FILE-4.2). | Implemented |
+| FILE-3.3 | Dropping a folder on the window while another is open shall first ask **Open "new" instead of "current"?** with **Open Folder** and **Cancel**. **Open Folder** replaces it (FILE-4.2). A folder chosen in **Open Folder…**, **Open Recent** or Home, or given on the command line, replaces the open one without asking, since choosing it there means to (owner, 2026-12-05). | Implemented |
 | FILE-3.4 | Dropping more than one folder at once shall say only one folder can be open at a time and open none of them. Any documents in the same drop still open. | Implemented |
 | FILE-3.5 | While something is dragged over the window, an overlay shall say what dropping it will do (**Open folder**, **Open 3 files**, or **Arkdo opens Markdown files** for anything else). | Implemented |
 

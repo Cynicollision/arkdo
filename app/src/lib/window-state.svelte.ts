@@ -256,9 +256,9 @@ export const HISTORY = 100;
 /** How a folder opens: asking first (the default), without asking to replace the one open, or brought back. */
 export interface FolderOpening {
     /**
-     * `ask` asks before replacing the open folder and before opening a very large one (FILE-3.3, FILE-5.3).
-     * `replace` replaces the open folder without asking, as a folder given at startup does (HOME-3.3), and still asks
-     * about a very large one. `restore` asks nothing and leaves the folder's own session be, since the window's
+     * `ask` asks before replacing the open folder and before opening a very large one (FILE-3.3, FILE-5.3), as a drop
+     * does. `replace` replaces the open folder without asking, as the menus, Home and a folder given at startup do
+     * (FILE-3.3, HOME-3.3), and still asks about a very large one. `restore` asks nothing and leaves the folder's own session be, since the window's
      * session is bringing back its tabs (HOME-3.2).
      */
     how?: 'ask' | 'replace' | 'restore';

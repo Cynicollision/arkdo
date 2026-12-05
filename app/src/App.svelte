@@ -61,13 +61,13 @@
         }
     }
 
-    /** **Open Folder…** (FILE-2.2). */
+    /** **Open Folder…** (FILE-2.2). Choosing a folder there replaces the open one without asking (FILE-3.3). */
     async function openFolder(): Promise<void> {
         if (picking) return;
         picking = true;
         try {
             const path = await pickFolder();
-            if (path !== null) await windowState.openFolder(path);
+            if (path !== null) await windowState.openFolder(path, { how: 'replace' });
         } finally {
             picking = false;
         }
@@ -481,14 +481,16 @@
                 enter: dragEnter,
                 drop: (paths) => {
                     dragEnd();
+                    // Only a drop asks before replacing the open folder, since it may not mean to (FILE-3.3).
                     void windowState.open(paths);
                 },
                 leave: dragEnd,
             }),
             onFolderScan((scan) => windowState.scanned(scan)),
             onFolderChanged((change) => windowState.folderChanged(change)),
-            // A second Arkdo's paths open here, asking as a drop does (FILE-1.2, FILE-3.3).
-            onOpenPaths((paths) => void windowState.open(paths)),
+            // Open Recent's items and a second Arkdo's paths open here, replacing the folder without asking (FILE-1.2,
+            // FILE-3.3).
+            onOpenPaths((paths) => void windowState.open(paths, 'replace')),
             onRecentsChanged(() => {
                 if (homeShown) void loadRecents();
             }),
@@ -685,7 +687,7 @@
                         onreopen={(session) => void windowState.restore(session)}
                         onopenrecent={(list, recent) =>
                             void (list === 'folders'
-                                ? windowState.openFolder(recent.path)
+                                ? windowState.openFolder(recent.path, { how: 'replace' })
                                 : windowState.open([recent.path]))}
                         onrecentmenu={(list, recent) => {
                             menuRecent = { list, recent };
