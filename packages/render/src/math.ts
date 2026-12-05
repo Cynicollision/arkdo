@@ -31,13 +31,17 @@ const MAX_SIZE = 50;
  */
 const MAX_EXTENT = 1000;
 
-/** Whether any length in KaTeX's output reaches further than {@link MAX_EXTENT}. */
+/**
+ * Whether any length in KaTeX's output reaches further than {@link MAX_EXTENT}. KaTeX writes a length with
+ * `toFixed`, which gives `1e+21` from 10²¹ up, and `Infinity` past what a number holds.
+ */
 function reachesTooFar(rendered: Element): boolean {
     let tooFar = false;
     visit(rendered, 'element', (node: Element) => {
         const style = node.properties.style;
         if (typeof style !== 'string') return;
-        for (const [, size] of style.matchAll(/(-?\d*\.?\d+)em/g)) {
+        if (/Infinity|NaN/.test(style)) tooFar = true;
+        for (const [, size] of style.matchAll(/(-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)em/gi)) {
             if (Math.abs(Number(size)) > MAX_EXTENT) tooFar = true;
         }
     });
@@ -94,12 +98,14 @@ export function remarkGithubInlineMath() {
 
 /**
  * The code in `` `…` ``, with the same run of backticks at each end, as long as both ends allow, and one space
- * just inside each end dropped; or nothing if it isn't quoted. It counts rather than matching a regular expression,
- * which would take time growing with the cube of a long run's length.
+ * just inside each end dropped; or nothing if it isn't quoted. It counts the backticks from each end, so a long run
+ * takes time in proportion to its length, which a regular expression wouldn't.
  */
 function betweenBackticks(value: string): string | undefined {
-    const leading = /^`*/.exec(value)?.[0].length ?? 0;
-    const trailing = /`*$/.exec(value)?.[0].length ?? 0;
+    let leading = 0;
+    while (value[leading] === '`') leading++;
+    let trailing = 0;
+    while (value[value.length - 1 - trailing] === '`') trailing++;
     const run = Math.min(leading, trailing, Math.floor(value.length / 2));
     if (run === 0) return undefined;
     let code = value.slice(run, value.length - run);

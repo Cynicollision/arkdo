@@ -71,6 +71,11 @@ $$
             String.raw`\raisebox{-100000em}{x}`,
             String.raw`\hspace{-100000em}`,
             String.raw`x \\[-100000em] y`,
+            // KaTeX writes 10²¹ and up as 1e+21.
+            String.raw`\rule[-1000000000000000000000em]{1em}{1em}`,
+            String.raw`\hspace{-1000000000000000000000em}`,
+            String.raw`\raisebox{-1000000000000000000000em}{x}`,
+            `\\hspace{-${'9'.repeat(400)}em}`,
         ];
         for (const source of sources) {
             const { html } = await render(`$$\n${source}\n$$`);
@@ -84,12 +89,16 @@ $$
     });
 
     test('APP-4.1 a long run of backticks in inline math renders at once', async () => {
-        // Before, the time grew with the cube of the run's length: 10,000 backticks took about 15 s, now under half a
-        // second, most of it KaTeX drawing them.
+        // Finding the quoted code takes time in proportion to the run. Most of what's left is KaTeX drawing it.
         const started = Date.now();
         const { html } = await render('$' + '`'.repeat(10_000) + 'x$');
         expect(Date.now() - started).toBeLessThan(5000);
         expect(html).toContain('<p data-line="1">');
+        // KaTeX gives up at the unknown command at once, so this times only the finding.
+        const quick = Date.now();
+        const failed = await render('$\\nope' + '`'.repeat(200_000) + 'x$');
+        expect(Date.now() - quick).toBeLessThan(2000);
+        expect(failed.html).toContain('arkdo-math-error');
     });
 
     test('$`…`$ is math whichever run of backticks quotes it, as GitHub reads it', async () => {
