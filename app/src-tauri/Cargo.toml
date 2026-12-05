@@ -28,3 +28,5 @@ tauri-plugin-single-instance = "2.5.5"
 
 [dev-dependencies]
 tempfile = "3.27.0"
+# Its mock runtime runs the core's commands in tests as the window calls them.
+tauri = { version = "2.13.0", features = ["protocol-asset", "test"] }
