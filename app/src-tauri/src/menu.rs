@@ -147,7 +147,7 @@ pub struct Menus<R: Runtime> {
 pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Result<()> {
     let open_file = MenuItem::with_id(app, OPEN_FILE, "&Open File…", true, Some("CmdOrCtrl+O"))?;
     let open_folder = MenuItem::with_id(app, OPEN_FOLDER, "Open &Folder…", true, Some("CmdOrCtrl+Shift+O"))?;
-    let open_recent = Submenu::new(app, "Open &Recent", true)?;
+    let open_recent = Submenu::new(app, "Open Recen&t", true)?;
     let close_tab = MenuItem::with_id(app, CLOSE_TAB, "&Close Tab", false, Some("CmdOrCtrl+W"))?;
     let close_folder = MenuItem::with_id(app, CLOSE_FOLDER, "Close Fo&lder", false, None::<&str>)?;
     let reveal = MenuItem::with_id(app, REVEAL, REVEAL_LABEL, false, None::<&str>)?;
@@ -174,7 +174,7 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
     let expand_all = MenuItem::with_id(app, EXPAND_ALL, "Expan&d All", false, None::<&str>)?;
     let collapse_all = MenuItem::with_id(app, COLLAPSE_ALL, "Colla&pse All", false, None::<&str>)?;
     let width = Submenu::with_items(app, "&Width", true, &items(&widths))?;
-    let theme = Submenu::with_items(app, "&Theme", true, &items(&themes))?;
+    let theme = Submenu::with_items(app, "The&me", true, &items(&themes))?;
 
     let back = MenuItem::with_id(app, BACK, "&Back", false, Some(BACK_KEYS.0))?;
     let forward = MenuItem::with_id(app, FORWARD, "Forwa&rd", false, Some(BACK_KEYS.1))?;
@@ -546,13 +546,18 @@ pub fn handle<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
                 app.exit(0);
             }
         }
-        CLEAR_RECENT => crate::commands::clear_recents(app),
-        id if recent_item(id).is_some() => {
-            if let Some((list, index)) = recent_item(id)
-                && let Some(path) = crate::commands::recent_path(app, list, index)
-            {
-                let _ = app.emit(crate::events::OPEN_PATHS, vec![path]);
-            }
+        // These take the session's lock, and clearing writes the session file, so they're done off the main thread.
+        CLEAR_RECENT => {
+            let app = app.clone();
+            tauri::async_runtime::spawn_blocking(move || crate::commands::clear_recents(&app));
+        }
+        id if let Some((list, index)) = recent_item(id) => {
+            let app = app.clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                if let Some(path) = crate::commands::recent_path(&app, list, index) {
+                    let _ = app.emit(crate::events::OPEN_PATHS, vec![path]);
+                }
+            });
         }
         id => {
             // A check item checks itself when it's chosen. It's put back to the setting, which the front end

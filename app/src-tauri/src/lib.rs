@@ -381,13 +381,13 @@ mod commands {
     pub async fn note_recent_files<R: Runtime>(app: AppHandle<R>, paths: Vec<PathBuf>) -> Result<(), String> {
         tauri::async_runtime::spawn_blocking(move || {
             let refs: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
-            let changed = session_lock(&app)
-                .note_files(&refs)
-                .map_err(|error| error.to_string())?;
-            if changed {
+            // The list changes in memory even when it can't be written, so Open Recent is made again unless nothing
+            // changed: its items are found by their place in the list.
+            let noted = session_lock(&app).note_files(&refs);
+            if !matches!(noted, Ok(false)) {
                 recents_changed(&app);
             }
-            Ok(())
+            noted.map(|_| ()).map_err(|error| error.to_string())
         })
         .await
         .map_err(|error| error.to_string())?
@@ -413,8 +413,12 @@ mod commands {
         recents_changed(app);
     }
 
-    /// The recents changed: **Open Recent** lists them again, and the front end hears of it.
+    /// The recents changed: **Open Recent** lists them again, and the front end hears of it. One change at a time
+    /// remakes the menu, each from the list as it is then, so two at once never mix their items or leave the older
+    /// list showing.
     pub fn recents_changed<R: Runtime>(app: &AppHandle<R>) {
+        static REMAKING: Mutex<()> = Mutex::new(());
+        let _remaking = REMAKING.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let (folders, files) = {
             let store = session_lock(app);
             (
@@ -503,8 +507,10 @@ mod commands {
             // Every way of opening a folder comes here, so here it becomes the most recent (HOME-2.1). A session file
             // that can't be written doesn't stop the folder opening.
             // The lock is let go before the recents are listed again, which takes it too.
+            // The list changes in memory even when it can't be written, so Open Recent is made again unless nothing
+            // changed.
             let noted = session_lock(&app).note_folder(&path);
-            if let Ok(true) = noted {
+            if !matches!(noted, Ok(false)) {
                 recents_changed(&app);
             }
             let stop = Arc::new(AtomicBool::new(false));
