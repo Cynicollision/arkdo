@@ -12,7 +12,7 @@ The row of open documents across the top, the separate row of pinned tabs above 
 | TAB-1.4 | A new tab shall open to the right of the active tab and become active. | Implemented |
 | TAB-1.5 | Tabs can be reordered by dragging them within their row. | Implemented |
 | TAB-1.6 | An unpinned tab shall have a × button, shown on the active tab and on hover. Middle-clicking a tab shall close it. | Implemented |
-| TAB-1.7 | Closing the active tab shall activate the tab to its right, or else the one to its left. Closing the last tab shows the folder with no tab (TREE-1.1), or Home if no folder is open. | Partial |
+| TAB-1.7 | Closing the active tab shall activate the tab to its right, or else the one to its left. Closing the last tab shows the folder with no tab (TREE-1.1), or Home if no folder is open. | Implemented |
 | TAB-1.8 | When the tabs don't fit, the unpinned row shall scroll sideways (with the mouse wheel too), always keeping the active tab in view, with ‹ and › at its ends that scroll it while its tabs don't fit. The row ends with a ▾ button listing all of its tabs, as the design shows it, whether or not they fit. | Implemented |
 | TAB-1.9 | The tab of a document that was deleted or moved shall be marked as such (FILE-6.3). | Implemented |
 
@@ -57,6 +57,5 @@ Arkdo isn't a web browser: a tab keeps its document for as long as it's open, an
 
 ## Known gaps
 
-- **Closing the last tab with no folder open shows Open File…** until Home, in M01 T8b (TAB-1.7).
 - **A tab is dragged with the pointer only.** From the keyboard, a tab is pinned or unpinned from its menu (Shift+F10), but not moved along its row.
 - **On the Mac, Next Tab and Previous Tab are ⌘Tab's keys** as the shortcut table maps Ctrl to ⌘, which the system takes for switching apps. The Mac's own keys for them are decided in M03.

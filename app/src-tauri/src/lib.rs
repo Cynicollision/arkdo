@@ -49,6 +49,8 @@ pub mod events {
     /// The window is closing, or the app quitting: the front end saves the session, then calls `finish_closing`
     /// (APP-4.5). It has no payload.
     pub const CLOSING: &str = "closing";
+    /// The recent folders or files changed (HOME-2). It has no payload: the front end asks for them again.
+    pub const RECENTS_CHANGED: &str = "recents-changed";
 }
 
 mod commands {
@@ -57,7 +59,7 @@ mod commands {
     use crate::folder::{self, Changes, FolderWatcher, Found, ScanEnd};
     use crate::links::{self, ImageAccess};
     use crate::paths::{self, InspectedPath};
-    use crate::session::{self, LastSession, Session};
+    use crate::session::{self, LastSession, RecentList, Session};
     use crate::settings::{self, Settings, SettingsChange};
     use crate::watch::{FileWatcher, watch_file};
     use serde::Serialize;
@@ -312,7 +314,108 @@ mod commands {
             .folder_session(&path)
     }
 
-    fn session_lock(app: &AppHandle) -> MutexGuard<'_, session::Store> {
+    /// A recent folder or file, and whether it's still there (HOME-1.3).
+    #[derive(Debug, Clone, Serialize)]
+    pub struct Recent {
+        pub path: PathBuf,
+        pub exists: bool,
+    }
+
+    /// The recent folders and files, the most recent first (HOME-2).
+    #[derive(Debug, Clone, Serialize)]
+    pub struct Recents {
+        pub folders: Vec<Recent>,
+        pub files: Vec<Recent>,
+    }
+
+    /// The recents, each looked at on disk off the main thread, since one may be on a share that's slow to answer.
+    #[tauri::command]
+    pub async fn get_recents(app: AppHandle) -> Recents {
+        tauri::async_runtime::spawn_blocking(move || {
+            let (folders, files) = {
+                let store = session_lock(&app);
+                (
+                    store.recent_paths(RecentList::Folders),
+                    store.recent_paths(RecentList::Files),
+                )
+            };
+            let looked_at = |paths: Vec<PathBuf>, is: fn(&Path) -> bool| {
+                paths
+                    .into_iter()
+                    .map(|path| Recent {
+                        exists: is(&path),
+                        path,
+                    })
+                    .collect()
+            };
+            Recents {
+                folders: looked_at(folders, Path::is_dir),
+                files: looked_at(files, Path::is_file),
+            }
+        })
+        .await
+        .unwrap_or(Recents {
+            folders: Vec::new(),
+            files: Vec::new(),
+        })
+    }
+
+    /// Documents opened from outside the app, **Open File…** or a drop go to the top of the recent files (HOME-2.1).
+    #[tauri::command]
+    pub async fn note_recent_files(app: AppHandle, paths: Vec<PathBuf>) -> Result<(), String> {
+        tauri::async_runtime::spawn_blocking(move || {
+            let refs: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
+            let changed = session_lock(&app)
+                .note_files(&refs)
+                .map_err(|error| error.to_string())?;
+            if changed {
+                recents_changed(&app);
+            }
+            Ok(())
+        })
+        .await
+        .map_err(|error| error.to_string())?
+    }
+
+    /// **Remove from List** (HOME-1.3).
+    #[tauri::command]
+    pub async fn remove_recent(app: AppHandle, list: RecentList, path: PathBuf) -> Result<(), String> {
+        tauri::async_runtime::spawn_blocking(move || {
+            let removed = session_lock(&app)
+                .remove_recent(list, &path)
+                .map_err(|error| error.to_string());
+            recents_changed(&app);
+            removed
+        })
+        .await
+        .map_err(|error| error.to_string())?
+    }
+
+    /// **Clear Recently Opened** (HOME-2.3).
+    pub fn clear_recents<R: tauri::Runtime>(app: &AppHandle<R>) {
+        let _ = session_lock(app).clear_recents();
+        recents_changed(app);
+    }
+
+    /// The recents changed: **Open Recent** lists them again, and the front end hears of it.
+    pub fn recents_changed<R: tauri::Runtime>(app: &AppHandle<R>) {
+        let (folders, files) = {
+            let store = session_lock(app);
+            (
+                store.recent_paths(RecentList::Folders),
+                store.recent_paths(RecentList::Files),
+            )
+        };
+        crate::menu::set_recents(app, &folders, &files);
+        let _ = app.emit(super::events::RECENTS_CHANGED, ());
+    }
+
+    /// The path of the recent **Open Recent** lists `index`th in `list`, if it's still there.
+    pub fn recent_path<R: tauri::Runtime>(app: &AppHandle<R>, list: RecentList, index: usize) -> Option<PathBuf> {
+        session_lock(app).recent_paths(list).into_iter().nth(index)
+    }
+
+    fn session_lock<R: tauri::Runtime>(app: &AppHandle<R>) -> MutexGuard<'_, session::Store> {
         app.state::<SessionStore>()
             .inner()
             .0
@@ -380,7 +483,9 @@ mod commands {
             std::fs::read_dir(&path).map_err(|error| error.to_string())?;
             // Every way of opening a folder comes here, so here it becomes the most recent (HOME-2.1). A session file
             // that can't be written doesn't stop the folder opening.
-            let _ = session_lock(&app).note_folder(&path);
+            if let Ok(true) = session_lock(&app).note_folder(&path) {
+                recents_changed(&app);
+            }
             let stop = Arc::new(AtomicBool::new(false));
             let closed = Arc::new(AtomicBool::new(false));
             let replaced = folder_lock(&app).replace(Opened {
@@ -587,6 +692,7 @@ pub fn run() {
             let session = session::Store::load(app.path().app_config_dir()?.join("session.json"));
             app.manage(commands::SessionStore(Mutex::new(session)));
             menu::install(app.handle(), &settings)?;
+            commands::recents_changed(app.handle());
             open_main_window(app, &settings)?;
             Ok(())
         })
@@ -613,6 +719,9 @@ pub fn run() {
             commands::save_session,
             commands::folder_session,
             commands::finish_closing,
+            commands::get_recents,
+            commands::note_recent_files,
+            commands::remove_recent,
             commands::open_link,
             commands::reveal_path,
             commands::allow_images,

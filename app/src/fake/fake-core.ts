@@ -18,6 +18,8 @@ import type {
     ContextMenu,
     MenuState,
     ReadError,
+    RecentList,
+    Recents,
     Session,
     Settings,
 } from '../lib/core.ts';
@@ -91,6 +93,9 @@ let sessionNote: string | undefined;
 let folderSessions = new Map<string, Session | null>();
 let sessionSaves = 0;
 let closed = false;
+/** The recent folders and files, the most recent first. */
+let recentFolders: string[] = [];
+let recentFiles: string[] = [];
 
 export interface FakeCoreOptions {
     /** The files on the fake disk, by path. */
@@ -120,6 +125,9 @@ export interface FakeCoreOptions {
     sessionNote?: string;
     /** The recent folders' own sessions, by the folder's path (HOME-3.4). */
     folderSessions?: Record<string, Session>;
+    /** The recent folders and files, the most recent first (HOME-2). */
+    recentFolders?: string[];
+    recentFiles?: string[];
 }
 
 export function installFakeCore(options: FakeCoreOptions = {}): void {
@@ -159,6 +167,8 @@ export function installFakeCore(options: FakeCoreOptions = {}): void {
     );
     sessionSaves = 0;
     closed = false;
+    recentFolders = [...(options.recentFolders ?? [])];
+    recentFiles = [...(options.recentFiles ?? [])];
     mockWindows('main');
     mockConvertFileSrc('windows');
     mockIPC(answerLater, { shouldMockEvents: true });
@@ -172,6 +182,20 @@ export function fakeSession(): { session: Session | null; endedEmpty: boolean; s
 /** Closes the window as its close button or Exit would, which the front end answers once it has saved (APP-4.5). */
 export async function closeFakeWindow(): Promise<void> {
     await emit('closing', null);
+}
+
+/** The recent folders and files as the fake core keeps them (HOME-2). */
+export function fakeRecents(): { folders: readonly string[]; files: readonly string[] } {
+    return { folders: recentFolders, files: recentFiles };
+}
+
+/** Puts paths at the top of a list of recents, the last first, as the core does, and says so. */
+function noteRecents(list: string[], paths: string[]): string[] {
+    let noted = list;
+    for (const path of paths) noted = [path, ...noted.filter((other) => folderKey(other) !== folderKey(path))];
+    noted = noted.slice(0, 10);
+    void emit('recents-changed', null).catch(() => undefined);
+    return noted;
 }
 
 /** Whether the front end has said the window can close. */
@@ -408,6 +432,24 @@ function answer(command: string, args: unknown): unknown {
             }
             return null;
         }
+        case 'get_recents':
+            return {
+                folders: recentFolders.map((folder) => ({ path: folder, exists: kindOf(folder) === 'folder' })),
+                files: recentFiles.map((file) => ({ path: file, exists: kindOf(file) === 'document' })),
+            } satisfies Recents;
+        case 'note_recent_files':
+            recentFiles = noteRecents(recentFiles, paths ?? []);
+            return null;
+        case 'remove_recent': {
+            const { list } = args as { list: RecentList };
+            const keep = (other: string) => folderKey(other) !== folderKey(path ?? '');
+            if (list === 'folders') {
+                recentFolders = recentFolders.filter(keep);
+                if (path !== undefined) folderSessions.delete(folderKey(path));
+            } else recentFiles = recentFiles.filter(keep);
+            void emit('recents-changed', null).catch(() => undefined);
+            return null;
+        }
         case 'finish_closing':
             closed = true;
             return null;
@@ -431,6 +473,7 @@ function answer(command: string, args: unknown): unknown {
             openFolder = { path, id };
             folderOpenings++;
             if (!folderSessions.has(folderKey(path))) folderSessions.set(folderKey(path), null);
+            recentFolders = noteRecents(recentFolders, [path]);
             walkFolder(path, id);
             return false;
         }

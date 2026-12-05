@@ -84,6 +84,40 @@ export function finishClosing(): Promise<void> {
     return invoke('finish_closing');
 }
 
+/** A recent folder or file, and whether it's still there (HOME-1.3). */
+export interface Recent {
+    path: string;
+    exists: boolean;
+}
+
+/** The recent folders and files, the most recent first (HOME-2). */
+export interface Recents {
+    folders: Recent[];
+    files: Recent[];
+}
+
+export type RecentList = 'folders' | 'files';
+
+/** The recents, each looked at on disk. */
+export function getRecents(): Promise<Recents> {
+    return invoke<Recents>('get_recents');
+}
+
+/** Documents opened from outside the app, **Open File…** or a drop go to the top of the recent files (HOME-2.1). */
+export function noteRecentFiles(paths: string[]): Promise<void> {
+    return invoke('note_recent_files', { paths });
+}
+
+/** **Remove from List** (HOME-1.3). */
+export function removeRecent(list: RecentList, path: string): Promise<void> {
+    return invoke('remove_recent', { list, path });
+}
+
+/** The recents changed: opened, removed or cleared (HOME-2). */
+export function onRecentsChanged(handler: () => void): Promise<UnlistenFn> {
+    return listen('recents-changed', () => handler());
+}
+
 /** A tab as the session keeps it (HOME-3.1). Its place is the document view's, which the core keeps as it is. */
 export interface SavedTab {
     path: string;
@@ -299,14 +333,17 @@ export type MenuItem =
     | 'tree-open'
     | 'tree-reveal'
     | 'tree-copy-path'
-    | 'tree-copy-relative-path';
+    | 'tree-copy-relative-path'
+    | 'recent-remove'
+    | 'recent-copy-path'
+    | 'recent-reveal';
 
 /**
  * The context menus the core can show (APP-1.5): the document's (VIEW-6.4), with **Copy Source** on a diagram
  * (DIAG-4.3); the status bar path's (APP-2.3); a tab's (TAB-3), with **Close Others** and **Close to the Right**
  * greyed out when there's nothing to close; the ▾ list of the unpinned row's tabs (TAB-1.8), under the button at `x`
  * and `y` in the window, with the active one checked; a row of the tree's (TREE-2.5); and the sidebar header's ⋯
- * menu (TREE-2.7), under its button; and the ☰ button's menu, every item of **File**, **View** and **Go**, at `x`
+ * menu (TREE-2.7), under its button; a recent's on Home (HOME-1.3); and the ☰ button's menu, every item of **File**, **View** and **Go**, at `x`
  * and `y` (APP-3.5). `relative` offers **Copy Relative Path**, for a document in the open folder.
  */
 export type ContextMenu =
@@ -316,6 +353,7 @@ export type ContextMenu =
     | { kind: 'tabList'; names: string[]; active: number | null; x: number; y: number }
     | { kind: 'treeRow'; document: boolean }
     | { kind: 'folderMenu'; x: number; y: number }
+    | { kind: 'recent'; exists: boolean }
     | { kind: 'appMenu'; x: number; y: number };
 
 /** Opens a context menu at the pointer. The item chosen comes through {@link onMenu}. */

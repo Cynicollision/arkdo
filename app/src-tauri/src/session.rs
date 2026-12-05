@@ -4,7 +4,8 @@
 //! can't be set aside yet is set aside before the first write, which waits until it can be.
 //!
 //! The front end sends the session as it changes (APP-4.5). The last one that wasn't empty is kept as the last session
-//! (HOME-3.2), and each recent folder keeps its own (HOME-3.4).
+//! (HOME-3.2), and each recent folder keeps its own (HOME-3.4). The recent files are kept beside the recent folders
+//! (HOME-2).
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -18,8 +19,33 @@ pub const VERSION: u64 = 1;
 /// Where a session file that couldn't be read is moved to, beside it.
 pub const SET_ASIDE: &str = "session.unreadable.json";
 
-/// How many recent folders are kept, each with its session (HOME-2.2, HOME-3.4).
+/// How many recent folders are kept, each with its session, and how many recent files (HOME-2.2, HOME-3.4).
 pub const RECENT_FOLDERS: usize = 10;
+pub const RECENT_FILES: usize = 10;
+
+/// The recent folders' list, or the recent files'.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RecentList {
+    Folders,
+    Files,
+}
+
+impl RecentList {
+    fn key(self) -> &'static str {
+        match self {
+            RecentList::Folders => "recentFolders",
+            RecentList::Files => "recentFiles",
+        }
+    }
+
+    fn limit(self) -> usize {
+        match self {
+            RecentList::Folders => RECENT_FOLDERS,
+            RecentList::Files => RECENT_FILES,
+        }
+    }
+}
 
 /// A tab as the session keeps it: its document, whether it's pinned, and the reader's place in it, which only the
 /// front end reads.
@@ -152,7 +178,7 @@ impl Store {
         if let Some(folder) = folder
             && let Some(path) = folder.folder.clone()
         {
-            let mut recents = self.recent_folders();
+            let mut recents = self.recents(RecentList::Folders);
             if let Some(entry) = recents.iter_mut().find(|entry| same_entry(entry, &path)) {
                 if let Value::Object(entry) = entry {
                     entry.insert("session".into(), serde_json::to_value(folder)?);
@@ -168,39 +194,84 @@ impl Store {
 
     /// Puts a folder just opened at the top of the recent folders, keeping its session, and drops the oldest past
     /// [`RECENT_FOLDERS`] (HOME-2.1, HOME-2.2).
-    pub fn note_folder(&mut self, path: &Path) -> std::io::Result<()> {
-        let mut recents = self.recent_folders();
-        let entry = match recents.iter().position(|entry| same_entry(entry, path)) {
-            Some(index) => {
-                if index == 0 && !self.unwritten {
-                    return Ok(());
+    pub fn note_folder(&mut self, path: &Path) -> std::io::Result<bool> {
+        self.note(RecentList::Folders, &[path])
+    }
+
+    /// Puts documents just opened at the top of the recent files, the last of them first, and drops the oldest past
+    /// [`RECENT_FILES`] (HOME-2.1, HOME-2.2).
+    pub fn note_files(&mut self, paths: &[&Path]) -> std::io::Result<bool> {
+        self.note(RecentList::Files, paths)
+    }
+
+    /// Puts paths at the top of a list of recents, each before the one before it, keeping what an entry already has.
+    /// Says whether the list changed; it's written only if it did.
+    fn note(&mut self, list: RecentList, paths: &[&Path]) -> std::io::Result<bool> {
+        let before = self.recents(list);
+        let mut recents = before.clone();
+        for &path in paths {
+            let entry = match recents.iter().position(|entry| same_entry(entry, path)) {
+                Some(index) => recents.remove(index),
+                None => {
+                    let mut entry = Map::new();
+                    entry.insert("path".into(), serde_json::to_value(path)?);
+                    Value::Object(entry)
                 }
-                recents.remove(index)
-            }
-            None => {
-                let mut entry = Map::new();
-                entry.insert("path".into(), serde_json::to_value(path)?);
-                Value::Object(entry)
-            }
-        };
-        recents.insert(0, entry);
-        recents.truncate(RECENT_FOLDERS);
-        self.stored.insert("recentFolders".into(), Value::Array(recents));
+            };
+            recents.insert(0, entry);
+        }
+        recents.truncate(list.limit());
+        let changed = recents != before;
+        if !changed && !self.unwritten {
+            return Ok(false);
+        }
+        self.stored.insert(list.key().into(), Value::Array(recents));
+        self.write().map(|()| changed)
+    }
+
+    /// The paths in a list of recents, the most recent first.
+    pub fn recent_paths(&self, list: RecentList) -> Vec<PathBuf> {
+        self.recents(list)
+            .iter()
+            .filter_map(entry_path)
+            .map(PathBuf::from)
+            .collect()
+    }
+
+    /// **Remove from List** (HOME-1.3): a recent folder goes with its own session.
+    pub fn remove_recent(&mut self, list: RecentList, path: &Path) -> std::io::Result<()> {
+        let mut recents = self.recents(list);
+        let before = recents.len();
+        recents.retain(|entry| !same_entry(entry, path));
+        if recents.len() == before && !self.unwritten {
+            return Ok(());
+        }
+        self.stored.insert(list.key().into(), Value::Array(recents));
+        self.write()
+    }
+
+    /// **Clear Recently Opened** (HOME-2.3): both lists, and the recent folders' own sessions with them. The last
+    /// session stays.
+    pub fn clear_recents(&mut self) -> std::io::Result<()> {
+        let had = self.stored.remove("recentFolders").is_some() | self.stored.remove("recentFiles").is_some();
+        if !had && !self.unwritten {
+            return Ok(());
+        }
         self.write()
     }
 
     /// A recent folder's own session (HOME-3.4), if it has one.
     pub fn folder_session(&self, path: &Path) -> Option<Session> {
-        self.recent_folders()
+        self.recents(RecentList::Folders)
             .iter()
             .find(|entry| same_entry(entry, path))
             .and_then(|entry| entry.get("session"))
             .and_then(read_session)
     }
 
-    /// The recent folders as stored, leaving out any entry without a path.
-    fn recent_folders(&self) -> Vec<Value> {
-        match self.stored.get("recentFolders") {
+    /// A list of recents as stored, leaving out any entry without a path.
+    fn recents(&self, list: RecentList) -> Vec<Value> {
+        match self.stored.get(list.key()) {
             Some(Value::Array(entries)) => entries
                 .iter()
                 .filter(|entry| entry_path(entry).is_some())
@@ -385,6 +456,46 @@ mod tests {
         fs::remove_file(&blocked).expect("unblocked");
         store.save(changed.clone(), None).expect("written though unchanged");
         assert_eq!(Store::load(path).last().session, Some(changed));
+    }
+
+    #[test]
+    fn home_2_1_home_2_2_ten_recent_files_are_kept_the_last_opened_first() {
+        let dir = tempfile::tempdir().expect("dir");
+        let mut store = Store::load(file(&dir));
+        let paths: Vec<PathBuf> = (0..12).map(|index| PathBuf::from(format!("/d{index}.md"))).collect();
+        let refs: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
+        assert!(store.note_files(&refs).expect("written"));
+        assert!(store.note_files(&[Path::new("/d5.md")]).expect("written"));
+        assert!(!store.note_files(&[Path::new("/d5.md")]).expect("unchanged"));
+        let listed = Store::load(file(&dir)).recent_paths(RecentList::Files);
+        let names: Vec<_> = listed.iter().map(|path| path.to_string_lossy().into_owned()).collect();
+        assert_eq!(names[..4], ["/d5.md", "/d11.md", "/d10.md", "/d9.md"]);
+        assert_eq!(names.len(), RECENT_FILES);
+    }
+
+    #[test]
+    fn home_1_3_home_2_3_a_recent_is_removed_and_the_lists_cleared_keeping_the_last_session() {
+        let dir = tempfile::tempdir().expect("dir");
+        let mut store = Store::load(file(&dir));
+        store.note_folder(Path::new("/docs")).expect("written");
+        store.note_folder(Path::new("/other")).expect("written");
+        store.note_files(&[Path::new("/a.md")]).expect("written");
+        let last = session(Some("/docs"), &["/docs/a.md"]);
+        store.save(last.clone(), Some(last.clone())).expect("written");
+        store
+            .remove_recent(RecentList::Folders, Path::new("/docs"))
+            .expect("written");
+        assert_eq!(store.recent_paths(RecentList::Folders), [PathBuf::from("/other")]);
+        assert_eq!(
+            store.folder_session(Path::new("/docs")),
+            None,
+            "its session goes with it"
+        );
+        store.clear_recents().expect("written");
+        let store = Store::load(file(&dir));
+        assert!(store.recent_paths(RecentList::Folders).is_empty());
+        assert!(store.recent_paths(RecentList::Files).is_empty());
+        assert_eq!(store.last().session, Some(last));
     }
 
     #[test]

@@ -1,6 +1,8 @@
 //! The app's menus and context menus, the system's own (APP-3.5, APP-1.5). An item appears once the task that builds
 //! its feature does (APP-3.1). Choosing one sends its id to the front end as a [`crate::events::MENU`] event, except
-//! **Exit**, which the core handles itself, once the front end has saved the session (`ask_to_close`).
+//! **Exit**, which the core handles itself, once the front end has saved the session (`ask_to_close`), and **Open
+//! Recent**'s items: a recent is sent to be opened as a second Arkdo's paths are ([`crate::events::OPEN_PATHS`]), and
+//! **Clear Recently Opened** is done here (HOME-2.3).
 //!
 //! On the Mac, **File**, **View** and **Go** are the system's menu bar. Elsewhere the window has no menu bar: their
 //! items are one menu, in groups split by lines, that the window's ☰ button opens ([`ContextMenu::AppMenu`]), which
@@ -13,6 +15,7 @@
 
 use crate::settings::{Settings, Theme, Width, ZOOM_DEFAULT, ZOOM_MAX, ZOOM_MIN};
 use serde::Deserialize;
+use std::path::{Path, PathBuf};
 use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, LogicalPosition, Manager, Runtime, Window};
 
@@ -57,6 +60,14 @@ pub const TREE_COPY_PATH: &str = "tree-copy-path";
 pub const TREE_COPY_RELATIVE_PATH: &str = "tree-copy-relative-path";
 /// The ▾ list's items are `tab-list-0`, `tab-list-1` and so on, by the tab's place in the unpinned row.
 pub const TAB_LIST: &str = "tab-list-";
+/// A recent's menu on Home (HOME-1.3).
+pub const RECENT_REMOVE: &str = "recent-remove";
+pub const RECENT_COPY_PATH: &str = "recent-copy-path";
+pub const RECENT_REVEAL: &str = "recent-reveal";
+/// **Open Recent**'s items are `recent-folder-0`, `recent-file-0` and so on, by their place in their list.
+const RECENT_FOLDER: &str = "recent-folder-";
+const RECENT_FILE: &str = "recent-file-";
+const CLEAR_RECENT: &str = "clear-recent";
 const EXIT: &str = "exit";
 
 /// FILE-7.1's name for the system's file manager.
@@ -125,6 +136,8 @@ pub struct Menus<R: Runtime> {
     collapse_all: MenuItem<R>,
     widths: Vec<(Width, CheckMenuItem<R>)>,
     themes: Vec<(Theme, CheckMenuItem<R>)>,
+    /// **Open Recent**, whose items are made again whenever the recents change ([`set_recents`]).
+    open_recent: Submenu<R>,
     /// The ☰ button's menu, where the window has no menu bar; on the Mac, the menu bar.
     app_menu: Menu<R>,
 }
@@ -134,6 +147,7 @@ pub struct Menus<R: Runtime> {
 pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Result<()> {
     let open_file = MenuItem::with_id(app, OPEN_FILE, "&Open File…", true, Some("CmdOrCtrl+O"))?;
     let open_folder = MenuItem::with_id(app, OPEN_FOLDER, "Open &Folder…", true, Some("CmdOrCtrl+Shift+O"))?;
+    let open_recent = Submenu::new(app, "Open &Recent", true)?;
     let close_tab = MenuItem::with_id(app, CLOSE_TAB, "&Close Tab", false, Some("CmdOrCtrl+W"))?;
     let close_folder = MenuItem::with_id(app, CLOSE_FOLDER, "Close Fo&lder", false, None::<&str>)?;
     let reveal = MenuItem::with_id(app, REVEAL, REVEAL_LABEL, false, None::<&str>)?;
@@ -170,7 +184,7 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
 
     // The groups of items, in order, each group a menu's share of them, with a line between groups.
     let file: [&[&dyn IsMenuItem<R>]; 4] = [
-        &[&open_file, &open_folder],
+        &[&open_file, &open_folder, &open_recent],
         &[&close_tab, &close_folder],
         &[&reveal],
         &[&exit],
@@ -211,6 +225,7 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
         collapse_all,
         widths,
         themes,
+        open_recent,
         app_menu,
     });
     sync(app, settings);
@@ -266,6 +281,50 @@ pub fn sync<R: Runtime>(app: &AppHandle<R>, settings: &Settings) {
     let _ = menus.zoom_out.set_enabled(settings.zoom > ZOOM_MIN);
     let _ = menus.actual_size.set_enabled(settings.zoom != ZOOM_DEFAULT);
     let _ = menus.show_sidebar.set_checked(settings.sidebar);
+}
+
+/// Lists the recent folders, then the recent files, in **Open Recent**, ending with **Clear Recently Opened**, which
+/// is greyed out with nothing to clear (HOME-2.3).
+pub fn set_recents<R: Runtime>(app: &AppHandle<R>, folders: &[PathBuf], files: &[PathBuf]) {
+    let Some(menus) = app.try_state::<Menus<R>>() else {
+        return;
+    };
+    let _ = fill_recents(app, &menus.open_recent, folders, files);
+}
+
+fn fill_recents<R: Runtime>(
+    app: &AppHandle<R>,
+    submenu: &Submenu<R>,
+    folders: &[PathBuf],
+    files: &[PathBuf],
+) -> tauri::Result<()> {
+    for item in submenu.items()? {
+        submenu.remove(&item)?;
+    }
+    let item = |prefix: &str, index: usize, path: &Path| {
+        let label = literal_label(&path.display().to_string());
+        MenuItem::with_id(app, format!("{prefix}{index}"), label, true, None::<&str>)
+    };
+    for (index, path) in folders.iter().enumerate() {
+        submenu.append(&item(RECENT_FOLDER, index, path)?)?;
+    }
+    if !folders.is_empty() && !files.is_empty() {
+        submenu.append(&PredefinedMenuItem::separator(app)?)?;
+    }
+    for (index, path) in files.iter().enumerate() {
+        submenu.append(&item(RECENT_FILE, index, path)?)?;
+    }
+    let any = !folders.is_empty() || !files.is_empty();
+    if any {
+        submenu.append(&PredefinedMenuItem::separator(app)?)?;
+    }
+    submenu.append(&MenuItem::with_id(
+        app,
+        CLEAR_RECENT,
+        "&Clear Recently Opened",
+        any,
+        None::<&str>,
+    )?)
 }
 
 /// What the menu bar's greyed-out items depend on, as the front end says.
@@ -333,6 +392,9 @@ pub enum ContextMenu {
     /// top left.
     #[serde(rename_all = "camelCase")]
     FolderMenu { x: f64, y: f64 },
+    /// Right-clicking a recent on Home (HOME-1.3): **Reveal in File Explorer** only while it exists.
+    #[serde(rename_all = "camelCase")]
+    Recent { exists: bool },
     /// The ☰ button's menu at `x` and `y`, in logical pixels from the window's top left (APP-3.5).
     #[serde(rename_all = "camelCase")]
     AppMenu { x: f64, y: f64 },
@@ -396,6 +458,17 @@ pub fn popup<R: Runtime>(window: &Window<R>, menu: ContextMenu) -> tauri::Result
                 items.extend([&open as &dyn IsMenuItem<R>, &separator]);
             }
             items.extend([&reveal as &dyn IsMenuItem<R>, &copy_path, &copy_relative]);
+            Menu::with_items(app, &items)?
+        }
+        ContextMenu::Recent { exists } => {
+            let remove = MenuItem::with_id(app, RECENT_REMOVE, "&Remove from List", true, None::<&str>)?;
+            let separator = PredefinedMenuItem::separator(app)?;
+            let copy_path = MenuItem::with_id(app, RECENT_COPY_PATH, "Copy &Path", true, None::<&str>)?;
+            let reveal = MenuItem::with_id(app, RECENT_REVEAL, REVEAL_LABEL, true, None::<&str>)?;
+            let mut items: Vec<&dyn IsMenuItem<R>> = vec![&remove, &separator, &copy_path];
+            if exists {
+                items.push(&reveal);
+            }
             Menu::with_items(app, &items)?
         }
         ContextMenu::AppMenu { x, y } => {
@@ -473,6 +546,14 @@ pub fn handle<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
                 app.exit(0);
             }
         }
+        CLEAR_RECENT => crate::commands::clear_recents(app),
+        id if recent_item(id).is_some() => {
+            if let Some((list, index)) = recent_item(id)
+                && let Some(path) = crate::commands::recent_path(app, list, index)
+            {
+                let _ = app.emit(crate::events::OPEN_PATHS, vec![path]);
+            }
+        }
         id => {
             // A check item checks itself when it's chosen. It's put back to the setting, which the front end
             // changes in turn.
@@ -487,9 +568,29 @@ pub fn handle<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
     }
 }
 
+/// Which list and place an **Open Recent** item's id names.
+fn recent_item(id: &str) -> Option<(crate::session::RecentList, usize)> {
+    use crate::session::RecentList;
+    let (list, index) = if let Some(index) = id.strip_prefix(RECENT_FOLDER) {
+        (RecentList::Folders, index)
+    } else {
+        (RecentList::Files, id.strip_prefix(RECENT_FILE)?)
+    };
+    index.parse().ok().map(|index| (list, index))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn home_2_3_open_recents_items_name_their_list_and_place() {
+        use crate::session::RecentList;
+        assert_eq!(recent_item("recent-folder-0"), Some((RecentList::Folders, 0)));
+        assert_eq!(recent_item("recent-file-9"), Some((RecentList::Files, 9)));
+        assert_eq!(recent_item("recent-remove"), None);
+        assert_eq!(recent_item("recent-file-x"), None);
+    }
 
     #[test]
     fn app_3_1_width_and_theme_items_are_named_by_their_setting() {

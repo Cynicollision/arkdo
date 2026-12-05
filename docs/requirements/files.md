@@ -18,7 +18,7 @@ How documents and folders get into Arkdo: double-clicking, the command line, the
 |---|---|---|
 | FILE-2.1 | **File → Open File…** shall open the system's file dialog, filtered to Markdown files, and open each file chosen as a tab. | Implemented |
 | FILE-2.2 | **File → Open Folder…** shall open the system's folder dialog and open the folder chosen (FILE-4). | Implemented |
-| FILE-2.3 | **File → Close Folder** shall close the folder and the tabs of the files inside it, after saving its session (HOME-3.4). Tabs of files outside it stay open. With no tabs left, Home shows. | Partial |
+| FILE-2.3 | **File → Close Folder** shall close the folder and the tabs of the files inside it, after saving its session (HOME-3.4). Tabs of files outside it stay open. With no tabs left, Home shows. | Implemented |
 
 ## FILE-3 Dragging and dropping opens things
 
@@ -63,13 +63,11 @@ How documents and folders get into Arkdo: double-clicking, the command line, the
 
 | ID | Requirement | Status |
 |---|---|---|
-| FILE-7.1 | **Reveal in File Explorer** (**Reveal in Finder** on the Mac) shall open the system's file manager at the file's folder with the file selected. It's offered in the File menu for the active document, and in the menus of a tab (TAB-3), a file in the tree (TREE-2.5), the status bar's path (APP-2.3) and a recent file on Home (HOME-1.3). | Partial |
+| FILE-7.1 | **Reveal in File Explorer** (**Reveal in Finder** on the Mac) shall open the system's file manager at the file's folder with the file selected. It's offered in the File menu for the active document, and in the menus of a tab (TAB-3), a file in the tree (TREE-2.5), the status bar's path (APP-2.3) and a recent file on Home (HOME-1.3). | Implemented |
 
 ## Known gaps
 
-- **Closing the folder with no tabs left shows Open File…** until Home, in M01 T8b (FILE-2.3).
 - **A folder whose system takes the watch but never reports changes** (some network shares) isn't checked every 2 seconds, since only a watch the system refuses is noticed (FILE-6.6). **Rescan** brings its tree up to date (M01 T7b).
-- **Reveal in File Explorer isn't on Home yet** (FILE-7.1), which comes with M01 T8b.
 
 ## Notes
 
