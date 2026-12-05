@@ -1,6 +1,7 @@
 //! The window's session and the recent folders, stored as `session.json` in the app's config folder (HOME). Like the
 //! settings, the file carries a version number and keeps fields this version doesn't know, and one that can't be read
-//! is set aside, so the app starts as if there were no last session (HOME-3.6).
+//! is set aside, so the app starts as if there were no last session (HOME-3.6). It's never written over: one that
+//! can't be set aside yet is set aside before the first write, which waits until it can be.
 //!
 //! The front end sends the session as it changes (APP-4.5). The last one that wasn't empty is kept as the last session
 //! (HOME-3.2), and each recent folder keeps its own (HOME-3.4).
@@ -71,29 +72,58 @@ pub struct Store {
     note: Option<String>,
     /// The last write failed, so what's held here isn't on disk yet, and the next save writes it even if unchanged.
     unwritten: bool,
+    /// The file there couldn't be read or set aside, so it's set aside before anything is written over it.
+    unread: bool,
 }
 
 impl Store {
-    /// Reads the session file at `path`. Nothing there is no session. A file that isn't a session object is moved to
-    /// [`SET_ASIDE`], and one that can't be read is left alone; either way there's no last session, with a note.
+    /// Reads the session file at `path`. Nothing there is no session. A file that can't be read, or isn't a session
+    /// object, is moved to [`SET_ASIDE`], and there's no last session, with a note. One that can't be moved yet (it's
+    /// locked, say) is moved before the first write.
     pub fn load(path: PathBuf) -> Store {
-        let (stored, note) = match fs::read(&path) {
-            Err(error) if error.kind() == ErrorKind::NotFound => (Map::new(), None),
-            Err(error) => (
-                Map::new(),
-                Some(format!("Your last session couldn't be read ({error}).")),
-            ),
+        let unreadable = match fs::read(&path) {
+            Err(error) if error.kind() == ErrorKind::NotFound => None,
+            Err(error) => Some(format!(" ({error})")),
             Ok(bytes) => match serde_json::from_slice::<Value>(&bytes) {
-                Ok(Value::Object(stored)) => (stored, None),
-                _ => (Map::new(), Some(set_aside(&path))),
+                Ok(Value::Object(stored)) => {
+                    return Store {
+                        path,
+                        stored,
+                        note: None,
+                        unwritten: false,
+                        unread: false,
+                    };
+                }
+                _ => Some(String::new()),
             },
         };
-        Store {
+        let mut store = Store {
             path,
-            stored,
-            note,
+            stored: Map::new(),
+            note: None,
             unwritten: false,
+            unread: unreadable.is_some(),
+        };
+        if let Some(why) = unreadable {
+            store.note = Some(if store.set_aside().is_ok() {
+                format!("Your last session couldn't be read{why}, so it was set aside as {SET_ASIDE}.")
+            } else {
+                format!("Your last session couldn't be read{why}. It will be set aside as {SET_ASIDE}.")
+            });
         }
+        store
+    }
+
+    /// Moves a file that couldn't be read to [`SET_ASIDE`], if it hasn't been yet and is still there.
+    fn set_aside(&mut self) -> std::io::Result<()> {
+        if !self.unread {
+            return Ok(());
+        }
+        match fs::rename(&self.path, self.path.with_file_name(SET_ASIDE)) {
+            Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
+            _ => self.unread = false,
+        }
+        Ok(())
     }
 
     /// The note about a file that couldn't be read, the first time it's asked for.
@@ -189,7 +219,9 @@ impl Store {
             .unwrap_or(0)
             .max(VERSION);
         self.stored.insert("version".into(), version.into());
-        let written = crate::settings::write(&self.path, &self.stored);
+        let written = self
+            .set_aside()
+            .and_then(|()| crate::settings::write(&self.path, &self.stored));
         self.unwritten = written.is_err();
         written
     }
@@ -219,13 +251,6 @@ pub fn same_folder(a: &Path, b: &Path) -> bool {
         }
     };
     key(a) == key(b)
-}
-
-fn set_aside(path: &Path) -> String {
-    match fs::rename(path, path.with_file_name(SET_ASIDE)) {
-        Ok(()) => format!("Your last session couldn't be read, so it was set aside as {SET_ASIDE}."),
-        Err(_) => "Your last session couldn't be read.".into(),
-    }
 }
 
 #[cfg(test)]
@@ -373,6 +398,34 @@ mod tests {
             assert_eq!(store.take_note(), None);
             assert_eq!(fs::read_to_string(dir.path().join(SET_ASIDE)).expect("set aside"), text);
         }
+    }
+
+    #[test]
+    fn home_3_6_a_file_that_cant_be_read_is_set_aside_before_anything_is_written() {
+        let dir = tempfile::tempdir().expect("dir");
+        // A folder where the file should be can't be read as one.
+        fs::create_dir(file(&dir)).expect("a folder");
+        fs::write(file(&dir).join("kept.txt"), "kept").expect("write");
+        // A folder with something in it where it would be set aside stops it being moved.
+        fs::create_dir(dir.path().join(SET_ASIDE)).expect("a folder");
+        fs::write(dir.path().join(SET_ASIDE).join("blocking.txt"), "").expect("write");
+        let mut store = Store::load(file(&dir));
+        assert!(store.take_note().expect("a note").contains("will be set aside"));
+        assert!(store.save(session(None, &["/a.md"]), None).is_err());
+        assert!(store.note_folder(Path::new("/docs")).is_err());
+        assert_eq!(
+            fs::read_to_string(file(&dir).join("kept.txt")).expect("still there"),
+            "kept"
+        );
+        fs::remove_dir_all(dir.path().join(SET_ASIDE)).expect("unblocked");
+        store
+            .save(session(None, &["/a.md"]), None)
+            .expect("set aside, then written");
+        assert_eq!(
+            fs::read_to_string(dir.path().join(SET_ASIDE).join("kept.txt")).expect("set aside"),
+            "kept"
+        );
+        assert_eq!(Store::load(file(&dir)).last().session, Some(session(None, &["/a.md"])));
     }
 
     #[test]
