@@ -69,7 +69,14 @@ pub fn is_skipped(name: &OsStr) -> bool {
 /// The folders are walked on several threads at once, in no set order, and `on_found` is called on this one. Once
 /// `limit` folders have been visited, no further folder is gone into, so the documents directly in the folders
 /// visited are all found.
-pub fn scan(
+pub fn scan(root: &Path, stop: &AtomicBool, limit: usize, on_found: impl FnMut(Vec<Found>, usize)) -> (ScanEnd, usize) {
+    scan_on(0, root, stop, limit, on_found)
+}
+
+/// [`scan`] on `threads` threads, or as many as the system suggests for 0. A folder that arrives while the open
+/// folder is watched is walked on one, since it's usually small and a build can bring many at once.
+fn scan_on(
+    threads: usize,
     root: &Path,
     stop: &AtomicBool,
     limit: usize,
@@ -86,6 +93,7 @@ pub fn scan(
         // Windows a junction counts as a link.
         .follow_links(false)
         .filter_entry(|entry| entry.depth() == 0 || !is_skipped(entry.file_name()))
+        .threads(threads)
         .build_parallel();
     let mut documents = 0;
     std::thread::scope(|scope| {
@@ -322,7 +330,7 @@ pub fn changes(
                 }
                 // A folder moved or copied in: its documents are added. One with too many folders is cut short, as
                 // a walk is.
-                scan(&path, closed, FOLDER_LIMIT, |batch, _| {
+                scan_on(1, &path, closed, FOLDER_LIMIT, |batch, _| {
                     result
                         .added
                         .extend(batch.into_iter().filter_map(|inside| root.found(&inside.path)));

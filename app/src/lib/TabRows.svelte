@@ -5,6 +5,7 @@
     webview's own drag and drop on Windows.
 -->
 <script lang="ts">
+    import { MediaQuery } from 'svelte/reactivity';
     import Icon from './Icon.svelte';
     import { tabLabels, type TabLabel } from './tabs.ts';
     import type { Tab } from './window-state.svelte.ts';
@@ -40,6 +41,8 @@
 
     let pinnedRow = $state<HTMLElement>();
     let unpinnedRow = $state<HTMLElement>();
+    /** The unpinned row's tabs with ‹ and › around them: the width the tabs have when ‹ and › aren't shown. */
+    let strip = $state<HTMLElement>();
 
     /** A drag under way: the tab, where it started, and where it would drop once it has moved far enough. */
     let drag = $state<{ tab: Tab; x: number; y: number; moving: boolean; pinned?: boolean; index?: number }>();
@@ -162,10 +165,11 @@
     let moreLeft = $state(false);
     let moreRight = $state(false);
     function measure(): void {
-        if (!unpinnedRow) return;
+        if (!unpinnedRow || !strip) return;
         const { scrollLeft, clientWidth, scrollWidth } = unpinnedRow;
         const was = overflowing;
-        overflowing = scrollWidth > clientWidth + 1;
+        // Measured against the width without ‹ and ›, so they go as soon as the tabs would fit without them.
+        overflowing = scrollWidth > strip.clientWidth + 1;
         moreLeft = scrollLeft > 1;
         moreRight = scrollLeft + clientWidth < scrollWidth - 1;
         // ‹ and › coming or going changes the row's width, so the active tab is brought into view again once they have.
@@ -177,15 +181,24 @@
         row?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
 
-    /** ‹ and › scroll the row by most of its width, so a tab cut off at the edge comes into view whole. */
+    const reducedMotion = new MediaQuery('(prefers-reduced-motion: reduce)');
+
+    /**
+     * ‹ and › scroll the row by most of its width, so a tab cut off at the edge comes into view whole. It glides,
+     * except under reduced motion (APP-9.3).
+     */
     function scrollRow(direction: -1 | 1): void {
-        unpinnedRow?.scrollBy({ left: direction * unpinnedRow.clientWidth * 0.75, behavior: 'smooth' });
+        unpinnedRow?.scrollBy({
+            left: direction * unpinnedRow.clientWidth * 0.75,
+            behavior: reducedMotion.current ? 'instant' : 'smooth',
+        });
     }
 
     $effect(() => {
-        if (!unpinnedRow) return;
+        if (!unpinnedRow || !strip) return;
         const observer = new ResizeObserver(measure);
         observer.observe(unpinnedRow);
+        observer.observe(strip);
         return () => observer.disconnect();
     });
 
@@ -278,47 +291,49 @@
         </div>
     {/if}
     <div class="tab-row">
-        {#if overflowing}
-            <button
-                type="button"
-                class="icon-button scroll"
+        <div class="strip" bind:this={strip}>
+            {#if overflowing}
+                <button
+                    type="button"
+                    class="icon-button scroll"
+                    tabindex="-1"
+                    aria-label="Scroll Tabs Left"
+                    title="Scroll tabs left"
+                    disabled={!moreLeft}
+                    onclick={() => scrollRow(-1)}
+                >
+                    <Icon name="chevron-left" />
+                </button>
+            {/if}
+            <div
+                class="scroller"
+                class:more-left={moreLeft}
+                class:more-right={moreRight}
+                role="tablist"
+                aria-label="Tabs"
                 tabindex="-1"
-                aria-label="Scroll Tabs Left"
-                title="Scroll tabs left"
-                disabled={!moreLeft}
-                onclick={() => scrollRow(-1)}
+                bind:this={unpinnedRow}
+                onwheel={wheel}
+                onscroll={measure}
             >
-                <Icon name="chevron-left" />
-            </button>
-        {/if}
-        <div
-            class="scroller"
-            class:more-left={moreLeft}
-            class:more-right={moreRight}
-            role="tablist"
-            aria-label="Tabs"
-            tabindex="-1"
-            bind:this={unpinnedRow}
-            onwheel={wheel}
-            onscroll={measure}
-        >
-            {#each unpinned as tab (tab)}
-                {@render tabItem(tab, unpinned, unpinnedDrop)}
-            {/each}
+                {#each unpinned as tab (tab)}
+                    {@render tabItem(tab, unpinned, unpinnedDrop)}
+                {/each}
+            </div>
+            {#if overflowing}
+                <button
+                    type="button"
+                    class="icon-button scroll"
+                    tabindex="-1"
+                    aria-label="Scroll Tabs Right"
+                    title="Scroll tabs right"
+                    disabled={!moreRight}
+                    onclick={() => scrollRow(1)}
+                >
+                    <Icon name="chevron-right" />
+                </button>
+            {/if}
         </div>
-        {#if overflowing}
-            <button
-                type="button"
-                class="icon-button scroll"
-                tabindex="-1"
-                aria-label="Scroll Tabs Right"
-                title="Scroll tabs right"
-                disabled={!moreRight}
-                onclick={() => scrollRow(1)}
-            >
-                <Icon name="chevron-right" />
-            </button>
-        {/if}
         <button
             type="button"
             class="icon-button list"
@@ -375,6 +390,14 @@
         align-items: flex-end;
         height: var(--tab-row-height);
         border-bottom: 1px solid var(--ui-border);
+    }
+
+    .strip {
+        display: flex;
+        flex: 1;
+        align-items: flex-end;
+        min-width: 0;
+        height: 100%;
     }
 
     .scroller {

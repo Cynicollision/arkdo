@@ -219,6 +219,11 @@ test('TAB-1.8 ‹ and › show while the tabs don’t fit, and scroll the row', 
     await left.click();
     await expect.poll(row).toBeLessThan(end);
     await expect.element(right).toBeEnabled();
+    // Wide enough for the tabs, though not for them and ‹ and › too: ‹ and › go, all 34 px of ▾ and its margin aside.
+    const tabs = document.querySelector<HTMLElement>('[role="tablist"][aria-label="Tabs"]')?.scrollWidth ?? 0;
+    screen.container.style.width = `${tabs + 34 + 20}px`;
+    await expect.element(left).not.toBeInTheDocument();
+    await expect.element(right).not.toBeInTheDocument();
     // The pointer leaves the row, so the next test's tabs aren't hovered, which shows their × and adds it to their names.
     await userEvent.hover(documentArea());
 });
