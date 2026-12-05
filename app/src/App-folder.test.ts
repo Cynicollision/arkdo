@@ -19,6 +19,7 @@ import {
     fakeStarted,
     fakeTitle,
     installFakeCore,
+    setFakeDelay,
     setFakeFile,
     type FakeCoreOptions,
 } from './fake/fake-core.ts';
@@ -228,6 +229,22 @@ test('FILE-2.2 a folder that can’t be read isn’t opened, says why, and the c
     expect(tabNames()).toEqual([]);
     expect(fakeOpenFolder()).toBeUndefined();
     expect(fakeClosedFolders()).toHaveLength(1);
+});
+
+test('FILE-2.2 FILE-4.1 a folder that turns out unreadable after a newer one opened leaves the newer one open', async () => {
+    const locked = 'C:\\locked';
+    const screen = await started({ startupPaths: [], unreadableFolders: [locked], pickFolder: locked });
+    // The core's answers arrive late, so the unreadable folder's failure comes after the next folder has opened.
+    setFakeDelay('open_folder', 300);
+    await chooseFakeMenuItem('open-folder');
+    // The unreadable folder shows while the core's answer is on its way, and then the next folder is dropped.
+    await expect.element(screen.getByRole('tree', { name: 'locked' })).toBeVisible();
+    await drop([repo]);
+    await expect.element(screen.getByRole('tree', { name: 'repo' })).toBeVisible();
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(fakeOpenFolder()).toBe(repo);
+    expect(fakeClosedFolders()).toEqual([]);
+    expect(screen.getByRole('tree', { name: 'repo' }).query()).not.toBeNull();
 });
 
 test('FILE-2.3 FILE-5.2 Close Folder and Stop carry the opening’s number, so the core never applies them to a newer one', async () => {

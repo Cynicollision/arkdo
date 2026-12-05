@@ -460,11 +460,13 @@ export class WindowState {
             const polling = await openFolder(folder.path, id);
             if (folder.id === id) folder.polling = polling;
         } catch (error) {
-            if (folder.id !== id) return;
+            // A folder replaced or closed since, or walked again, is no longer this opening's to report on.
+            if (this.folder !== folder || folder.id !== id) return;
             this.notice = `The folder couldn't be read: ${String(error)}`;
             if (fresh) {
-                if (this.folder === folder) this.folder = undefined;
-                await closeFolder(++this.#folderOpening).catch(() => undefined);
+                this.folder = undefined;
+                // Numbered as this opening, so the core closes the folder before it, and nothing newer.
+                await closeFolder(id).catch(() => undefined);
                 return;
             }
             folder.id = before;
