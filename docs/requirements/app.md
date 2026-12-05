@@ -7,10 +7,10 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 | ID | Requirement | Status |
 |---|---|---|
 | APP-1.1 | Double-clicking a document while Arkdo isn't running shall show it rendered within 1 second on a typical laptop. Opening one while Arkdo is running shall take under 300 ms. | Planned |
-| APP-1.2 | The app's own interface (menus, tabs, tree, status bar, dialogs) shall use the system's UI font: Segoe UI Variable on Windows, SF Pro on the Mac. | Planned |
+| APP-1.2 | The app's own interface (menus, tabs, tree, status bar, dialogs) shall use the system's UI font: Segoe UI Variable on Windows, SF Pro on the Mac. | Implemented |
 | APP-1.3 | The app shall follow the system's light or dark mode, switching live when the system does, unless **View → Theme** (or Preferences, PREF-2.3) sets Light or Dark. | Implemented |
 | APP-1.4 | The window shall have the system's own title bar and window controls, including Snap layouts on Windows. It shall reopen at its last size, position and maximized state, and on a visible screen if that monitor is gone. | Planned |
-| APP-1.5 | Dialogs (open file, open folder) shall be the system's own, and context menus shall be native menus. | Planned |
+| APP-1.5 | Dialogs (open file, open folder) shall be the system's own, and context menus shall be native menus. | Implemented |
 | APP-1.6 | Text and icons shall be sharp at every display scale, and the window shall adjust when moved between monitors with different scales. | Planned |
 
 ## APP-2 The window says where you are

@@ -53,9 +53,9 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 |---|---|---|
 | VIEW-5.1 | A change saved to an open document shall be on screen within 500 ms. | Implemented |
 | VIEW-5.2 | A reload shall keep the reader's place. The text at the top of the window stays there, even when content above it grew or shrank. If that text was removed, the nearest remaining part of the document takes its place. | Implemented |
-| VIEW-5.3 | A reload shall redraw only what changed, with no flash of a blank or unstyled page. | Implemented |
+| VIEW-5.3 | A reload shall redraw only what changed, with no flash of a blank or unstyled page. | Partial |
 | VIEW-5.4 | A document whose tab isn't active shall be brought up to date when its tab is shown, at its place. | Implemented |
-| VIEW-5.5 | A file caught mid-save (briefly empty, locked or half-written) shall not replace what's on screen: the read is retried for up to a second before the result is shown. | Implemented |
+| VIEW-5.5 | A file caught mid-save (briefly empty, locked or half-written) shall not replace what's on screen: the read is retried for up to a second before the result is shown. | Partial |
 
 ## VIEW-6 Text can be selected, copied and zoomed
 
@@ -71,7 +71,7 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 | ID | Requirement | Status |
 |---|---|---|
 | VIEW-7.1 | The app shall read UTF-8 with or without a byte-order mark, and UTF-16 with one, with either kind of line ending. | Implemented |
-| VIEW-7.2 | A file in any other encoding shall still be shown, with bytes that aren't valid replaced, and a bar saying **This file isn't UTF-8, so some characters may be wrong.** | Implemented |
+| VIEW-7.2 | A file in any other encoding shall still be shown, with bytes that aren't valid replaced, and a bar saying **This file isn't UTF-8, so some characters may be wrong.** | Partial |
 | VIEW-7.3 | An empty file shall show **This file is empty.** | Implemented |
 | VIEW-7.4 | A file over 1 MB (owner, 2026-11-29, was VIEW-Q2) shall be shown as plain text, with a bar saying it's too large to render quickly and a **Render Anyway** button. | Implemented |
 | VIEW-7.5 | A file that can't be read (no permission, locked) shall say why and offer **Retry**, keeping any content already shown. | Implemented |
@@ -83,6 +83,9 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 - **A link or image on another computer** (`//server/a.md`, `file://server/a.png`) goes nowhere, unless the document is on that same share, so a document can't make the app reach the network (APP-5.2).
 - **An alert whose text starts with formatting** (`**bold**`, code, a link or an image) shows as a blockquote with its `[!NOTE]` marker in it, where GitHub makes it an alert (VIEW-1.2).
 - **Some front matter values differ from GitHub's**: `.inf` and `.nan` show as `null`, `1.0` as `1`, and keys that look like whole numbers come first, in numeric order (VIEW-1.6).
+- **A block added above a drawn diagram** makes the reload replace the diagram and everything after it, rather than only what changed (VIEW-5.3, DIAG-4.2).
+- **A save caught half-written** is shown until the next change. Only a file that's empty on a reload, or can't be read, is retried (VIEW-5.5).
+- **UTF-16 without a byte-order mark, and UTF-32**, show garbled with no bar saying the file isn't UTF-8 (VIEW-7.2).
 - **A bar moves the document down.** When a bar appears over a document, such as **This file was deleted or moved.**, the text being read moves down by the bar's height.
 - **Differences from GitHub, kept on purpose** (VIEW-1.9):
   - A heading has no link icon beside it on hover. GitHub's is for copying a link to the heading, which a viewer of local files has less use for.
