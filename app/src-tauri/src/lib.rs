@@ -106,9 +106,21 @@ mod commands {
     /// is still being set up), so one numbered below the newest the core has seen is ignored.
     #[derive(Default)]
     pub struct Folders {
+        /// Counts the window's reloads. A reloaded window numbers its openings from the start again, so an opening
+        /// from before the reload, still being set up, is told apart by this rather than by its number.
+        generation: u64,
         /// The newest number an opening or closing has carried.
         newest: u64,
         open: Option<Opened>,
+    }
+
+    #[cfg(test)]
+    impl OpenFolder {
+        /// Whether the open folder's walk has been told to stop, if a folder is open.
+        pub fn stopping(&self) -> Option<bool> {
+            let folders = self.0.lock().expect("the folder's lock isn't poisoned");
+            folders.open.as_ref().map(|opened| opened.stop.load(Ordering::Relaxed))
+        }
     }
 
     /// The folder the front end last asked to open, by the number it gave the opening, and its walk and watchers
@@ -183,7 +195,12 @@ mod commands {
             Some(paths) => Startup { paths, reload: false },
             None => {
                 let _ = tauri::async_runtime::spawn_blocking(move || {
-                    let open = std::mem::take(&mut *folder_lock(&app)).open;
+                    let open = {
+                        let mut folders = folder_lock(&app);
+                        folders.generation += 1;
+                        folders.newest = 0;
+                        folders.open.take()
+                    };
                     if let Some(opened) = open {
                         opened.close();
                     }
@@ -531,21 +548,22 @@ mod commands {
     #[tauri::command]
     pub async fn open_folder<R: Runtime>(app: AppHandle<R>, path: PathBuf, id: u64) -> Result<bool, String> {
         tauri::async_runtime::spawn_blocking(move || {
-            {
+            let generation = {
                 let mut folders = folder_lock(&app);
                 if id < folders.newest {
                     // A newer opening or closing came first.
                     return Ok(false);
                 }
                 folders.newest = id;
-            }
+                folders.generation
+            };
             // A folder that isn't there, or can't be read, says so rather than looking empty.
             std::fs::read_dir(&path).map_err(|error| error.to_string())?;
             let stop = Arc::new(AtomicBool::new(false));
             let closed = Arc::new(AtomicBool::new(false));
             let replaced = {
                 let mut folders = folder_lock(&app);
-                if folders.newest != id {
+                if folders.generation != generation || folders.newest != id {
                     return Ok(false);
                 }
                 folders.open.replace(Opened {
@@ -557,6 +575,10 @@ mod commands {
             };
             if let Some(replaced) = replaced {
                 replaced.close();
+            }
+            // Stopping the folder before can wait on the disk, and a newer opening or closing may have come meanwhile.
+            if closed.load(Ordering::Relaxed) {
+                return Ok(false);
             }
             // Every way of opening a folder comes here, so here, once it's the newest, it becomes the most recent
             // (HOME-2.1). A session file that can't be written doesn't stop the folder opening.
@@ -596,7 +618,8 @@ mod commands {
             let mut watchers = Some((watcher, itself));
             {
                 let mut folders = folder_lock(&app);
-                if let Some(opened) = folders.open.as_mut().filter(|opened| opened.id == id) {
+                let current = folders.generation == generation;
+                if let Some(opened) = folders.open.as_mut().filter(|opened| current && opened.id == id) {
                     opened._watchers = watchers.take();
                 }
             }

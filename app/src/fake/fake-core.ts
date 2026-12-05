@@ -434,6 +434,7 @@ function answer(command: string, args: unknown): unknown {
             if (reload) {
                 openFolder = undefined;
                 newestOpening = 0;
+                watched.clear();
             }
             return { paths: reload ? [] : startup, reload };
         }
