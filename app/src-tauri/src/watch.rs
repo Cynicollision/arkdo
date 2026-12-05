@@ -16,6 +16,9 @@
 //! - On the Mac, only the document's folder: FSEvents reports that folder moving or going wherever above it the
 //!   change is (`kFSEventStreamCreateFlagWatchRoot`), and a watch on a folder high up would hand every change on the
 //!   disk to each document's watcher.
+//!
+//! On every system, while the document's folder isn't there, the nearest folder above it that is gets watched until
+//! it comes back.
 //! - Elsewhere, every folder up to the root.
 //!
 //! A watcher that missed changes, or failed, sets its watching up again and reports whether the document is there.
@@ -167,7 +170,8 @@ struct Chain {
 
 impl Chain {
     /// Watches the folders on the way to the path that are there now, from scratch, since a folder deleted and made
-    /// again has lost its watching.
+    /// again has lost its watching. While the path's own folder isn't there, the nearest folder above it that is gets
+    /// watched too, so the folder coming back is seen wherever the system stopped watching.
     fn rearm(&mut self) {
         let Some(debouncer) = self.debouncer.as_mut() else {
             return;
@@ -175,9 +179,17 @@ impl Chain {
         for folder in self.watched.drain(..) {
             let _ = debouncer.unwatch(&folder);
         }
-        for folder in &self.target.folders {
+        let mut wanted: Vec<&Path> = self.target.folders.iter().map(PathBuf::as_path).collect();
+        if let Some(own) = self.target.folders.first()
+            && !own.is_dir()
+            && let Some(nearest) = own.ancestors().find(|folder| folder.is_dir())
+            && !wanted.contains(&nearest)
+        {
+            wanted.push(nearest);
+        }
+        for folder in wanted {
             if folder.is_dir() && debouncer.watch(folder, RecursiveMode::NonRecursive).is_ok() {
-                self.watched.push(folder.clone());
+                self.watched.push(folder.to_path_buf());
             }
         }
     }
