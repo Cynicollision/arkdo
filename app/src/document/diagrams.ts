@@ -81,7 +81,10 @@ async function draw(source: string, theme: DiagramTheme): Promise<Drawing> {
     }
 }
 
-/** Attributes that load what they name. A link (`<a href>`) loads nothing, and is the document view's to follow. */
+/**
+ * Attributes that load what they name. A link (`<a href>`, or Mermaid's `xlink:href`) loads nothing, and is the
+ * document view's to follow.
+ */
 const LOADING = new Set(['href', 'src', 'srcset', 'poster', 'background', 'data']);
 
 /** A CSS value that may load something: an address, or an image function, other than one within the drawing. */
@@ -114,8 +117,25 @@ export function withoutWebAddresses(svg: string): string {
             }
         }
         if (element.localName === 'style') element.textContent = cleanStylesheet(element.textContent);
+        if (element.localName === 'a') plainLink(element);
     }
     return template.innerHTML;
+}
+
+const XLINK = 'http://www.w3.org/1999/xlink';
+
+/**
+ * Mermaid writes a node's link (`click A "other.md"`) as `xlink:href`, which the document view's `a[href]` doesn't
+ * find, so the link would navigate the window itself (APP-5.5). It becomes a plain `href`, and loses its `target`,
+ * since the document view follows every link itself.
+ */
+function plainLink(link: Element): void {
+    const address = link.getAttributeNS(XLINK, 'href');
+    if (address !== null) {
+        if (!link.hasAttribute('href')) link.setAttribute('href', address);
+        link.removeAttributeNS(XLINK, 'href');
+    }
+    link.removeAttribute('target');
 }
 
 /**
@@ -151,12 +171,16 @@ function cleanRules(owner: RuleOwner): void {
 /**
  * Most values are as the browser read them, escapes resolved. A custom property's, or one with `var()` in it, is kept
  * as written, where an escape (`\75rl(`) could hide an address, so any value with an escape is removed too.
+ * A shorthand with `var()` in it (`background: var(--c) url(…)`) isn't listed: only its parts are, and they read as
+ * empty until the variable is known. So the declarations are checked again as written, and if anything that could
+ * load is left, all of them go.
  */
 function cleanDeclarations(style: CSSStyleDeclaration): void {
     for (const property of [...style]) {
         const value = style.getPropertyValue(property);
         if (value.includes('\\') || LOADS.test(value)) style.removeProperty(property);
     }
+    if (style.cssText.includes('\\') || LOADS.test(style.cssText)) style.cssText = '';
 }
 
 /** What a placeholder in the page holds: its source, and once drawn, the drawing it shows and what it was drawn from. */
