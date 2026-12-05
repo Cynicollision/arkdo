@@ -7,18 +7,20 @@
     import { dropMessage, type DropMessage } from './lib/drop.ts';
     import DropOverlay from './lib/DropOverlay.svelte';
     import {
+        getSession,
         inspectPaths,
         onDocumentChanged,
         onDrag,
         onFolderChanged,
         onFolderScan,
         onMenu,
+        onOpenPaths,
         pickDocuments,
         pickFolder,
         setMenuState,
         setWindowTitle,
         showContextMenu,
-        startupPaths,
+        startup,
         type Theme,
         type Width,
     } from './lib/core.ts';
@@ -34,7 +36,7 @@
 
     const windowState = new WindowState(new Settings());
     /** Why the window couldn't start, if it couldn't. */
-    let failed = $state<string>();
+    let coreFailed = $state<string>();
 
     /** The file dialog is open, so asking again (the menu and its shortcut both, say) opens no second one. */
     let picking = false;
@@ -363,11 +365,57 @@
             .catch((error: unknown) => `Your settings couldn't be read (${String(error)}), so the defaults are used.`);
     }
 
+    /** Why the last session couldn't be read, until it's dismissed (HOME-3.6). */
+    let sessionNote = $state<string>();
+
+    /** How often the session is saved while it changes, which is as much of it as a crash can lose (APP-4.5). */
+    const SAVE_EVERY = 1000;
+
+    /**
+     * Starts the window: the settings first, then the last session, brought back if **Reopen last session at startup**
+     * is on, or always after **Reload Window** (HOME-3.2, APP-4.4), unless it was emptied before Arkdo quit. Then what
+     * the app was started with opens, a folder replacing the session's without asking (HOME-3.3). From then on the
+     * session is saved as it changes.
+     */
+    async function begin(): Promise<void> {
+        await loadSettings();
+        const { paths, reload } = await startup();
+        const last = await getSession().catch((error: unknown) => ({
+            session: null,
+            endedEmpty: false,
+            note: `Your last session couldn't be read (${String(error)}).`,
+        }));
+        sessionNote = last.note ?? undefined;
+        if (last.session && !last.endedEmpty && (reload || windowState.settings.reopenSession)) {
+            await windowState.restore(last.session);
+        }
+        await windowState.open(paths, 'replace');
+    }
+
+    /** An unexpected error outside the interface's own drawing, until it's dismissed (APP-4.4). */
+    let unexpected = $state<string>();
+
+    function windowError(event: ErrorEvent): void {
+        unexpected = String(event.error ?? event.message);
+    }
+
+    function unhandledRejection(event: PromiseRejectionEvent): void {
+        unexpected = String(event.reason);
+    }
+
+    /** **Reload Window**: starts the window again, which brings back the session as last saved (APP-4.4). */
+    function reloadWindow(): void {
+        window.location.reload();
+    }
+
     onMount(() => {
         // Passive by default, which would let the webview zoom the whole window too.
         window.addEventListener('wheel', wheel, { passive: false });
+        window.addEventListener('error', windowError);
+        window.addEventListener('unhandledrejection', unhandledRejection);
         let unmounted = false;
         let stops: (() => void)[] = [];
+        let saving: ReturnType<typeof setInterval> | undefined;
         Promise.all([
             onDocumentChanged((change) => void windowState.changed(change)),
             onMenu(run),
@@ -381,16 +429,25 @@
             }),
             onFolderScan((scan) => windowState.scanned(scan)),
             onFolderChanged((change) => windowState.folderChanged(change)),
+            // A second Arkdo's paths open here, asking as a drop does (FILE-1.2, FILE-3.3).
+            onOpenPaths((paths) => void windowState.open(paths)),
         ])
-            .then((unlisten) => {
+            .then(async (unlisten) => {
                 stops = unlisten;
-                if (unmounted) stops.forEach((stop) => stop());
-                else return loadSettings().then(() => startupPaths().then((paths) => windowState.open(paths)));
+                if (unmounted) {
+                    stops.forEach((stop) => stop());
+                    return;
+                }
+                await begin();
+                if (!unmounted) saving = setInterval(() => void windowState.saveSession(), SAVE_EVERY);
             })
-            .catch((error: unknown) => (failed = String(error)));
+            .catch((error: unknown) => (coreFailed = String(error)));
         return () => {
             window.removeEventListener('wheel', wheel);
+            window.removeEventListener('error', windowError);
+            window.removeEventListener('unhandledrejection', unhandledRejection);
             unmounted = true;
+            clearInterval(saving);
             stops.forEach((stop) => stop());
         };
     });
@@ -437,114 +494,135 @@
     onmouseup={mouseup}
 />
 
-<div class="window">
-    {#if failed !== undefined}
-        <Bar kind="danger" message={`The app's core didn't answer: ${failed}`} />
-    {/if}
-    {#if settingsNote !== undefined}
-        <Bar kind="warn" message={settingsNote} dismiss={() => (settingsNote = undefined)} />
-    {/if}
-    {#if windowState.notice !== undefined}
-        <Bar kind="info" message={windowState.notice} dismiss={() => (windowState.notice = undefined)} />
-    {/if}
-    {#if windowState.folder || windowState.active}
-        <div class="main">
-            {#if windowState.folder && sidebarShown}
-                <Sidebar
-                    folder={windowState.folder}
-                    active={windowState.document?.path}
-                    width={windowState.settings.sidebarWidth}
-                    onopen={(path) => void windowState.openDocument(path)}
-                    onstop={() => void windowState.stopScan()}
-                    onrescan={() => void windowState.rescan()}
-                    onclose={() => void windowState.closeFolder()}
-                    onrowmenu={(row) => {
-                        windowState.menuRow = row;
-                        void showContextMenu({ kind: 'treeRow', document: row.kind === 'document' }).catch(
-                            () => undefined,
-                        );
-                    }}
-                    onfoldermenu={(x, y) => void showContextMenu({ kind: 'folderMenu', x, y }).catch(() => undefined)}
-                    onresize={(width) => void windowState.setSidebarWidth(width)}
-                    onappmenu={menuButton ? appMenu : undefined}
+<svelte:boundary>
+    <div class="window">
+        {#if coreFailed !== undefined}
+            <Bar kind="danger" message={`The app's core didn't answer: ${coreFailed}`} />
+        {/if}
+        {#if unexpected !== undefined}
+            <Bar
+                kind="danger"
+                message={`Something went wrong: ${unexpected}`}
+                actions={[{ label: 'Reload Window', run: reloadWindow }]}
+                dismiss={() => (unexpected = undefined)}
+            />
+        {/if}
+        {#if settingsNote !== undefined}
+            <Bar kind="warn" message={settingsNote} dismiss={() => (settingsNote = undefined)} />
+        {/if}
+        {#if sessionNote !== undefined}
+            <Bar kind="warn" message={sessionNote} dismiss={() => (sessionNote = undefined)} />
+        {/if}
+        {#if windowState.notice !== undefined}
+            <Bar kind="info" message={windowState.notice} dismiss={() => (windowState.notice = undefined)} />
+        {/if}
+        {#if windowState.folder || windowState.active}
+            <div class="main">
+                {#if windowState.folder && sidebarShown}
+                    <Sidebar
+                        folder={windowState.folder}
+                        active={windowState.document?.path}
+                        width={windowState.settings.sidebarWidth}
+                        onopen={(path) => void windowState.openDocument(path)}
+                        onstop={() => void windowState.stopScan()}
+                        onrescan={() => void windowState.rescan()}
+                        onclose={() => void windowState.closeFolder()}
+                        onrowmenu={(row) => {
+                            windowState.menuRow = row;
+                            void showContextMenu({ kind: 'treeRow', document: row.kind === 'document' }).catch(
+                                () => undefined,
+                            );
+                        }}
+                        onfoldermenu={(x, y) =>
+                            void showContextMenu({ kind: 'folderMenu', x, y }).catch(() => undefined)}
+                        onresize={(width) => void windowState.setSidebarWidth(width)}
+                        onappmenu={menuButton ? appMenu : undefined}
+                    />
+                {/if}
+                <div class="document-area">
+                    {#if dragged}
+                        <DropOverlay drop={dragged} />
+                    {/if}
+                    {#if windowState.active}
+                        <TabRows
+                            tabs={windowState.tabs}
+                            active={windowState.active}
+                            onactivate={(tab) => windowState.activate(tab)}
+                            onclose={(tab) => windowState.closeTab(tab)}
+                            onmove={(tab, pinned, index) => windowState.move(tab, pinned, index)}
+                            onmenu={tabMenu}
+                            onlist={tabList}
+                        />
+                    {/if}
+                    {#if windowState.active && windowState.document}
+                        {#key windowState.document}
+                            <DocumentView
+                                document={windowState.document}
+                                place={windowState.active.place}
+                                oncapture={(reader, gone) => {
+                                    if (reader) windowState.reader = reader;
+                                    else if (windowState.reader === gone) windowState.reader = undefined;
+                                }}
+                                onclose={() => windowState.closeTab()}
+                                onfollow={(target) => void windowState.follow(target)}
+                                onheading={(id) => windowState.goToHeading(id)}
+                                onwebimages={(value) => void windowState.setWebImages(value)}
+                                zoom={windowState.settings.zoom}
+                                width={windowState.settings.width}
+                                theme={shownTheme}
+                                onhover={(address) => (windowState.hoveredLink = address)}
+                                oncontextmenu={({ link, selection, diagram }) => {
+                                    windowState.menuLink = link;
+                                    windowState.menuDiagram = diagram;
+                                    void showContextMenu({
+                                        kind: 'document',
+                                        selection,
+                                        link: link !== undefined,
+                                        diagram: diagram !== undefined,
+                                    }).catch(() => undefined);
+                                }}
+                            />
+                        {/key}
+                    {/if}
+                </div>
+            </div>
+            {#if windowState.document || (menuButton && !sidebarShown)}
+                <StatusBar
+                    path={windowState.document?.path}
+                    link={windowState.hoveredLink}
+                    zoom={windowState.settings.zoom}
+                    oncopy={() => copyText(windowState.document?.path ?? '')}
+                    onpathmenu={() =>
+                        void showContextMenu({
+                            kind: 'path',
+                            relative: windowState.relativePath(windowState.document?.path ?? '') !== undefined,
+                        }).catch(() => undefined)}
+                    onresetzoom={() => void windowState.zoom(undefined)}
+                    onappmenu={menuButton && !sidebarShown ? appMenu : undefined}
                 />
             {/if}
-            <div class="document-area">
+        {:else}
+            <!-- Home takes this place in M01 T8. -->
+            <main class="nothing-open">
+                {#if menuButton}
+                    <div class="home-menu"><MenuButton onopen={appMenu} /></div>
+                {/if}
                 {#if dragged}
                     <DropOverlay drop={dragged} />
                 {/if}
-                {#if windowState.active}
-                    <TabRows
-                        tabs={windowState.tabs}
-                        active={windowState.active}
-                        onactivate={(tab) => windowState.activate(tab)}
-                        onclose={(tab) => windowState.closeTab(tab)}
-                        onmove={(tab, pinned, index) => windowState.move(tab, pinned, index)}
-                        onmenu={tabMenu}
-                        onlist={tabList}
-                    />
-                {/if}
-                {#if windowState.active && windowState.document}
-                    {#key windowState.document}
-                        <DocumentView
-                            document={windowState.document}
-                            place={windowState.active.place}
-                            oncapture={(reader, gone) => {
-                                if (reader) windowState.reader = reader;
-                                else if (windowState.reader === gone) windowState.reader = undefined;
-                            }}
-                            onclose={() => windowState.closeTab()}
-                            onfollow={(target) => void windowState.follow(target)}
-                            onheading={(id) => windowState.goToHeading(id)}
-                            onwebimages={(value) => void windowState.setWebImages(value)}
-                            zoom={windowState.settings.zoom}
-                            width={windowState.settings.width}
-                            theme={shownTheme}
-                            onhover={(address) => (windowState.hoveredLink = address)}
-                            oncontextmenu={({ link, selection, diagram }) => {
-                                windowState.menuLink = link;
-                                windowState.menuDiagram = diagram;
-                                void showContextMenu({
-                                    kind: 'document',
-                                    selection,
-                                    link: link !== undefined,
-                                    diagram: diagram !== undefined,
-                                }).catch(() => undefined);
-                            }}
-                        />
-                    {/key}
-                {/if}
-            </div>
-        </div>
-        {#if windowState.document || (menuButton && !sidebarShown)}
-            <StatusBar
-                path={windowState.document?.path}
-                link={windowState.hoveredLink}
-                zoom={windowState.settings.zoom}
-                oncopy={() => copyText(windowState.document?.path ?? '')}
-                onpathmenu={() =>
-                    void showContextMenu({
-                        kind: 'path',
-                        relative: windowState.relativePath(windowState.document?.path ?? '') !== undefined,
-                    }).catch(() => undefined)}
-                onresetzoom={() => void windowState.zoom(undefined)}
-                onappmenu={menuButton && !sidebarShown ? appMenu : undefined}
-            />
+                <button type="button" class="primary" onclick={() => void openFile()}>Open File…</button>
+                <p class="hint">Or drop a document anywhere in the window.</p>
+            </main>
         {/if}
-    {:else}
-        <!-- Home takes this place in M01 T8. -->
-        <main class="nothing-open">
-            {#if menuButton}
-                <div class="home-menu"><MenuButton onopen={appMenu} /></div>
-            {/if}
-            {#if dragged}
-                <DropOverlay drop={dragged} />
-            {/if}
-            <button type="button" class="primary" onclick={() => void openFile()}>Open File…</button>
-            <p class="hint">Or drop a document anywhere in the window.</p>
+    </div>
+    {#snippet failed(error)}
+        <!-- The interface couldn't be drawn, so it's replaced by this until the window starts again (APP-4.4). -->
+        <main class="nothing-open" role="alert">
+            <p>Something went wrong in Arkdo's window: {String(error)}</p>
+            <button type="button" class="primary" onclick={reloadWindow}>Reload Window</button>
         </main>
-    {/if}
-</div>
+    {/snippet}
+</svelte:boundary>
 
 <style>
     .window {

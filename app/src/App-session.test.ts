@@ -1,0 +1,154 @@
+import { clearMocks } from '@tauri-apps/api/mocks';
+import { afterEach, expect, test } from 'vitest';
+import { cleanup, render } from 'vitest-browser-svelte';
+import App from './App.svelte';
+import {
+    chooseFakeMenuItem,
+    fakeFolderQuestions,
+    fakeFolderSession,
+    fakeOpenFolder,
+    fakeSession,
+    fakeStarted,
+    installFakeCore,
+    openFakePaths,
+    type FakeCoreOptions,
+} from './fake/fake-core.ts';
+import type { Session } from './lib/core.ts';
+
+// The app stops listening to the core as it's unmounted, so it goes before the fake core does.
+afterEach(() => {
+    cleanup();
+    clearMocks();
+});
+
+const repo = 'C:\\repo';
+const other = 'C:\\other';
+const files = {
+    [`${repo}\\README.md`]: '# Readme',
+    [`${repo}\\docs\\guide.md`]: '# Guide',
+    [`${other}\\index.md`]: '# Other',
+    'C:\\loose.md': '# Loose',
+};
+
+const last: Session = {
+    folder: repo,
+    tabs: [
+        { path: `${repo}\\docs\\guide.md`, pinned: true },
+        { path: `${repo}\\README.md`, pinned: false },
+        { path: 'C:\\loose.md', pinned: false },
+    ],
+    active: 1,
+    expanded: ['docs'],
+};
+
+async function started(options: FakeCoreOptions = {}) {
+    installFakeCore({ files, ...options });
+    const screen = await render(App);
+    screen.container.style.height = '500px';
+    await expect.poll(fakeStarted).toBe(true);
+    return screen;
+}
+
+function tabNames(): string[] {
+    return [...document.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent.trim());
+}
+
+function rows(): string[] {
+    return [...document.querySelectorAll('[role="treeitem"]')].map((row) => row.textContent.trim());
+}
+
+test('HOME-3.2 TAB-2.6 TREE-1.6 starting with nothing to open brings back the last session', async () => {
+    const screen = await started({ session: last });
+    await expect.element(screen.getByRole('heading', { name: 'Readme' })).toBeVisible();
+    expect(tabNames()).toEqual(['guide.md', 'README.md', 'loose.md']);
+    expect(document.querySelector('[role="tab"][aria-selected="true"]')?.textContent.trim()).toBe('README.md');
+    expect(fakeOpenFolder()).toBe(repo);
+    await expect.poll(rows).toEqual(['docs', 'guide.md', 'README.md']);
+    expect(fakeFolderQuestions()).toEqual([]);
+});
+
+test('HOME-3.2 tabs whose files are gone are left out, with a note saying how many', async () => {
+    const session = { ...last, tabs: [...last.tabs, { path: 'C:\\gone.md', pinned: false }] };
+    const screen = await started({ session });
+    await expect.element(screen.getByText('1 tab was left out, since its file no longer exists.')).toBeVisible();
+    expect(tabNames()).toEqual(['guide.md', 'README.md', 'loose.md']);
+});
+
+test('HOME-3.2 PREF-2.1 with Reopen last session at startup off, the last session stays put', async () => {
+    const screen = await started({ session: last, settings: { reopenSession: false } });
+    await expect.element(screen.getByRole('button', { name: 'Open File…' })).toBeVisible();
+    expect(tabNames()).toEqual([]);
+});
+
+test('HOME-3.2 a window emptied before Arkdo quit starts with nothing open, keeping the last session', async () => {
+    const screen = await started({ session: last, endedEmpty: true });
+    await expect.element(screen.getByRole('button', { name: 'Open File…' })).toBeVisible();
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    expect(fakeSession()).toMatchObject({ session: last, endedEmpty: true });
+});
+
+test('HOME-3.3 starting to open a folder brings back the session first, then replaces its folder without asking', async () => {
+    const screen = await started({ session: last, startupPaths: [other, 'C:\\loose.md'] });
+    await expect.poll(fakeOpenFolder).toBe(other);
+    expect(fakeFolderQuestions()).toEqual([]);
+    await expect.element(screen.getByRole('heading', { name: 'Loose' })).toBeVisible();
+    // The session's folder closed with its tabs, and the document outside it stayed.
+    expect(tabNames()).toEqual(['loose.md']);
+});
+
+test('HOME-3.1 APP-4.5 the session is saved as it changes', async () => {
+    const screen = await started({ startupPaths: [repo, 'C:\\loose.md'] });
+    await expect.element(screen.getByRole('heading', { name: 'Loose' })).toBeVisible();
+    await expect
+        .poll(() => fakeSession().session, { timeout: 3000 })
+        .toMatchObject({
+            folder: repo,
+            tabs: [{ path: 'C:\\loose.md', pinned: false }],
+            active: 0,
+        });
+    await screen.getByRole('treeitem', { name: 'README.md' }).click();
+    await expect.poll(() => fakeSession().session?.tabs.length, { timeout: 3000 }).toBe(2);
+});
+
+test('HOME-3.4 FILE-2.3 a folder closed keeps its session, which comes back when it opens again', async () => {
+    const screen = await started({ startupPaths: [repo], pickFolder: repo });
+    await screen.getByRole('treeitem', { name: 'docs' }).click();
+    await screen.getByRole('treeitem', { name: 'guide.md' }).click();
+    await expect.element(screen.getByRole('heading', { name: 'Guide' })).toBeVisible();
+    await chooseFakeMenuItem('close-folder');
+    await expect.element(screen.getByRole('button', { name: 'Open File…' })).toBeVisible();
+    expect(fakeFolderSession(repo)).toMatchObject({
+        tabs: [{ path: `${repo}\\docs\\guide.md` }],
+        active: 0,
+        expanded: ['docs'],
+    });
+    await chooseFakeMenuItem('open-folder');
+    await expect.element(screen.getByRole('heading', { name: 'Guide' })).toBeVisible();
+    await expect.poll(rows).toEqual(['docs', 'guide.md', 'README.md']);
+});
+
+test('APP-4.4 a reloaded window brings back the session as it was, whatever the setting', async () => {
+    const first = await started({ startupPaths: ['C:\\loose.md'], settings: { reopenSession: false } });
+    await expect.element(first.getByRole('heading', { name: 'Loose' })).toBeVisible();
+    await expect.poll(() => fakeSession().session?.tabs.length, { timeout: 3000 }).toBe(1);
+    cleanup();
+    // The fake core keeps going, as the real one does while its window reloads.
+    const again = await render(App);
+    await expect.element(again.getByRole('heading', { name: 'Loose' })).toBeVisible();
+    expect(tabNames()).toEqual(['loose.md']);
+});
+
+test('FILE-1.2 FILE-3.3 a second Arkdo’s paths open in this window, asking before replacing the folder', async () => {
+    const screen = await started({ startupPaths: [repo] });
+    await expect.poll(fakeOpenFolder).toBe(repo);
+    await openFakePaths(['C:\\loose.md', other]);
+    await expect.element(screen.getByRole('heading', { name: 'Loose' })).toBeVisible();
+    await expect.poll(fakeOpenFolder).toBe(other);
+    expect(fakeFolderQuestions()).toEqual([{ path: other, current: repo }]);
+});
+
+test('HOME-3.6 a session file that couldn’t be read says so, and nothing is brought back', async () => {
+    const screen = await started({ sessionNote: 'Your last session couldn’t be read, so it was set aside.' });
+    await expect.element(screen.getByText('Your last session couldn’t be read, so it was set aside.')).toBeVisible();
+    expect(tabNames()).toEqual([]);
+});

@@ -218,3 +218,50 @@ test('PREF-3.1 the note about settings that couldn’t be read is given once', a
     expect(await new Settings().load()).toBe('Your settings couldn’t be read.');
     expect(await new Settings().load()).toBeUndefined();
 });
+
+test('HOME-3.1 the session keeps the tabs in order with their pins and places, and the active one', async () => {
+    const [a, b] = ['C:\\docs\\a.md', 'C:\\docs\\b.md'];
+    installFakeCore({ files: { [a]: '# A', [b]: '# B' } });
+    const state = new WindowState();
+    await state.open([a, b]);
+    const place = { line: 3, tag: 'p', text: 'Hello', offset: -2, height: 20 };
+    const [first] = state.tabs;
+    if (first) {
+        state.pin(first);
+        first.place = place;
+    }
+    expect(state.session()).toEqual({
+        folder: null,
+        tabs: [
+            { path: a, pinned: true, place },
+            { path: b, pinned: false },
+        ],
+        active: 1,
+        expanded: [],
+    });
+    expect(state.folderSession()).toBeNull();
+});
+
+test('HOME-3.2 a session brought back returns each tab to its place, and ignores a place it can’t read', async () => {
+    const [a, b] = ['C:\\docs\\a.md', 'C:\\docs\\b.md'];
+    installFakeCore({ files: { [a]: '# A', [b]: '# B' } });
+    const state = new WindowState();
+    const place = { line: 3, tag: 'p', text: 'Hello', offset: -2, height: 20 };
+    await state.restore({
+        folder: null,
+        tabs: [
+            { path: a, pinned: false, place },
+            { path: b, pinned: true, place: { line: 'three' } },
+        ],
+        active: 0,
+        expanded: [],
+    });
+    expect(state.tabs.map((tab) => [tab.document.path, tab.pinned, tab.place])).toEqual([
+        [b, true, undefined],
+        [a, false, place],
+    ]);
+    expect(state.active?.document.path).toBe(a);
+    // Only the tab shown is read now; the other is read when it's shown (VIEW-5.4).
+    await expect.poll(() => state.active?.document.shown?.kind).toBe('rendered');
+    expect(state.tabs[0]?.document.shown).toBeUndefined();
+});

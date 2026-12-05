@@ -39,6 +39,8 @@ export class Settings {
     sidebar = $state(true);
     /** The sidebar's width, in pixels (TREE-2.6). */
     sidebarWidth = $state(SIDEBAR_DEFAULT);
+    /** **Reopen last session at startup** (PREF-2.1, HOME-3.2). */
+    reopenSession = $state(true);
 
     /** Reads the stored settings. Resolves to a note if the file couldn't be read and the defaults are used (PREF-3.1). */
     async load(): Promise<string | undefined> {
@@ -49,6 +51,7 @@ export class Settings {
         this.zoom = settings.zoom;
         this.sidebar = settings.sidebar;
         this.sidebarWidth = settings.sidebarWidth;
+        this.reopenSession = settings.reopenSession;
         return note ?? undefined;
     }
 

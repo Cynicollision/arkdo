@@ -8,6 +8,7 @@ mod folder;
 mod links;
 mod menu;
 mod paths;
+mod session;
 mod settings;
 mod watch;
 
@@ -42,6 +43,9 @@ pub mod events {
     /// Something changed in the open folder, or the folder itself went or came back. Its payload is
     /// [`crate::commands::FolderChanged`].
     pub const FOLDER_CHANGED: &str = "folder-changed";
+    /// Arkdo was started again while running, to open these paths in this window (FILE-1.2). Its payload is the
+    /// paths, made absolute.
+    pub const OPEN_PATHS: &str = "open-paths";
 }
 
 mod commands {
@@ -50,6 +54,7 @@ mod commands {
     use crate::folder::{self, Changes, FolderWatcher, Found, ScanEnd};
     use crate::links::{self, ImageAccess};
     use crate::paths::{self, InspectedPath};
+    use crate::session::{self, LastSession, Session};
     use crate::settings::{self, Settings, SettingsChange};
     use crate::watch::{FileWatcher, watch_file};
     use serde::Serialize;
@@ -61,8 +66,11 @@ mod commands {
     use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
     use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
-    /// The paths the app was started with (FILE-1.3).
-    pub struct StartupPaths(pub Vec<PathBuf>);
+    /// The paths the app was started with (FILE-1.3), until the window takes them.
+    pub struct StartupPaths(pub Mutex<Option<Vec<PathBuf>>>);
+
+    /// The session file, read once at startup (HOME-3).
+    pub struct SessionStore(pub Mutex<session::Store>);
 
     /// The watchers of the documents open in the window, by the path the front end gave.
     #[derive(Default)]
@@ -125,9 +133,23 @@ mod commands {
         super::app_info()
     }
 
+    /// How the window is starting: with the paths the app was started with, the first time; or, every time after,
+    /// with none, since the window was reloaded (APP-4.4) and the session already holds what they opened.
+    #[derive(Debug, Clone, Serialize)]
+    pub struct Startup {
+        pub paths: Vec<PathBuf>,
+        pub reload: bool,
+    }
+
     #[tauri::command]
-    pub fn startup_paths(startup: State<'_, StartupPaths>) -> Vec<PathBuf> {
-        startup.0.clone()
+    pub fn startup(startup: State<'_, StartupPaths>) -> Startup {
+        match startup.0.lock().expect("the startup paths' lock isn't poisoned").take() {
+            Some(paths) => Startup { paths, reload: false },
+            None => Startup {
+                paths: Vec::new(),
+                reload: true,
+            },
+        }
     }
 
     #[tauri::command]
@@ -237,6 +259,54 @@ mod commands {
         .map_err(|error| error.to_string())?
     }
 
+    /// The last session, and a note if the session file couldn't be read, said the first time it's asked for
+    /// (HOME-3.6).
+    #[derive(Debug, Clone, Serialize)]
+    pub struct LoadedSession {
+        #[serde(flatten)]
+        pub last: LastSession,
+        pub note: Option<String>,
+    }
+
+    #[tauri::command]
+    pub fn get_session(store: State<'_, SessionStore>) -> LoadedSession {
+        let mut store = store.0.lock().expect("the session's lock isn't poisoned");
+        LoadedSession {
+            last: store.last(),
+            note: store.take_note(),
+        }
+    }
+
+    /// Keeps the window's session, and the open folder's own (HOME-3.1, HOME-3.4), off the main thread (APP-4.1).
+    #[tauri::command]
+    pub async fn save_session(app: AppHandle, window: Session, folder: Option<Session>) -> Result<(), String> {
+        tauri::async_runtime::spawn_blocking(move || {
+            session_lock(&app)
+                .save(window, folder)
+                .map_err(|error| error.to_string())
+        })
+        .await
+        .map_err(|error| error.to_string())?
+    }
+
+    /// A recent folder's own session, to bring back as it opens (HOME-3.4, FILE-4.2).
+    #[tauri::command]
+    pub fn folder_session(store: State<'_, SessionStore>, path: PathBuf) -> Option<Session> {
+        store
+            .0
+            .lock()
+            .expect("the session's lock isn't poisoned")
+            .folder_session(&path)
+    }
+
+    fn session_lock(app: &AppHandle) -> MutexGuard<'_, session::Store> {
+        app.state::<SessionStore>()
+            .inner()
+            .0
+            .lock()
+            .expect("the session's lock isn't poisoned")
+    }
+
     /// What the menu bar's greyed-out items depend on: a document open, several tabs, a closed tab (FILE-7.1, TAB-4).
     #[tauri::command]
     pub fn set_menu_state(app: AppHandle, state: crate::menu::MenuState) {
@@ -295,6 +365,9 @@ mod commands {
         tauri::async_runtime::spawn_blocking(move || {
             // A folder that isn't there, or can't be read, says so rather than looking empty.
             std::fs::read_dir(&path).map_err(|error| error.to_string())?;
+            // Every way of opening a folder comes here, so here it becomes the most recent (HOME-2.1). A session file
+            // that can't be written doesn't stop the folder opening.
+            let _ = session_lock(&app).note_folder(&path);
             let stop = Arc::new(AtomicBool::new(false));
             let closed = Arc::new(AtomicBool::new(false));
             let replaced = folder_lock(&app).replace(Opened {
@@ -487,14 +560,18 @@ pub fn run() {
     let current_dir = std::env::current_dir().unwrap_or_default();
     let startup = paths::command_line_paths(std::env::args_os(), &current_dir);
     tauri::Builder::default()
+        // First, so a second Arkdo hands its paths over before it sets anything else up (FILE-1.2).
+        .plugin(tauri_plugin_single_instance::init(forward_paths))
         .plugin(tauri_plugin_dialog::init())
-        .manage(commands::StartupPaths(startup))
+        .manage(commands::StartupPaths(Mutex::new(Some(startup))))
         .manage(commands::Watchers::default())
         .manage(commands::OpenFolder::default())
         .setup(|app| {
             let store = settings::Store::load(app.path().app_config_dir()?.join("settings.json"));
             let settings = store.settings();
             app.manage(commands::SettingsStore(Mutex::new(store)));
+            let session = session::Store::load(app.path().app_config_dir()?.join("session.json"));
+            app.manage(commands::SessionStore(Mutex::new(session)));
             menu::install(app.handle(), &settings)?;
             open_main_window(app, &settings)?;
             Ok(())
@@ -502,7 +579,7 @@ pub fn run() {
         .on_menu_event(menu::handle)
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
-            commands::startup_paths,
+            commands::startup,
             commands::inspect_paths,
             commands::read_document,
             commands::watch_document,
@@ -510,6 +587,9 @@ pub fn run() {
             commands::pick_documents,
             commands::get_settings,
             commands::update_settings,
+            commands::get_session,
+            commands::save_session,
+            commands::folder_session,
             commands::open_link,
             commands::reveal_path,
             commands::allow_images,
@@ -523,6 +603,21 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("failed to run Arkdo");
+}
+
+/// Arkdo was started again while running: the paths it was given open in this window, which comes to the front
+/// (FILE-1.2), even when they're already open (FILE-4.3).
+fn forward_paths(app: &tauri::AppHandle, args: Vec<String>, current_dir: String) {
+    use tauri::Emitter;
+    let paths = paths::command_line_paths(args.into_iter().map(Into::into), std::path::Path::new(&current_dir));
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+    if !paths.is_empty() {
+        let _ = app.emit(events::OPEN_PATHS, paths);
+    }
 }
 
 /// Opens the main window from its configuration, which doesn't create it itself (`create: false`), so it can be

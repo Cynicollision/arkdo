@@ -1,0 +1,369 @@
+//! The window's session and the recent folders, stored as `session.json` in the app's config folder (HOME). Like the
+//! settings, the file carries a version number and keeps fields this version doesn't know, and one that can't be read
+//! is set aside, so the app starts as if there were no last session (HOME-3.6).
+//!
+//! The front end sends the session as it changes (APP-4.5). The last one that wasn't empty is kept as the last session
+//! (HOME-3.2), and each recent folder keeps its own (HOME-3.4).
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use std::fs;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+
+/// The version of the session file this Arkdo writes.
+pub const VERSION: u64 = 1;
+
+/// Where a session file that couldn't be read is moved to, beside it.
+pub const SET_ASIDE: &str = "session.unreadable.json";
+
+/// How many recent folders are kept, each with its session (HOME-2.2, HOME-3.4).
+pub const RECENT_FOLDERS: usize = 10;
+
+/// A tab as the session keeps it: its document, whether it's pinned, and the reader's place in it, which only the
+/// front end reads.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedTab {
+    pub path: PathBuf,
+    #[serde(default)]
+    pub pinned: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<Value>,
+}
+
+/// What a window has open (HOME-3.1), or a folder's own session (HOME-3.4), whose tabs are the ones inside it: the
+/// folder, the tabs in order, the active tab by its place in them, and the tree's expanded folders by their keys.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Session {
+    #[serde(default)]
+    pub folder: Option<PathBuf>,
+    #[serde(default)]
+    pub tabs: Vec<SavedTab>,
+    #[serde(default)]
+    pub active: Option<usize>,
+    #[serde(default)]
+    pub expanded: Vec<String>,
+}
+
+impl Session {
+    /// No folder and no tab: what's never kept as the last session (HOME-3.2).
+    pub fn is_empty(&self) -> bool {
+        self.folder.is_none() && self.tabs.is_empty()
+    }
+}
+
+/// The last session that wasn't empty, and whether the window has been emptied since (HOME-3.2).
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LastSession {
+    pub session: Option<Session>,
+    pub ended_empty: bool,
+}
+
+/// The session file, as read, with everything in it.
+#[derive(Debug)]
+pub struct Store {
+    path: PathBuf,
+    stored: Map<String, Value>,
+    /// What went wrong reading the file, said once.
+    note: Option<String>,
+}
+
+impl Store {
+    /// Reads the session file at `path`. Nothing there is no session. A file that isn't a session object is moved to
+    /// [`SET_ASIDE`], and one that can't be read is left alone; either way there's no last session, with a note.
+    pub fn load(path: PathBuf) -> Store {
+        let (stored, note) = match fs::read(&path) {
+            Err(error) if error.kind() == ErrorKind::NotFound => (Map::new(), None),
+            Err(error) => (
+                Map::new(),
+                Some(format!("Your last session couldn't be read ({error}).")),
+            ),
+            Ok(bytes) => match serde_json::from_slice::<Value>(&bytes) {
+                Ok(Value::Object(stored)) => (stored, None),
+                _ => (Map::new(), Some(set_aside(&path))),
+            },
+        };
+        Store { path, stored, note }
+    }
+
+    /// The note about a file that couldn't be read, the first time it's asked for.
+    pub fn take_note(&mut self) -> Option<String> {
+        self.note.take()
+    }
+
+    /// The last session, or none if what's stored isn't one.
+    pub fn last(&self) -> LastSession {
+        LastSession {
+            session: self.stored.get("last").and_then(read_session),
+            ended_empty: self.stored.get("endedEmpty").and_then(Value::as_bool).unwrap_or(false),
+        }
+    }
+
+    /// Keeps the window's session, and the open folder's own if `folder` is one of the recent folders. An empty window
+    /// keeps the last session, noting only that it ended empty (HOME-3.2). The file is written only if this changed it.
+    pub fn save(&mut self, window: Session, folder: Option<Session>) -> std::io::Result<()> {
+        let before = self.stored.clone();
+        if window.is_empty() {
+            self.stored.insert("endedEmpty".into(), true.into());
+        } else {
+            self.stored.insert("last".into(), serde_json::to_value(window)?);
+            self.stored.insert("endedEmpty".into(), false.into());
+        }
+        if let Some(folder) = folder
+            && let Some(path) = folder.folder.clone()
+        {
+            let mut recents = self.recent_folders();
+            if let Some(entry) = recents.iter_mut().find(|entry| same_entry(entry, &path)) {
+                if let Value::Object(entry) = entry {
+                    entry.insert("session".into(), serde_json::to_value(folder)?);
+                }
+                self.stored.insert("recentFolders".into(), Value::Array(recents));
+            }
+        }
+        if self.stored == before {
+            return Ok(());
+        }
+        self.write()
+    }
+
+    /// Puts a folder just opened at the top of the recent folders, keeping its session, and drops the oldest past
+    /// [`RECENT_FOLDERS`] (HOME-2.1, HOME-2.2).
+    pub fn note_folder(&mut self, path: &Path) -> std::io::Result<()> {
+        let mut recents = self.recent_folders();
+        let entry = match recents.iter().position(|entry| same_entry(entry, path)) {
+            Some(index) => {
+                if index == 0 {
+                    return Ok(());
+                }
+                recents.remove(index)
+            }
+            None => {
+                let mut entry = Map::new();
+                entry.insert("path".into(), serde_json::to_value(path)?);
+                Value::Object(entry)
+            }
+        };
+        recents.insert(0, entry);
+        recents.truncate(RECENT_FOLDERS);
+        self.stored.insert("recentFolders".into(), Value::Array(recents));
+        self.write()
+    }
+
+    /// A recent folder's own session (HOME-3.4), if it has one.
+    pub fn folder_session(&self, path: &Path) -> Option<Session> {
+        self.recent_folders()
+            .iter()
+            .find(|entry| same_entry(entry, path))
+            .and_then(|entry| entry.get("session"))
+            .and_then(read_session)
+    }
+
+    /// The recent folders as stored, leaving out any entry without a path.
+    fn recent_folders(&self) -> Vec<Value> {
+        match self.stored.get("recentFolders") {
+            Some(Value::Array(entries)) => entries
+                .iter()
+                .filter(|entry| entry_path(entry).is_some())
+                .cloned()
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    fn write(&mut self) -> std::io::Result<()> {
+        // A newer Arkdo's version number stays, since its other fields are still there.
+        let version = self
+            .stored
+            .get("version")
+            .and_then(Value::as_u64)
+            .unwrap_or(0)
+            .max(VERSION);
+        self.stored.insert("version".into(), version.into());
+        crate::settings::write(&self.path, &self.stored)
+    }
+}
+
+fn read_session(value: &Value) -> Option<Session> {
+    Session::deserialize(value).ok().filter(|session| !session.is_empty())
+}
+
+fn entry_path(entry: &Value) -> Option<&str> {
+    entry.get("path").and_then(Value::as_str)
+}
+
+fn same_entry(entry: &Value, path: &Path) -> bool {
+    entry_path(entry).is_some_and(|stored| same_folder(Path::new(stored), path))
+}
+
+/// Whether two paths name the same folder, a trailing separator aside, and in any case on Windows (FILE-1.4).
+pub fn same_folder(a: &Path, b: &Path) -> bool {
+    let key = |path: &Path| {
+        let text = path.to_string_lossy();
+        let text = text.trim_end_matches(['\\', '/']);
+        if cfg!(windows) {
+            text.to_lowercase()
+        } else {
+            text.to_owned()
+        }
+    };
+    key(a) == key(b)
+}
+
+fn set_aside(path: &Path) -> String {
+    match fs::rename(path, path.with_file_name(SET_ASIDE)) {
+        Ok(()) => format!("Your last session couldn't be read, so it was set aside as {SET_ASIDE}."),
+        Err(_) => "Your last session couldn't be read.".into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn file(dir: &tempfile::TempDir) -> PathBuf {
+        dir.path().join("session.json")
+    }
+
+    fn tab(path: &str) -> SavedTab {
+        SavedTab {
+            path: path.into(),
+            pinned: false,
+            place: None,
+        }
+    }
+
+    fn session(folder: Option<&str>, tabs: &[&str]) -> Session {
+        Session {
+            folder: folder.map(PathBuf::from),
+            tabs: tabs.iter().map(|path| tab(path)).collect(),
+            active: Some(0),
+            expanded: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn home_3_1_a_session_is_stored_and_read_back() {
+        let dir = tempfile::tempdir().expect("dir");
+        let mut store = Store::load(file(&dir));
+        assert_eq!(store.last(), LastSession::default());
+        assert!(!file(&dir).exists(), "nothing is written until a session is saved");
+        let mut saved = session(Some("/docs"), &["/docs/a.md", "/elsewhere/b.md"]);
+        saved.tabs[1].pinned = true;
+        saved.tabs[0].place = Some(json!({ "line": 12, "tag": "p", "text": "Hello", "offset": -4, "height": 40 }));
+        saved.active = Some(1);
+        saved.expanded = vec!["guide".into(), "guide/deep".into()];
+        store.save(saved.clone(), None).expect("written");
+        let last = Store::load(file(&dir)).last();
+        assert_eq!(last.session, Some(saved));
+        assert!(!last.ended_empty);
+        let written: Value = serde_json::from_str(&fs::read_to_string(file(&dir)).expect("read")).expect("JSON");
+        assert_eq!(written["version"], VERSION);
+    }
+
+    #[test]
+    fn home_3_2_an_empty_window_keeps_the_last_session_and_notes_it_ended_empty() {
+        let dir = tempfile::tempdir().expect("dir");
+        let mut store = Store::load(file(&dir));
+        let saved = session(None, &["/a.md"]);
+        store.save(saved.clone(), None).expect("written");
+        store.save(Session::default(), None).expect("written");
+        let last = Store::load(file(&dir)).last();
+        assert_eq!(last.session, Some(saved));
+        assert!(last.ended_empty);
+        store.save(session(None, &["/b.md"]), None).expect("written");
+        assert!(!Store::load(file(&dir)).last().ended_empty);
+    }
+
+    #[test]
+    fn home_3_4_a_recent_folder_keeps_its_own_session() {
+        let dir = tempfile::tempdir().expect("dir");
+        let mut store = Store::load(file(&dir));
+        let own = session(Some("/docs"), &["/docs/a.md"]);
+        store
+            .save(session(Some("/docs"), &["/docs/a.md"]), Some(own.clone()))
+            .expect("written");
+        assert_eq!(
+            store.folder_session(Path::new("/docs")),
+            None,
+            "only a recent folder keeps one"
+        );
+        store.note_folder(Path::new("/docs")).expect("written");
+        store
+            .save(session(Some("/docs"), &["/docs/a.md"]), Some(own.clone()))
+            .expect("written");
+        assert_eq!(
+            Store::load(file(&dir)).folder_session(Path::new("/docs/")),
+            Some(own.clone())
+        );
+        store.note_folder(Path::new("/other")).expect("written");
+        assert_eq!(
+            Store::load(file(&dir)).folder_session(Path::new("/docs")),
+            Some(own),
+            "moving down the list keeps it"
+        );
+    }
+
+    #[test]
+    fn home_2_2_ten_recent_folders_are_kept_newest_first() {
+        let dir = tempfile::tempdir().expect("dir");
+        let mut store = Store::load(file(&dir));
+        for index in 0..12 {
+            store
+                .note_folder(&PathBuf::from(format!("/f{index}")))
+                .expect("written");
+        }
+        store.note_folder(Path::new("/f5")).expect("written");
+        let written: Value = serde_json::from_str(&fs::read_to_string(file(&dir)).expect("read")).expect("JSON");
+        let paths: Vec<&str> = written["recentFolders"]
+            .as_array()
+            .expect("a list")
+            .iter()
+            .filter_map(entry_path)
+            .collect();
+        assert_eq!(
+            paths,
+            ["/f5", "/f11", "/f10", "/f9", "/f8", "/f7", "/f6", "/f4", "/f3", "/f2"]
+        );
+    }
+
+    #[test]
+    fn home_3_6_a_file_that_isnt_a_session_is_set_aside() {
+        for text in ["{ not JSON", "[1]", ""] {
+            let dir = tempfile::tempdir().expect("dir");
+            fs::write(file(&dir), text).expect("write");
+            let mut store = Store::load(file(&dir));
+            assert_eq!(store.last(), LastSession::default(), "{text:?}");
+            assert!(store.take_note().expect("a note").contains(SET_ASIDE));
+            assert_eq!(store.take_note(), None);
+            assert_eq!(fs::read_to_string(dir.path().join(SET_ASIDE)).expect("set aside"), text);
+        }
+    }
+
+    #[test]
+    fn home_3_6_a_last_session_it_doesnt_understand_is_none() {
+        let dir = tempfile::tempdir().expect("dir");
+        fs::write(file(&dir), r#"{ "version": 1, "last": { "tabs": "many" } }"#).expect("write");
+        assert_eq!(Store::load(file(&dir)).last().session, None);
+    }
+
+    #[test]
+    fn home_3_1_a_newer_versions_fields_are_kept() {
+        let dir = tempfile::tempdir().expect("dir");
+        fs::write(
+            file(&dir),
+            r#"{ "version": 4, "later": [1], "recentFolders": [{ "path": "/docs", "colour": "red" }] }"#,
+        )
+        .expect("write");
+        let mut store = Store::load(file(&dir));
+        store.note_folder(Path::new("/other")).expect("written");
+        store.save(session(None, &["/a.md"]), None).expect("written");
+        let written: Value = serde_json::from_str(&fs::read_to_string(file(&dir)).expect("read")).expect("JSON");
+        assert_eq!(written["version"], 4);
+        assert_eq!(written["later"][0], 1);
+        assert_eq!(written["recentFolders"][1]["colour"], "red");
+    }
+}
