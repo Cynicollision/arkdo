@@ -1,6 +1,6 @@
 # Arkdo
 
-A desktop Markdown viewer, and only a viewer: double-click a `.md` file and see it rendered as GitHub would, with Mermaid, live reload, tabs with pinning, and a tree of the open folder. It's a Tauri 2 app with a Rust core, a Svelte 5 front end, and a framework-free renderer package (`@arkdo/render`). Windows first, the Mac in M04. M01, the foundation, is closing: the window shows documents live in tabs, with a folder's tree, brings its session back, and has Home and the recents, and each area of the code is being reviewed with fresh eyes before M02 makes Arkdo the owner's daily viewer.
+A desktop Markdown viewer, and only a viewer: double-click a `.md` file and see it rendered as GitHub would, with Mermaid, live reload, tabs with pinning, and a tree of the open folder. It's a Tauri 2 app with a Rust core, a Svelte 5 front end, and a framework-free renderer package (`@arkdo/render`). Windows first, the Mac in M04. M01, the foundation, is closing: the window shows documents live in tabs, with a folder's tree, brings its session back, and has Home and the recents, and what the fresh-eyes reviews of each area found is being fixed (T10a to T10e) before M02 makes Arkdo the owner's daily viewer.
 
 Read the doc that fits the task before starting. The top-level docs are numbered in reading order:
 
