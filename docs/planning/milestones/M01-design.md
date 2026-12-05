@@ -8,7 +8,7 @@ Each was an open question, decided by the owner on 2026-11-29:
 
 - **Menus** (was APP-Q1): the system's own menu bar under the system's title bar. A custom title bar with the menus in it was rejected because it gives up Windows 11's Snap layouts (APP-1.4). **Changed by the owner on 2026-12-04:** the menu bar's row took space for three menus and looked cramped, so the window has no menu bar, and a ☰ button opens one native menu with all their items in groups, now APP-3.5. A menu of File ▸, View ▸ and Go ▸ was tried first, and the owner chose the flat one, a click shorter. The system's title bar, Snap layouts, the menus' dark mode and screen readers all stay. The button isn't in the tab row: it starts the sidebar's header, or the status bar when there's no sidebar.
 - **Document width** (was VIEW-Q1): Document at 80% by default, with the text never wider than 980 px at 100% zoom, whatever the share (VIEW-2.2). Without the cap, 80% of a maximized 1920 px window runs to about 170 characters a line.
-- **After trying T7b** (owner, 2026-12-04): what's clicked shows the hand cursor; the tab row lost **Back** and **Forward**, which read as moving along the row, for ‹ and › that scroll it, while history stays on the keys, the mouse and the Go menu; and **Expand All** and **Collapse All** moved from the sidebar's header into its ⋯ menu.
+- **After trying T7b** (owner, 2026-12-04): what's clicked shows the hand cursor; the tab row lost **Back** and **Forward**, which read as moving along the row, for ‹ and › that scroll it, while history stays on the keys, the mouse and the Go menu; and **Expand All** and **Collapse All** became one button in the sidebar's header, which collapses while a folder is open and expands when none is.
 - **The icon** (was APP-Q2): the ark, a page carried in a blue hull. Its source is `app/src-tauri/icons/icon.svg`, and the app's icon files are made from it ([04-development.md](../../04-development.md), Where things are).
 
 ## The window
@@ -17,7 +17,7 @@ Each was an open question, decided by the owner on 2026-11-29:
 ┌───────────────────────────────────────────────────────────────┐
 │ ◆ file.md — folder — Arkdo                        ─   □   ✕  │ system title bar
 ├──────────────┬────────────────────────────────────────────────┤
-│☰ folder     ⋯│ 📌 roadmap.md  📌 M01-daily-viewer.md           │ pinned row (only with pins)
+│☰ folder   ⇳ ⋯│ 📌 roadmap.md  📌 M01-daily-viewer.md           │ pinned row (only with pins)
 │ ▾ docs       │ 02-architecture.md ×  README.md · docs        ▾│ tab row
 │   ▸ planning ├────────────────────────────────────────────────┤
 │   ▌02-arch…  │ bar (web images, deleted file …), when needed   │
@@ -49,7 +49,7 @@ Each was an open question, decided by the owner on 2026-11-29:
 ## Sidebar and tree
 
 - `--sidebar-width` (260 px) wide by default on `--ui-sidebar`, with a `--ui-border` line on its right. Its edge can be dragged between 160 and 600 px, and shows a 2 px `--accent` line while it's hovered, dragged or focused (TREE-2.6).
-- **The header** is 36 px: the ☰ button where there is one (APP-3.5), the folder's name in semibold, then a ⋯ menu with **Expand All**, **Collapse All**, **Rescan** and **Reveal in File Explorer** (TREE-2.3, TREE-2.7), a 26 px icon button.
+- **The header** is 36 px: the ☰ button where there is one (APP-3.5), the folder's name in semibold, then one button that's **Collapse All** (Octicons' fold) while a folder shown is expanded and **Expand All** (unfold) when none is, and a ⋯ menu with **Rescan** and **Reveal in File Explorer** (TREE-2.3, TREE-2.7), both 26 px icon buttons.
 - **Rows** are `--row-height` (24 px), indented 14 px a level, with a chevron for a folder and a file icon for a document, both in `--ui-muted`. Rows have `--radius` corners and 6 px of margin on each side. **The active document's row** (TREE-3.1) is `--ui-selected`, with a 3 px `--accent` bar at its left, as in Windows 11's own navigation.
 - **The foot** shows only while something is going on, above a `--ui-border` line, in `--ui-small` and `--ui-muted`:
   - While scanning (FILE-5.1): a spinner, **Scanning… 1,240 files** and **Stop**.
