@@ -23,6 +23,8 @@ How code in Arkdo is written. Formatting and most of the rest is checked by the 
 - `clippy` with warnings as errors. `unwrap` and `expect` only where a failure is a bug, with `expect`'s message saying what was expected.
 - **Commands only read** (APP-5.4). Nothing in the core writes, moves, renames or deletes the user's files. The app writes only its own settings, recents and session, in its config folder ([02-architecture.md](02-architecture.md), State and storage).
 - Commands are thin: a `#[tauri::command]` function unpacks its arguments and calls a plain function that tests can call without Tauri.
+- Commands are generic over Tauri's `Runtime`, so `command_tests.rs` can run them on the mock runtime. A command that takes a lock, or touches the disk, runs on `spawn_blocking`, never on the main thread, where a held lock would freeze the window.
+- A lock's guard is never held while calling anything that may take a lock again: bind the result first (`let noted = session_lock(&app).note_folder(&path);`), since a guard in an `if let` or `match` lives to the end of its block.
 - Every command is listed in `app/src-tauri/build.rs` and granted to the window in `app/src-tauri/capabilities/main.json`. A command that isn't granted can't be called.
 
 ## Tests

@@ -28,6 +28,7 @@ import {
     type FolderScan,
     inspectPaths,
     isReadError,
+    noteRecentFiles,
     openLink,
     readDocument,
     revealPath,
@@ -255,9 +256,9 @@ export const HISTORY = 100;
 /** How a folder opens: asking first (the default), without asking to replace the one open, or brought back. */
 export interface FolderOpening {
     /**
-     * `ask` asks before replacing the open folder and before opening a very large one (FILE-3.3, FILE-5.3).
-     * `replace` replaces the open folder without asking, as a folder given at startup does (HOME-3.3), and still asks
-     * about a very large one. `restore` asks nothing and leaves the folder's own session be, since the window's
+     * `ask` asks before replacing the open folder and before opening a very large one (FILE-3.3, FILE-5.3), as a drop
+     * does. `replace` replaces the open folder without asking, as the menus, Home and a folder given at startup do
+     * (FILE-3.3, HOME-3.3), and still asks about a very large one. `restore` asks nothing and leaves the folder's own session be, since the window's
      * session is bringing back its tabs (HOME-3.2).
      */
     how?: 'ask' | 'replace' | 'restore';
@@ -380,6 +381,9 @@ export class WindowState {
         // its tabs before these open.
         if (folder && folders.length === 1) await this.openFolder(folder.path, { how });
         const activate = latest && opening === this.#opening;
+        const documents = inspected.filter(({ kind }) => kind === 'document').map(({ path }) => path);
+        // Each way into here is one HOME-2.1 counts: from outside the app, Open File… or a drop.
+        if (documents.length > 0) void noteRecentFiles(documents).catch(() => undefined);
         let at = this.#newTabIndex();
         const loads = inspected
             .filter(({ kind }) => kind === 'document')
@@ -692,6 +696,8 @@ export class WindowState {
         if (closing.length === 0) return;
         const active = this.active;
         this.#leave();
+        // Emptying the window: what it had is saved first, as the last session Home offers (HOME-3.2).
+        if (!this.folder && this.tabs.every((tab) => closing.includes(tab))) void this.saveSession();
         const activeIndex = active ? this.tabs.indexOf(active) : -1;
         const closed = [...this.closed];
         for (const tab of closing) {
@@ -966,6 +972,11 @@ export class WindowState {
     /** **View → Theme** (APP-1.3). */
     async setTheme(value: Theme): Promise<void> {
         await this.#saving(this.settings.setTheme(value));
+    }
+
+    /** **Reopen last session at startup** (HOME-1.5, PREF-2.1). */
+    async setReopenSession(value: boolean): Promise<void> {
+        await this.#saving(this.settings.setReopenSession(value));
     }
 
     /** **View → Show Sidebar** (TREE-2.6), while a folder is open. */

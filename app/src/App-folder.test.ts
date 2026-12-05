@@ -140,7 +140,7 @@ test('FILE-6.5 a folder that is deleted says so, with Close Folder', async () =>
     expect(tabNames()).toEqual(['loose.md']);
 });
 
-test('FILE-3.3 FILE-4.2 replacing the folder asks first, then closes its tabs, pinned ones too, and keeps the rest', async () => {
+test('FILE-3.3 FILE-4.2 a dropped folder asks before replacing the open one, then closes its tabs, pinned ones too, and keeps the rest', async () => {
     const screen = await started({ startupPaths: [repo, `${repo}\\README.md`, 'C:\\loose.md'] });
     await expect.poll(tabNames).toEqual(['README.md', 'loose.md']);
     await screen.getByRole('tab', { name: 'README.md' }).click({ button: 'right' });
@@ -154,7 +154,7 @@ test('FILE-3.3 FILE-4.2 replacing the folder asks first, then closes its tabs, p
     await expect.poll(fakeTitle).toBe('loose.md — Arkdo');
 });
 
-test('FILE-3.3 answering Cancel keeps the folder open', async () => {
+test('FILE-3.3 answering Cancel to a drop keeps the folder open', async () => {
     const screen = await started({ confirmFolder: false });
     await expect.poll(rows).toEqual(['docs', 'README.md']);
     await drop([other]);
@@ -191,12 +191,14 @@ test('FILE-3.4 dropping two folders opens neither, and the documents dropped wit
     expect(fakeOpenFolder()).toBeUndefined();
 });
 
-test('FILE-3.2 FILE-2.2 a folder dropped on the window opens, and so does one from Open Folder…', async () => {
-    const screen = await started({ startupPaths: [], pickFolder: other });
+test('FILE-3.2 FILE-2.2 FILE-3.3 a folder dropped on the window opens, and one from Open Folder… replaces it without asking', async () => {
+    // Every question is answered Cancel, so one asked would keep the first folder open.
+    const screen = await started({ startupPaths: [], pickFolder: other, confirmFolder: false });
     await drop([repo]);
     await expect.element(screen.getByRole('tree', { name: 'repo' })).toBeVisible();
     await chooseFakeMenuItem('open-folder');
     await expect.element(screen.getByRole('tree', { name: 'other' })).toBeVisible();
+    expect(fakeFolderQuestions()).toEqual([]);
 });
 
 test('FILE-2.3 Close Folder closes its tabs, keeps the others, and with none left shows the empty window', async () => {

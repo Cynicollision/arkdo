@@ -73,6 +73,12 @@ export class Settings {
         await this.#store({ theme: value });
     }
 
+    /** **Reopen last session at startup**, from Home's checkbox (HOME-1.5, PREF-2.1). */
+    async setReopenSession(value: boolean): Promise<void> {
+        this.reopenSession = value;
+        await this.#store({ reopenSession: value });
+    }
+
     /** **View → Show Sidebar** (TREE-2.6). */
     async setSidebar(shown: boolean): Promise<void> {
         this.sidebar = shown;

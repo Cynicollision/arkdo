@@ -6,20 +6,20 @@ The Home screen, the lists of recent folders and files, and how the window's ses
 
 | ID | Requirement | Status |
 |---|---|---|
-| HOME-1.1 | Home shall show when no folder and no tab is open. At startup it shows when **Reopen last session at startup** is off, or when there's no last session to reopen. | Planned |
-| HOME-1.2 | Home shall show, from the top: **Open File…** and **Open Folder…** buttons with a note that files and folders can be dropped anywhere; the **Last session** with **Reopen** (HOME-1.4); **Recent folders**; and **Recent files**. | Planned |
-| HOME-1.3 | Each recent shall show its name and the folder it's in, and open when clicked. One that no longer exists shall be greyed out and marked **Not found**. Right-clicking a recent shall offer **Remove from List**, **Copy Path** and, if it exists, **Reveal in File Explorer**. | Planned |
-| HOME-1.4 | The **Last session** shall show the folder's name (or **Files**, with no folder) and how many tabs it had, pinned ones counted separately. **Reopen** brings it back as HOME-3.2 says. | Planned |
-| HOME-1.5 | Home shall have a **Reopen last session at startup** checkbox, the same setting as in Preferences (PREF-2.1). | Planned |
-| HOME-1.6 | Home shall be usable from the keyboard, with ↑ and ↓ moving through the items and Enter opening one. | Planned |
+| HOME-1.1 | Home shall show when no folder and no tab is open. At startup it shows when **Reopen last session at startup** is off, or when there's no last session to reopen. | Implemented |
+| HOME-1.2 | Home shall show, from the top: **Open File…** and **Open Folder…** buttons with a note that files and folders can be dropped anywhere; the **Last session** with **Reopen** (HOME-1.4); **Recent folders**; and **Recent files**. | Implemented |
+| HOME-1.3 | Each recent shall show its name and the folder it's in, and open when clicked. One that no longer exists shall be greyed out and marked **Not found**. Right-clicking a recent shall offer **Remove from List**, **Copy Path** and, if it exists, **Reveal in File Explorer**. | Implemented |
+| HOME-1.4 | The **Last session** shall show the folder's name (or **Files**, with no folder) and how many tabs it had, pinned ones counted separately. **Reopen** brings it back as HOME-3.2 says. | Implemented |
+| HOME-1.5 | Home shall have a **Reopen last session at startup** checkbox, the same setting as in Preferences (PREF-2.1). | Implemented |
+| HOME-1.6 | Home shall be usable from the keyboard, with ↑ and ↓ moving through the items and Enter opening one. | Implemented |
 
 ## HOME-2 Recents are remembered
 
 | ID | Requirement | Status |
 |---|---|---|
-| HOME-2.1 | Opening a folder shall put it at the top of the recent folders. Opening a document from outside the app (double-click, command line), from **Open File…** or by dropping it shall put it at the top of the recent files. Documents opened from the tree, a link or Quick Open aren't added. | Partial |
-| HOME-2.2 | Up to 10 recent folders and 10 recent files shall be kept, oldest dropped first. | Partial |
-| HOME-2.3 | **File → Open Recent** shall list the same folders and files, and end with **Clear Recently Opened**. | Planned |
+| HOME-2.1 | Opening a folder shall put it at the top of the recent folders. Opening a document from outside the app (double-click, command line), from **Open File…** or by dropping it shall put it at the top of the recent files. Documents opened from the tree, a link or Quick Open aren't added. | Implemented |
+| HOME-2.2 | Up to 10 recent folders and 10 recent files shall be kept, oldest dropped first. | Implemented |
+| HOME-2.3 | **File → Open Recent** shall list the same folders and files, and end with **Clear Recently Opened**. | Implemented |
 
 ## HOME-3 Sessions come back
 
@@ -32,12 +32,10 @@ The Home screen, the lists of recent folders and files, and how the window's ses
 | HOME-3.5 | Bringing back a session shall never hold up the window. The folder is scanned as any other (FILE-5), with **Stop** available. | Implemented |
 | HOME-3.6 | A session file that can't be read shall be set aside, and the app starts at Home as if there were no last session. It's never written over: one that can't be set aside at startup (it's locked, say) is set aside before the session is first saved, which waits until it can be (owner, 2026-12-04). | Implemented |
 
-## Known gaps
-
-- **Home isn't built yet** (HOME-1): with nothing open, the window shows **Open File…**. Only the recent folders are kept, each with its session, and nothing shows them; recent files, Home and **Open Recent** come with M01 T8b (HOME-2).
-
 ## Notes
 
-- **Starting again.** **Reload Window** (APP-4.4) brings the last session back whatever **Reopen last session at startup** says, and doesn't open again what the app was started with, since the session already has it. A second Arkdo's paths open in the running window as a drop's do, asking before replacing the folder (FILE-1.2, FILE-3.3). A folder brought back with a session asks nothing, even a drive's root (FILE-5.3).
+- **Starting again.** **Reload Window** (APP-4.4) brings the last session back whatever **Reopen last session at startup** says, and doesn't open again what the app was started with, since the session already has it. A second Arkdo's paths open in the running window, and a folder among them replaces the open one without asking (FILE-1.2, FILE-3.3). A folder brought back with a session asks nothing, even a drive's root (FILE-5.3).
 - **A folder's own session** has only the tabs inside the folder. It's kept as the session is saved, and before the folder closes or is replaced. Opening the folder again reopens those of its tabs that aren't open already, after the tabs open, with its active tab shown.
+- **Home** shows nothing until the window has started, so it doesn't flash before the last session comes back. Its groups show only when they have something in them. Its **Last session** is the last one saved before the window was emptied, which is saved as the last tab or the folder closes. A recent that's gone can't be opened, but its menu still removes it and copies its path.
+- **Open Recent** lists each recent by its full path, the folders first, then the files. One that's gone is still listed, and opening it says it isn't found. **Clear Recently Opened** clears both lists and the recent folders' own sessions with them (HOME-3.4), and keeps the last session.
 - **Why Home can always come first.** If reopening the last session were the only way to start, a far-too-big folder opened by accident could lock the app up at every start. Here the scan can't lock the window (FILE-5), and **Reopen last session at startup** can be turned off for anyone who'd rather always see Home.

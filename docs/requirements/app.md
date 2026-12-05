@@ -88,7 +88,7 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 
 ## Known gaps
 
-- **The menus have only File, View and Go** (APP-3.1): **Open File…**, **Open Folder…**, **Close Tab**, **Close Folder**, **Reveal in File Explorer** and **Exit**; the zoom, **Width**, **Theme**, **Show Sidebar**, **Expand All** and **Collapse All**; and **Back**, **Forward**, **Next Tab**, **Previous Tab** and **Reopen Closed Tab**. The rest arrive with the tasks that build them, **Open Recent** in M01 T8b.
+- **The menus have only File, View and Go** (APP-3.1): **Open File…**, **Open Folder…**, **Open Recent**, **Close Tab**, **Close Folder**, **Reveal in File Explorer** and **Exit**; the zoom, **Width**, **Theme**, **Show Sidebar**, **Expand All** and **Collapse All**; and **Back**, **Forward**, **Next Tab**, **Previous Tab** and **Reopen Closed Tab**. **Preferences…** and the Find and Help menus arrive with M02.
 - **Searching isn't off the main thread yet,** since it isn't built (APP-4.1). Reading, watching and walking a folder are. Searching comes with M02.
 
 ## Notes

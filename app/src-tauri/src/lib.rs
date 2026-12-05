@@ -12,6 +12,9 @@ mod session;
 mod settings;
 mod watch;
 
+#[cfg(test)]
+mod command_tests;
+
 use serde::Serialize;
 use std::sync::Mutex;
 use tauri::webview::NewWindowResponse;
@@ -49,6 +52,8 @@ pub mod events {
     /// The window is closing, or the app quitting: the front end saves the session, then calls `finish_closing`
     /// (APP-4.5). It has no payload.
     pub const CLOSING: &str = "closing";
+    /// The recent folders or files changed (HOME-2). It has no payload: the front end asks for them again.
+    pub const RECENTS_CHANGED: &str = "recents-changed";
 }
 
 mod commands {
@@ -57,7 +62,7 @@ mod commands {
     use crate::folder::{self, Changes, FolderWatcher, Found, ScanEnd};
     use crate::links::{self, ImageAccess};
     use crate::paths::{self, InspectedPath};
-    use crate::session::{self, LastSession, Session};
+    use crate::session::{self, LastSession, RecentList, Session};
     use crate::settings::{self, Settings, SettingsChange};
     use crate::watch::{FileWatcher, watch_file};
     use serde::Serialize;
@@ -66,7 +71,7 @@ mod commands {
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex, MutexGuard};
-    use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
+    use tauri::{AppHandle, Emitter, Manager, Runtime, State, WebviewWindow};
     use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
     /// The paths the app was started with (FILE-1.3), until the window takes them.
@@ -81,7 +86,7 @@ mod commands {
 
     /// The front end has saved the session as the window closes: the app quits, or the window closes.
     #[tauri::command]
-    pub fn finish_closing(app: AppHandle) {
+    pub fn finish_closing<R: Runtime>(app: AppHandle<R>) {
         super::finish_closing(&app);
     }
 
@@ -187,7 +192,7 @@ mod commands {
     /// Starts watching a document. Setting a watcher up, and stopping one, can wait on the file system (a network
     /// share, say), so both happen off the main thread and outside the watchers' lock (APP-4.1).
     #[tauri::command]
-    pub async fn watch_document(app: AppHandle, path: String) -> Result<(), String> {
+    pub async fn watch_document<R: Runtime>(app: AppHandle<R>, path: String) -> Result<(), String> {
         tauri::async_runtime::spawn_blocking(move || {
             if lock(&app).contains_key(&path) {
                 return Ok(());
@@ -220,7 +225,7 @@ mod commands {
     }
 
     #[tauri::command]
-    pub async fn unwatch_document(app: AppHandle, path: String) {
+    pub async fn unwatch_document<R: Runtime>(app: AppHandle<R>, path: String) {
         let _ = tauri::async_runtime::spawn_blocking(move || {
             let removed = lock(&app).remove(&path);
             drop(removed);
@@ -228,7 +233,7 @@ mod commands {
         .await;
     }
 
-    fn lock(app: &AppHandle) -> MutexGuard<'_, HashMap<String, FileWatcher>> {
+    fn lock<R: Runtime>(app: &AppHandle<R>) -> MutexGuard<'_, HashMap<String, FileWatcher>> {
         app.state::<Watchers>()
             .inner()
             .0
@@ -243,19 +248,25 @@ mod commands {
         pub note: Option<String>,
     }
 
+    /// Off the main thread, since the settings' lock is held while they're written (APP-4.1).
     #[tauri::command]
-    pub fn get_settings(store: State<'_, SettingsStore>) -> LoadedSettings {
-        let mut store = store.0.lock().expect("the settings' lock isn't poisoned");
-        LoadedSettings {
-            settings: store.settings(),
-            note: store.take_note(),
-        }
+    pub async fn get_settings<R: Runtime>(app: AppHandle<R>) -> Result<LoadedSettings, String> {
+        tauri::async_runtime::spawn_blocking(move || {
+            let store = app.state::<SettingsStore>();
+            let mut store = store.0.lock().expect("the settings' lock isn't poisoned");
+            LoadedSettings {
+                settings: store.settings(),
+                note: store.take_note(),
+            }
+        })
+        .await
+        .map_err(|error| error.to_string())
     }
 
     /// Changes some settings and stores them, off the main thread (APP-4.1). The menu bar and the window's theme
     /// follow them, even if they couldn't be stored.
     #[tauri::command]
-    pub async fn update_settings(app: AppHandle, change: SettingsChange) -> Result<Settings, String> {
+    pub async fn update_settings<R: Runtime>(app: AppHandle<R>, change: SettingsChange) -> Result<Settings, String> {
         tauri::async_runtime::spawn_blocking(move || {
             let store = app.state::<SettingsStore>();
             let mut store = store.0.lock().expect("the settings' lock isn't poisoned");
@@ -281,18 +292,27 @@ mod commands {
         pub note: Option<String>,
     }
 
+    /// Off the main thread, since the session's lock is held while it's written (APP-4.1).
     #[tauri::command]
-    pub fn get_session(store: State<'_, SessionStore>) -> LoadedSession {
-        let mut store = store.0.lock().expect("the session's lock isn't poisoned");
-        LoadedSession {
-            last: store.last(),
-            note: store.take_note(),
-        }
+    pub async fn get_session<R: Runtime>(app: AppHandle<R>) -> Result<LoadedSession, String> {
+        tauri::async_runtime::spawn_blocking(move || {
+            let mut store = session_lock(&app);
+            LoadedSession {
+                last: store.last(),
+                note: store.take_note(),
+            }
+        })
+        .await
+        .map_err(|error| error.to_string())
     }
 
     /// Keeps the window's session, and the open folder's own (HOME-3.1, HOME-3.4), off the main thread (APP-4.1).
     #[tauri::command]
-    pub async fn save_session(app: AppHandle, window: Session, folder: Option<Session>) -> Result<(), String> {
+    pub async fn save_session<R: Runtime>(
+        app: AppHandle<R>,
+        window: Session,
+        folder: Option<Session>,
+    ) -> Result<(), String> {
         tauri::async_runtime::spawn_blocking(move || {
             session_lock(&app)
                 .save(window, folder)
@@ -304,15 +324,118 @@ mod commands {
 
     /// A recent folder's own session, to bring back as it opens (HOME-3.4, FILE-4.2).
     #[tauri::command]
-    pub fn folder_session(store: State<'_, SessionStore>, path: PathBuf) -> Option<Session> {
-        store
-            .0
-            .lock()
-            .expect("the session's lock isn't poisoned")
-            .folder_session(&path)
+    pub async fn folder_session<R: Runtime>(app: AppHandle<R>, path: PathBuf) -> Result<Option<Session>, String> {
+        tauri::async_runtime::spawn_blocking(move || session_lock(&app).folder_session(&path))
+            .await
+            .map_err(|error| error.to_string())
     }
 
-    fn session_lock(app: &AppHandle) -> MutexGuard<'_, session::Store> {
+    /// A recent folder or file, and whether it's still there (HOME-1.3).
+    #[derive(Debug, Clone, Serialize)]
+    pub struct Recent {
+        pub path: PathBuf,
+        pub exists: bool,
+    }
+
+    /// The recent folders and files, the most recent first (HOME-2).
+    #[derive(Debug, Clone, Serialize)]
+    pub struct Recents {
+        pub folders: Vec<Recent>,
+        pub files: Vec<Recent>,
+    }
+
+    /// The recents, each looked at on disk off the main thread, since one may be on a share that's slow to answer.
+    #[tauri::command]
+    pub async fn get_recents<R: Runtime>(app: AppHandle<R>) -> Recents {
+        tauri::async_runtime::spawn_blocking(move || {
+            let (folders, files) = {
+                let store = session_lock(&app);
+                (
+                    store.recent_paths(RecentList::Folders),
+                    store.recent_paths(RecentList::Files),
+                )
+            };
+            let looked_at = |paths: Vec<PathBuf>, is: fn(&Path) -> bool| {
+                paths
+                    .into_iter()
+                    .map(|path| Recent {
+                        exists: is(&path),
+                        path,
+                    })
+                    .collect()
+            };
+            Recents {
+                folders: looked_at(folders, Path::is_dir),
+                files: looked_at(files, Path::is_file),
+            }
+        })
+        .await
+        .unwrap_or(Recents {
+            folders: Vec::new(),
+            files: Vec::new(),
+        })
+    }
+
+    /// Documents opened from outside the app, **Open File…** or a drop go to the top of the recent files (HOME-2.1).
+    #[tauri::command]
+    pub async fn note_recent_files<R: Runtime>(app: AppHandle<R>, paths: Vec<PathBuf>) -> Result<(), String> {
+        tauri::async_runtime::spawn_blocking(move || {
+            let refs: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
+            // The list changes in memory even when it can't be written, so Open Recent is made again unless nothing
+            // changed: its items are found by their place in the list.
+            let noted = session_lock(&app).note_files(&refs);
+            if !matches!(noted, Ok(false)) {
+                recents_changed(&app);
+            }
+            noted.map(|_| ()).map_err(|error| error.to_string())
+        })
+        .await
+        .map_err(|error| error.to_string())?
+    }
+
+    /// **Remove from List** (HOME-1.3).
+    #[tauri::command]
+    pub async fn remove_recent<R: Runtime>(app: AppHandle<R>, list: RecentList, path: PathBuf) -> Result<(), String> {
+        tauri::async_runtime::spawn_blocking(move || {
+            let removed = session_lock(&app)
+                .remove_recent(list, &path)
+                .map_err(|error| error.to_string());
+            recents_changed(&app);
+            removed
+        })
+        .await
+        .map_err(|error| error.to_string())?
+    }
+
+    /// **Clear Recently Opened** (HOME-2.3).
+    pub fn clear_recents<R: Runtime>(app: &AppHandle<R>) {
+        let _ = session_lock(app).clear_recents();
+        recents_changed(app);
+    }
+
+    /// The recents changed: **Open Recent** lists them again, and the front end hears of it. One change at a time
+    /// remakes the menu, each from the list as it is then, so two at once never mix their items or leave the older
+    /// list showing.
+    pub fn recents_changed<R: Runtime>(app: &AppHandle<R>) {
+        static REMAKING: Mutex<()> = Mutex::new(());
+        let _remaking = REMAKING.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let (folders, files) = {
+            let store = session_lock(app);
+            (
+                store.recent_paths(RecentList::Folders),
+                store.recent_paths(RecentList::Files),
+            )
+        };
+        crate::menu::set_recents(app, &folders, &files);
+        let _ = app.emit(super::events::RECENTS_CHANGED, ());
+    }
+
+    /// The path of the recent **Open Recent** lists `index`th in `list`, if it's still there.
+    pub fn recent_path<R: Runtime>(app: &AppHandle<R>, list: RecentList, index: usize) -> Option<PathBuf> {
+        session_lock(app).recent_paths(list).into_iter().nth(index)
+    }
+
+    fn session_lock<R: Runtime>(app: &AppHandle<R>) -> MutexGuard<'_, session::Store> {
         app.state::<SessionStore>()
             .inner()
             .0
@@ -322,13 +445,16 @@ mod commands {
 
     /// What the menu bar's greyed-out items depend on: a document open, several tabs, a closed tab (FILE-7.1, TAB-4).
     #[tauri::command]
-    pub fn set_menu_state(app: AppHandle, state: crate::menu::MenuState) {
+    pub fn set_menu_state<R: Runtime>(app: AppHandle<R>, state: crate::menu::MenuState) {
         crate::menu::set_state(&app, state);
     }
 
     /// Opens one of the core's context menus at the pointer (APP-1.5). The item chosen comes as a menu event.
     #[tauri::command]
-    pub fn show_context_menu(window: tauri::Window, menu: crate::menu::ContextMenu) -> Result<(), String> {
+    pub fn show_context_menu<R: Runtime>(
+        window: tauri::Window<R>,
+        menu: crate::menu::ContextMenu,
+    ) -> Result<(), String> {
         crate::menu::popup(&window, menu).map_err(|error| error.to_string())
     }
 
@@ -352,7 +478,7 @@ mod commands {
     /// Lets the asset protocol serve a document's images on disk, each file on its own and only image files
     /// (VIEW-3.6), and says what each one is. Files already let through stay so while the app runs.
     #[tauri::command]
-    pub async fn allow_images(app: AppHandle, paths: Vec<PathBuf>) -> Vec<ImageAccess> {
+    pub async fn allow_images<R: Runtime>(app: AppHandle<R>, paths: Vec<PathBuf>) -> Vec<ImageAccess> {
         tauri::async_runtime::spawn_blocking(move || {
             let scope = app.asset_protocol_scope();
             paths
@@ -374,13 +500,19 @@ mod commands {
     /// with `id`, which every event about it carries, so an older opening's events are told apart. Says whether the
     /// system can't watch the folder, so it's checked every 2 seconds instead (FILE-6.6).
     #[tauri::command]
-    pub async fn open_folder(app: AppHandle, path: PathBuf, id: u64) -> Result<bool, String> {
+    pub async fn open_folder<R: Runtime>(app: AppHandle<R>, path: PathBuf, id: u64) -> Result<bool, String> {
         tauri::async_runtime::spawn_blocking(move || {
             // A folder that isn't there, or can't be read, says so rather than looking empty.
             std::fs::read_dir(&path).map_err(|error| error.to_string())?;
             // Every way of opening a folder comes here, so here it becomes the most recent (HOME-2.1). A session file
             // that can't be written doesn't stop the folder opening.
-            let _ = session_lock(&app).note_folder(&path);
+            // The lock is let go before the recents are listed again, which takes it too.
+            // The list changes in memory even when it can't be written, so Open Recent is made again unless nothing
+            // changed.
+            let noted = session_lock(&app).note_folder(&path);
+            if !matches!(noted, Ok(false)) {
+                recents_changed(&app);
+            }
             let stop = Arc::new(AtomicBool::new(false));
             let closed = Arc::new(AtomicBool::new(false));
             let replaced = folder_lock(&app).replace(Opened {
@@ -441,7 +573,7 @@ mod commands {
 
     /// Walks the folder, sending what it finds and then how it ended. The watcher is told what it found, so it can
     /// tell when one of them goes without the system saying so.
-    fn walk(app: &AppHandle, id: u64, path: &Path, stop: &AtomicBool, known: &folder::Known) {
+    fn walk<R: Runtime>(app: &AppHandle<R>, id: u64, path: &Path, stop: &AtomicBool, known: &folder::Known) {
         let (end, documents) = folder::scan(path, stop, folder::FOLDER_LIMIT, |found, documents| {
             known.add(&found);
             let _ = app.emit(
@@ -475,19 +607,19 @@ mod commands {
 
     /// Closes the open folder: its walk stops and its watching ends (FILE-2.3).
     #[tauri::command]
-    pub async fn close_folder(app: AppHandle) {
+    pub async fn close_folder<R: Runtime>(app: AppHandle<R>) {
         let _ = tauri::async_runtime::spawn_blocking(move || close(&app)).await;
     }
 
     /// Stops the open folder's walk and watching, outside the lock, since stopping a watcher can wait on the disk.
-    fn close(app: &AppHandle) {
+    fn close<R: Runtime>(app: &AppHandle<R>) {
         let closed = folder_lock(app).take();
         if let Some(opened) = closed {
             opened.close();
         }
     }
 
-    fn folder_lock(app: &AppHandle) -> MutexGuard<'_, Option<Opened>> {
+    fn folder_lock<R: Runtime>(app: &AppHandle<R>) -> MutexGuard<'_, Option<Opened>> {
         app.state::<OpenFolder>()
             .inner()
             .0
@@ -497,7 +629,7 @@ mod commands {
 
     /// The system's folder dialog, for **Open Folder…** (FILE-2.2). Nothing chosen is nothing.
     #[tauri::command]
-    pub async fn pick_folder(window: WebviewWindow) -> Option<PathBuf> {
+    pub async fn pick_folder<R: Runtime>(window: WebviewWindow<R>) -> Option<PathBuf> {
         let dialog = window.dialog().file().set_parent(&window);
         tauri::async_runtime::spawn_blocking(move || dialog.blocking_pick_folder())
             .await
@@ -510,7 +642,11 @@ mod commands {
     /// (FILE-3.3), and whether to open one that may hold a very large number of files (FILE-5.3). Says whether to go
     /// ahead.
     #[tauri::command]
-    pub async fn confirm_open_folder(window: WebviewWindow, path: PathBuf, current: Option<PathBuf>) -> bool {
+    pub async fn confirm_open_folder<R: Runtime>(
+        window: WebviewWindow<R>,
+        path: PathBuf,
+        current: Option<PathBuf>,
+    ) -> bool {
         let home = window.path().home_dir().ok();
         let ask = |message: String, ok: &str| {
             window
@@ -551,7 +687,7 @@ mod commands {
     /// It belongs to the window, so the window waits while it's open, and it waits on a thread of its own rather than
     /// one of the async runtime's.
     #[tauri::command]
-    pub async fn pick_documents(window: WebviewWindow) -> Vec<PathBuf> {
+    pub async fn pick_documents<R: Runtime>(window: WebviewWindow<R>) -> Vec<PathBuf> {
         let dialog = window
             .dialog()
             .file()
@@ -572,21 +708,14 @@ mod commands {
 pub fn run() {
     let current_dir = std::env::current_dir().unwrap_or_default();
     let startup = paths::command_line_paths(std::env::args_os(), &current_dir);
-    tauri::Builder::default()
+    with_commands(tauri::Builder::default(), startup)
         // First, so a second Arkdo hands its paths over before it sets anything else up (FILE-1.2).
         .plugin(tauri_plugin_single_instance::init(forward_paths))
         .plugin(tauri_plugin_dialog::init())
-        .manage(commands::StartupPaths(Mutex::new(Some(startup))))
-        .manage(commands::Watchers::default())
-        .manage(commands::OpenFolder::default())
-        .manage(commands::Closing::default())
         .setup(|app| {
-            let store = settings::Store::load(app.path().app_config_dir()?.join("settings.json"));
-            let settings = store.settings();
-            app.manage(commands::SettingsStore(Mutex::new(store)));
-            let session = session::Store::load(app.path().app_config_dir()?.join("session.json"));
-            app.manage(commands::SessionStore(Mutex::new(session)));
+            let settings = manage_stores(app.handle(), &app.path().app_config_dir()?);
             menu::install(app.handle(), &settings)?;
+            commands::recents_changed(app.handle());
             open_main_window(app, &settings)?;
             Ok(())
         })
@@ -599,6 +728,17 @@ pub fn run() {
                 api.prevent_close();
             }
         })
+        .run(tauri::generate_context!())
+        .expect("failed to run Arkdo");
+}
+
+/// The core's state and commands, on any runtime, so the commands can be tested as the window calls them.
+fn with_commands<R: tauri::Runtime>(builder: tauri::Builder<R>, startup: Vec<std::path::PathBuf>) -> tauri::Builder<R> {
+    builder
+        .manage(commands::StartupPaths(Mutex::new(Some(startup))))
+        .manage(commands::Watchers::default())
+        .manage(commands::OpenFolder::default())
+        .manage(commands::Closing::default())
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
             commands::startup,
@@ -613,6 +753,9 @@ pub fn run() {
             commands::save_session,
             commands::folder_session,
             commands::finish_closing,
+            commands::get_recents,
+            commands::note_recent_files,
+            commands::remove_recent,
             commands::open_link,
             commands::reveal_path,
             commands::allow_images,
@@ -624,8 +767,17 @@ pub fn run() {
             commands::pick_folder,
             commands::confirm_open_folder,
         ])
-        .run(tauri::generate_context!())
-        .expect("failed to run Arkdo");
+}
+
+/// Reads the settings and the session from `config_dir` and keeps them for the commands. Returns the settings.
+fn manage_stores<R: tauri::Runtime>(app: &tauri::AppHandle<R>, config_dir: &std::path::Path) -> settings::Settings {
+    let store = settings::Store::load(config_dir.join("settings.json"));
+    let settings = store.settings();
+    app.manage(commands::SettingsStore(Mutex::new(store)));
+    app.manage(commands::SessionStore(Mutex::new(session::Store::load(
+        config_dir.join("session.json"),
+    ))));
+    settings
 }
 
 /// How long the front end has to save the session as the window closes, before it closes anyway.

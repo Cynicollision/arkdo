@@ -40,6 +40,8 @@ Front-end tests mount a component in a real browser page against the fake core, 
 
 Tests sit in a `tests` module at the bottom of the file they test. The code under test is a plain function rather than a `#[tauri::command]`, so the tests don't need a running app (see [03-conventions.md](03-conventions.md), Rust). Tests that need files make them in a temporary folder with `tempfile`, never in the repository. The watcher's tests wait for real file system events, for up to five seconds each.
 
+The commands themselves are tested in `command_tests.rs`, called as the window calls them, through Tauri's mock runtime (`tauri::test`, a dev-dependency feature): the same command layer, state and locks as the app, with real folders walked and watched. Every call has a 20-second limit, so a command that never answers, such as one whose lock is taken twice, fails its test rather than hanging it. The fake core can't catch that kind of fault, so a change to what a command locks, spawns or waits on gets a test here: opening one folder after another, saving while folders open, and the like.
+
 ## End to end
 
 A few smoke tests of the built Windows app, over WebDriver with `tauri-driver`: opening a document, and seeing a save show up. None is written yet. Until then, the live reload and banners are checked by hand in the built app.

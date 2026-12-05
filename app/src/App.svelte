@@ -6,8 +6,10 @@
     import Bar from './lib/Bar.svelte';
     import { dropMessage, type DropMessage } from './lib/drop.ts';
     import DropOverlay from './lib/DropOverlay.svelte';
+    import Home from './lib/Home.svelte';
     import {
         finishClosing,
+        getRecents,
         getSession,
         inspectPaths,
         onDocumentChanged,
@@ -17,16 +19,22 @@
         onClosing,
         onMenu,
         onOpenPaths,
+        onRecentsChanged,
         pickDocuments,
         pickFolder,
+        removeRecent,
         setMenuState,
         setWindowTitle,
         showContextMenu,
         startup,
+        type Recent,
+        type RecentList,
+        type Recents,
+        type Session,
         type Theme,
         type Width,
     } from './lib/core.ts';
-    import MenuButton, { appMenuAnchor, shownMenuButton } from './lib/MenuButton.svelte';
+    import { appMenuAnchor, shownMenuButton } from './lib/MenuButton.svelte';
     import { commandHeld, isMac, shortcutFor, type Action } from './lib/shortcuts.ts';
     import StatusBar from './lib/StatusBar.svelte';
     import { Settings } from './lib/settings.svelte.ts';
@@ -53,13 +61,13 @@
         }
     }
 
-    /** **Open Folder…** (FILE-2.2). */
+    /** **Open Folder…** (FILE-2.2). Choosing a folder there replaces the open one without asking (FILE-3.3). */
     async function openFolder(): Promise<void> {
         if (picking) return;
         picking = true;
         try {
             const path = await pickFolder();
-            if (path !== null) await windowState.openFolder(path);
+            if (path !== null) await windowState.openFolder(path, { how: 'replace' });
         } finally {
             picking = false;
         }
@@ -174,6 +182,15 @@
                 return;
             case 'folder-reveal':
                 if (windowState.folder) void windowState.reveal(windowState.folder.path);
+                return;
+            case 'recent-remove':
+                if (menuRecent) void removeRecent(menuRecent.list, menuRecent.recent.path).catch(() => undefined);
+                return;
+            case 'recent-copy-path':
+                if (menuRecent) void copyText(menuRecent.recent.path).catch(() => undefined);
+                return;
+            case 'recent-reveal':
+                if (menuRecent) void windowState.reveal(menuRecent.recent.path);
                 return;
             case 'copy-source':
                 if (windowState.menuDiagram !== undefined) {
@@ -367,6 +384,38 @@
             .catch((error: unknown) => `Your settings couldn't be read (${String(error)}), so the defaults are used.`);
     }
 
+    /** The window has started: the last session is back, or isn't coming back, so Home can show (HOME-1.1). */
+    let started = $state(false);
+    /** What Home shows: the last session and the recents (HOME-1). */
+    let home = $state<{ last: Session | null; recents: Recents }>();
+    /** The recent a menu was opened on, on Home (HOME-1.3). */
+    let menuRecent: { list: RecentList; recent: Recent } | undefined;
+    /** Counts loads of Home, so an older one finishing late never replaces a newer one. */
+    let homeLoads = 0;
+
+    /** Home shows when no folder and no tab is open (HOME-1.1), once the window has started. */
+    const homeShown = $derived(started && !windowState.folder && !windowState.active);
+
+    /**
+     * Reads what Home shows, again whenever the recents change. The session is saved first, so the last session is
+     * what the window had just before it was emptied (HOME-3.2). Home shows once the last session is read, keeping the
+     * recents it had until they're read too, since a recent on a slow share can take a while to look at.
+     */
+    async function loadHome(): Promise<void> {
+        const load = ++homeLoads;
+        await windowState.saveSession();
+        const recents = getRecents().catch((): Recents => ({ folders: [], files: [] }));
+        const last = (await getSession().catch(() => ({ session: null }))).session;
+        if (load !== homeLoads) return;
+        home = { last, recents: home?.recents ?? { folders: [], files: [] } };
+        const read = await recents;
+        if (load === homeLoads) home = { last, recents: read };
+    }
+
+    $effect(() => {
+        if (homeShown) void loadHome();
+    });
+
     /** Why the last session couldn't be read, until it's dismissed (HOME-3.6). */
     let sessionNote = $state<string>();
 
@@ -393,7 +442,12 @@
         }
         // A window left as it started saves nothing, so starting empty never counts as emptying it (HOME-3.2).
         windowState.markSessionSaved();
-        await windowState.open(paths, 'replace');
+        try {
+            await windowState.open(paths, 'replace');
+        } finally {
+            // Only now can Home show, so it doesn't flash before what the app was started with opens.
+            started = true;
+        }
     }
 
     /** An unexpected error outside the interface's own drawing, until it's dismissed (APP-4.4). */
@@ -427,14 +481,19 @@
                 enter: dragEnter,
                 drop: (paths) => {
                     dragEnd();
+                    // Only a drop asks before replacing the open folder, since it may not mean to (FILE-3.3).
                     void windowState.open(paths);
                 },
                 leave: dragEnd,
             }),
             onFolderScan((scan) => windowState.scanned(scan)),
             onFolderChanged((change) => windowState.folderChanged(change)),
-            // A second Arkdo's paths open here, asking as a drop does (FILE-1.2, FILE-3.3).
-            onOpenPaths((paths) => void windowState.open(paths)),
+            // Open Recent's items and a second Arkdo's paths open here, replacing the folder without asking (FILE-1.2,
+            // FILE-3.3).
+            onOpenPaths((paths) => void windowState.open(paths, 'replace')),
+            onRecentsChanged(() => {
+                if (homeShown) void loadHome();
+            }),
             // The window closing, or Exit: the session is saved first, so nothing changed just before is lost.
             onClosing(() => {
                 clearInterval(saving);
@@ -614,17 +673,31 @@
                 />
             {/if}
         {:else}
-            <!-- Home takes this place in M01 T8. -->
-            <main class="nothing-open">
-                {#if menuButton}
-                    <div class="home-menu"><MenuButton onopen={appMenu} /></div>
-                {/if}
+            <div class="home-area">
                 {#if dragged}
                     <DropOverlay drop={dragged} />
                 {/if}
-                <button type="button" class="primary" onclick={() => void openFile()}>Open File…</button>
-                <p class="hint">Or drop a document anywhere in the window.</p>
-            </main>
+                {#if homeShown && home}
+                    <Home
+                        last={home.last}
+                        recents={home.recents}
+                        reopenSession={windowState.settings.reopenSession}
+                        onopenfile={() => void openFile()}
+                        onopenfolder={() => void openFolder()}
+                        onreopen={(session) => void windowState.restore(session)}
+                        onopenrecent={(list, recent) =>
+                            void (list === 'folders'
+                                ? windowState.openFolder(recent.path, { how: 'replace' })
+                                : windowState.open([recent.path]))}
+                        onrecentmenu={(list, recent) => {
+                            menuRecent = { list, recent };
+                            void showContextMenu({ kind: 'recent', exists: recent.exists }).catch(() => undefined);
+                        }}
+                        onreopensession={(value) => void windowState.setReopenSession(value)}
+                        onappmenu={menuButton ? appMenu : undefined}
+                    />
+                {/if}
+            </div>
         {/if}
     </div>
     {#snippet failed(error)}
@@ -658,6 +731,15 @@
         background: var(--doc-bg);
     }
 
+    .home-area {
+        position: relative;
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        min-height: 0;
+        background: var(--doc-bg);
+    }
+
     .nothing-open {
         position: relative;
         flex: 1;
@@ -667,12 +749,6 @@
         justify-content: center;
         gap: 8px;
         background: var(--doc-bg);
-    }
-
-    .home-menu {
-        position: absolute;
-        top: 6px;
-        left: 6px;
     }
 
     .primary {
@@ -688,11 +764,5 @@
     .primary:focus-visible {
         outline: 2px solid var(--focus);
         outline-offset: 2px;
-    }
-
-    .hint {
-        margin: 0;
-        font-size: var(--ui-small);
-        color: var(--ui-muted);
     }
 </style>
