@@ -1,7 +1,7 @@
 <!--
-    The sidebar (M01-design.md, Sidebar and tree): the folder's name with Expand All, Collapse All and a ⋯ menu
-    (TREE-2.3, TREE-2.7), its tree of documents (TREE-1), and a foot while its walk runs or after it stopped short
-    (FILE-5). Clicking a document opens it, and clicking a folder expands or collapses it (TREE-2.1, TREE-2.2). The
+    The sidebar (M01-design.md, Sidebar and tree): the folder's name with a ⋯ menu of Expand All, Collapse All,
+    Rescan and Reveal (TREE-2.3, TREE-2.7), its tree of documents (TREE-1), and a foot while its walk runs or after it
+    stopped short (FILE-5). Clicking a document opens it, and clicking a folder expands or collapses it (TREE-2.1, TREE-2.2). The
     tree is one stop for Tab, and the arrow keys move in it (TREE-2.4). The active tab's document is highlighted, its
     folders expanded and its row scrolled into view (TREE-3). Its right edge is dragged to resize it (TREE-2.6).
 -->
@@ -214,24 +214,6 @@
             <MenuButton onopen={onappmenu} />
         {/if}
         <span class="name" title={folder.path}>{folder.name}</span>
-        <button
-            type="button"
-            class="tool"
-            aria-label="Expand All"
-            title="Expand All"
-            onclick={() => folder.expandAll()}
-        >
-            <Icon name="unfold" />
-        </button>
-        <button
-            type="button"
-            class="tool"
-            aria-label="Collapse All"
-            title="Collapse All"
-            onclick={() => folder.collapseAll()}
-        >
-            <Icon name="fold" />
-        </button>
         <button type="button" class="tool" aria-label="More" title="More" aria-haspopup="menu" onclick={folderMenu}>
             <Icon name="kebab-horizontal" />
         </button>

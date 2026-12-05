@@ -482,10 +482,6 @@
                         onmove={(tab, pinned, index) => windowState.move(tab, pinned, index)}
                         onmenu={tabMenu}
                         onlist={tabList}
-                        canGoBack={windowState.canGoBack}
-                        canGoForward={windowState.canGoForward}
-                        onback={() => void windowState.goBy(-1)}
-                        onforward={() => void windowState.goBy(1)}
                     />
                 {/if}
                 {#if windowState.active && windowState.document}

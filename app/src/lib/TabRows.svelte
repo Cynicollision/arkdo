@@ -1,11 +1,11 @@
 <!--
     The tabs over the document (M01-design.md, Tabs): the pinned row, shown while a tab is pinned, and the row of the
-    rest, which starts with Back and Forward (TAB-5.3), scrolls sideways and ends with ▾ (TAB-1, TAB-2). A tab is dragged within its row or to the other one
-    with the pointer, since the window's file drop takes the webview's own drag and drop on Windows.
+    rest, which scrolls sideways, with ‹ and › at its ends while its tabs don't fit, and ends with ▾ (TAB-1, TAB-2). A
+    tab is dragged within its row or to the other one with the pointer, since the window's file drop takes the
+    webview's own drag and drop on Windows.
 -->
 <script lang="ts">
     import Icon from './Icon.svelte';
-    import { isMac } from './shortcuts.ts';
     import { tabLabels, type TabLabel } from './tabs.ts';
     import type { Tab } from './window-state.svelte.ts';
 
@@ -17,10 +17,6 @@
         onmove,
         onmenu,
         onlist,
-        canGoBack,
-        canGoForward,
-        onback,
-        onforward,
     }: {
         /** Every tab, the pinned ones first. */
         tabs: Tab[];
@@ -33,14 +29,7 @@
         onmenu: (tab: Tab) => void;
         /** ▾ was pressed, to list the unpinned row's tabs under it at `x` and `y` in the window (TAB-1.8). */
         onlist: (x: number, y: number) => void;
-        /** Whether **Back** and **Forward** have somewhere to go (TAB-5.3). */
-        canGoBack: boolean;
-        canGoForward: boolean;
-        onback: () => void;
-        onforward: () => void;
     } = $props();
-
-    const [backKey, forwardKey] = isMac() ? ['⌘[', '⌘]'] : ['Alt+←', 'Alt+→'];
 
     const pinned = $derived(tabs.filter((tab) => tab.pinned));
     const unpinned = $derived(tabs.filter((tab) => !tab.pinned));
@@ -165,12 +154,32 @@
         unpinnedRow.scrollLeft += event.deltaY;
     }
 
-    /** Whether the row has tabs out of view to the right, so the last one in view fades out. */
+    /**
+     * Whether the row's tabs don't fit, so ‹ and › show (TAB-1.8), and whether some are out of view to the left or the
+     * right, so the last one in view fades out on that side and its button is on.
+     */
     let overflowing = $state(false);
+    let moreLeft = $state(false);
+    let moreRight = $state(false);
     function measure(): void {
-        if (unpinnedRow) {
-            overflowing = unpinnedRow.scrollLeft + unpinnedRow.clientWidth < unpinnedRow.scrollWidth - 1;
-        }
+        if (!unpinnedRow) return;
+        const { scrollLeft, clientWidth, scrollWidth } = unpinnedRow;
+        const was = overflowing;
+        overflowing = scrollWidth > clientWidth + 1;
+        moreLeft = scrollLeft > 1;
+        moreRight = scrollLeft + clientWidth < scrollWidth - 1;
+        // ‹ and › coming or going changes the row's width, so the active tab is brought into view again once they have.
+        if (overflowing !== was) requestAnimationFrame(showActive);
+    }
+
+    function showActive(): void {
+        const row = active?.pinned ? pinnedRow : unpinnedRow;
+        row?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+
+    /** ‹ and › scroll the row by most of its width, so a tab cut off at the edge comes into view whole. */
+    function scrollRow(direction: -1 | 1): void {
+        unpinnedRow?.scrollBy({ left: direction * unpinnedRow.clientWidth * 0.75, behavior: 'smooth' });
     }
 
     $effect(() => {
@@ -183,8 +192,7 @@
     // The active tab is always in view (TAB-1.8), and the fade follows the row's tabs as they change.
     $effect(() => {
         void [active, unpinned, labels];
-        const row = active?.pinned ? pinnedRow : unpinnedRow;
-        row?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        showActive();
         measure();
     });
 
@@ -270,31 +278,23 @@
         </div>
     {/if}
     <div class="tab-row">
-        <div class="history">
+        {#if overflowing}
             <button
                 type="button"
-                class="icon-button"
-                aria-label="Back"
-                title={`Back (${backKey})`}
-                disabled={!canGoBack}
-                onclick={onback}
+                class="icon-button scroll"
+                tabindex="-1"
+                aria-label="Scroll Tabs Left"
+                title="Scroll tabs left"
+                disabled={!moreLeft}
+                onclick={() => scrollRow(-1)}
             >
-                <Icon name="arrow-left" />
+                <Icon name="chevron-left" />
             </button>
-            <button
-                type="button"
-                class="icon-button"
-                aria-label="Forward"
-                title={`Forward (${forwardKey})`}
-                disabled={!canGoForward}
-                onclick={onforward}
-            >
-                <Icon name="arrow-right" />
-            </button>
-        </div>
+        {/if}
         <div
             class="scroller"
-            class:overflowing
+            class:more-left={moreLeft}
+            class:more-right={moreRight}
             role="tablist"
             aria-label="Tabs"
             tabindex="-1"
@@ -306,6 +306,19 @@
                 {@render tabItem(tab, unpinned, unpinnedDrop)}
             {/each}
         </div>
+        {#if overflowing}
+            <button
+                type="button"
+                class="icon-button scroll"
+                tabindex="-1"
+                aria-label="Scroll Tabs Right"
+                title="Scroll tabs right"
+                disabled={!moreRight}
+                onclick={() => scrollRow(1)}
+            >
+                <Icon name="chevron-right" />
+            </button>
+        {/if}
         <button
             type="button"
             class="icon-button list"
@@ -374,11 +387,21 @@
         padding: 0 4px;
         overflow-x: auto;
         scrollbar-width: none;
+        /* A tab brought into view keeps the row's padding beside it, so at either end the row is scrolled all the way. */
+        scroll-padding-inline: 4px;
     }
 
-    /* The last tab in view fades out at the row's edge when there are more (M01-design.md, Tabs). */
-    .scroller.overflowing {
+    /* The last tab in view fades out at the row's edge when there are more that way (M01-design.md, Tabs). */
+    .scroller.more-right {
         mask-image: linear-gradient(to right, black calc(100% - 32px), transparent);
+    }
+
+    .scroller.more-left {
+        mask-image: linear-gradient(to left, black calc(100% - 32px), transparent);
+    }
+
+    .scroller.more-left.more-right {
+        mask-image: linear-gradient(to right, transparent, black 32px, black calc(100% - 32px), transparent);
     }
 
     [role='tab'] {
@@ -392,7 +415,6 @@
         overflow: hidden;
         color: var(--ui-muted);
         white-space: nowrap;
-        cursor: default;
     }
 
     [role='tab']:not(.pinned) {
@@ -506,15 +528,7 @@
         background: var(--ui-hover);
     }
 
-    /* Back and Forward start the row (TAB-5.3), and ▾ ends it (TAB-1.8). */
-    .history {
-        display: flex;
-        flex: none;
-        align-self: center;
-        gap: 2px;
-        margin: 0 4px;
-    }
-
+    /* ‹ and › stand at the scrolling part's ends while the tabs don't fit, and ▾ ends the row (TAB-1.8). */
     .icon-button {
         display: flex;
         flex: none;
@@ -528,6 +542,14 @@
         background: none;
         border: none;
         border-radius: var(--radius);
+    }
+
+    .scroll {
+        width: 20px;
+    }
+
+    .scroll:first-child {
+        margin-left: 4px;
     }
 
     .list {

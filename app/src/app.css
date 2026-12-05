@@ -16,3 +16,9 @@ body {
 #app {
     height: 100%;
 }
+
+/* What's clicked shows the hand: the interface's buttons, the tree's rows and the tabs among them. */
+button:not(:disabled),
+[role='tab'] {
+    cursor: pointer;
+}

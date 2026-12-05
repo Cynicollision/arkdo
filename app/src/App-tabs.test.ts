@@ -1,5 +1,6 @@
 import { clearMocks } from '@tauri-apps/api/mocks';
 import { afterEach, expect, test, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import { cleanup, render } from 'vitest-browser-svelte';
 import App from './App.svelte';
 import {
@@ -205,8 +206,27 @@ test('TAB-2.5 with none pinned, a dragged tab can drop on a pinned row shown und
     await expect.element(screen.getByRole('tablist', { name: 'Pinned tabs' })).toHaveTextContent('a.md');
 });
 
-test('TAB-1.8 ▾ is greyed out when every tab is pinned', async () => {
+test('TAB-1.8 ‹ and › show while the tabs don’t fit, and scroll the row', async () => {
+    const screen = await started(Array.from({ length: 12 }, (_, index) => `C:\\docs\\a-rather-long-name-${index}.md`));
+    screen.container.style.width = '600px';
+    const left = screen.getByRole('button', { name: 'Scroll Tabs Left' });
+    const right = screen.getByRole('button', { name: 'Scroll Tabs Right' });
+    const row = () => document.querySelector<HTMLElement>('[role="tablist"][aria-label="Tabs"]')?.scrollLeft ?? 0;
+    // The last tab is active, so the row is scrolled to its end.
+    await expect.element(right).toBeDisabled();
+    await expect.element(left).toBeEnabled();
+    const end = row();
+    await left.click();
+    await expect.poll(row).toBeLessThan(end);
+    await expect.element(right).toBeEnabled();
+    // The pointer leaves the row, so the next test's tabs aren't hovered, which shows their × and adds it to their names.
+    await userEvent.hover(documentArea());
+});
+
+test('TAB-1.8 ▾ is greyed out when every tab is pinned, and ‹ and › aren’t shown while the tabs fit', async () => {
     const screen = await started([a]);
+    expect(screen.getByRole('button', { name: 'Scroll Tabs Left' }).query()).toBeNull();
+    expect(screen.getByRole('button', { name: 'Scroll Tabs Right' }).query()).toBeNull();
     tabElement('a.md').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     await chooseFakeMenuItem('tab-pin');
     await expect.element(screen.getByRole('button', { name: 'All tabs' })).toBeDisabled();
@@ -248,11 +268,9 @@ function mouseButton(button: 3 | 4): void {
     }
 }
 
-test('TAB-5.3 APP-3.3 Back and Forward, from the tab row, the keys, the Go menu and the mouse, return to the place left', async () => {
+test('TAB-5.3 APP-3.3 Back and Forward, from the keys, the Go menu and the mouse, return to the place left', async () => {
     const screen = await started();
-    const back = screen.getByRole('button', { name: 'Back' });
-    const forward = screen.getByRole('button', { name: 'Forward' });
-    await expect.element(forward).toBeDisabled();
+    expect(fakeMenuState().canGoForward).toBe(false);
     documentArea().scrollTop = 600;
     await expect.poll(() => documentArea().scrollTop).toBe(600);
     await screen.getByRole('tab', { name: 'a.md' }).click();
@@ -262,10 +280,9 @@ test('TAB-5.3 APP-3.3 Back and Forward, from the tab row, the keys, the Go menu 
     pressHistory('back');
     await expect.element(screen.getByText('Paragraph 0 of c.')).toBeInTheDocument();
     await expect.poll(() => Math.abs(documentArea().scrollTop - 600)).toBeLessThan(2);
-    await expect.element(forward).toBeEnabled();
     await expect.poll(() => fakeMenuState().canGoForward).toBe(true);
 
-    await forward.click();
+    await chooseFakeMenuItem('forward');
     await expect.element(screen.getByRole('heading', { name: 'a' })).toBeVisible();
     await chooseFakeMenuItem('back');
     await expect.element(screen.getByText('Paragraph 0 of c.')).toBeInTheDocument();
@@ -273,7 +290,7 @@ test('TAB-5.3 APP-3.3 Back and Forward, from the tab row, the keys, the Go menu 
     await expect.element(screen.getByRole('heading', { name: 'a' })).toBeVisible();
     mouseButton(3);
     await expect.element(screen.getByText('Paragraph 0 of c.')).toBeInTheDocument();
-    await back.click();
+    pressHistory('back');
     await expect.element(screen.getByRole('heading', { name: 'b' })).toBeVisible();
     pressHistory('forward');
     await expect.element(screen.getByText('Paragraph 0 of c.')).toBeInTheDocument();
@@ -299,8 +316,8 @@ test('TAB-5.2 a #heading link adds to the history, so Back returns to where it w
     await screen.getByRole('link', { name: 'Down' }).click();
     await expect.poll(() => documentArea().scrollTop).toBeGreaterThan(0);
     const far = documentArea().scrollTop;
-    await screen.getByRole('button', { name: 'Back' }).click();
+    pressHistory('back');
     await expect.poll(() => documentArea().scrollTop).toBe(0);
-    await screen.getByRole('button', { name: 'Forward' }).click();
+    pressHistory('forward');
     await expect.poll(() => Math.abs(documentArea().scrollTop - far)).toBeLessThan(2);
 });

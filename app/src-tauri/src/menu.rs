@@ -329,8 +329,8 @@ pub enum ContextMenu {
     /// Right-clicking a row of the tree (TREE-2.5): **Open** only on a document.
     #[serde(rename_all = "camelCase")]
     TreeRow { document: bool },
-    /// The sidebar header's ⋯ menu (TREE-2.7), under the button at `x` and `y`, in logical pixels from the window's
-    /// top left.
+    /// The sidebar header's ⋯ menu (TREE-2.3, TREE-2.7), under the button at `x` and `y`, in logical pixels from the
+    /// window's top left.
     #[serde(rename_all = "camelCase")]
     FolderMenu { x: f64, y: f64 },
     /// The ☰ button's menu at `x` and `y`, in logical pixels from the window's top left (APP-3.5).
@@ -408,6 +408,9 @@ pub fn popup<R: Runtime>(window: &Window<R>, menu: ContextMenu) -> tauri::Result
             let menu = Menu::with_items(
                 app,
                 &[
+                    &MenuItem::with_id(app, EXPAND_ALL, "&Expand All", true, None::<&str>)?,
+                    &MenuItem::with_id(app, COLLAPSE_ALL, "&Collapse All", true, None::<&str>)?,
+                    &PredefinedMenuItem::separator(app)?,
                     &MenuItem::with_id(app, RESCAN, "&Rescan", true, None::<&str>)?,
                     &MenuItem::with_id(app, FOLDER_REVEAL, REVEAL_LABEL, true, None::<&str>)?,
                 ],

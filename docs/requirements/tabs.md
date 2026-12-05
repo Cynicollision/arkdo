@@ -13,7 +13,7 @@ The row of open documents across the top, the separate row of pinned tabs above 
 | TAB-1.5 | Tabs can be reordered by dragging them within their row. | Implemented |
 | TAB-1.6 | An unpinned tab shall have a × button, shown on the active tab and on hover. Middle-clicking a tab shall close it. | Implemented |
 | TAB-1.7 | Closing the active tab shall activate the tab to its right, or else the one to its left. Closing the last tab shows the folder with no tab (TREE-1.1), or Home if no folder is open. | Partial |
-| TAB-1.8 | When the tabs don't fit, the unpinned row shall scroll sideways (with the mouse wheel too), always keeping the active tab in view. The row ends with a ▾ button listing all of its tabs, as the design shows it, whether or not they fit. | Implemented |
+| TAB-1.8 | When the tabs don't fit, the unpinned row shall scroll sideways (with the mouse wheel too), always keeping the active tab in view, with ‹ and › at its ends that scroll it while its tabs don't fit. The row ends with a ▾ button listing all of its tabs, as the design shows it, whether or not they fit. | Implemented |
 | TAB-1.9 | The tab of a document that was deleted or moved shall be marked as such (FILE-6.3). | Implemented |
 
 ## TAB-2 Tabs can be pinned
@@ -52,7 +52,7 @@ Arkdo isn't a web browser: a tab keeps its document for as long as it's open, an
 |---|---|---|
 | TAB-5.1 | A tab shall keep its document for as long as it's open. Clicking a link to another document, in a pinned tab or not, shall open it in a new tab (TAB-1.4), or switch to the tab that has it open (FILE-1.4). Ctrl+click and a middle click do what a click does (owner, 2026-11-30). | Implemented |
 | TAB-5.2 | Showing another tab, by any means, shall add it to the window's history, and so shall following a `#heading` link within the document. | Implemented |
-| TAB-5.3 | **Back** and **Forward** (Alt+← and Alt+→, the mouse's back and forward buttons, the Go menu, and the buttons that start the tab row) shall step through the window's history, each step showing its tab at the scroll place it was left at. A step to a document whose tab has closed opens it again, pinned and where it was if **Reopen Closed Tab** still has it (TAB-4.3). | Implemented |
+| TAB-5.3 | **Back** and **Forward** (Alt+← and Alt+→, the mouse's back and forward buttons, and the Go menu) shall step through the window's history, each step showing its tab at the scroll place it was left at. A step to a document whose tab has closed opens it again, pinned and where it was if **Reopen Closed Tab** still has it (TAB-4.3). | Implemented |
 | TAB-5.4 | The history shall last while the window is open, up to its last 100 steps. It isn't saved with the session. | Implemented |
 
 ## Known gaps
