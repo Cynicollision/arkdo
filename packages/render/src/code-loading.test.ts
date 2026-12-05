@@ -18,6 +18,14 @@ describe('VIEW-1.4 loading code highlighting', () => {
         expect(next.html).toContain('<span class="pl-k">const</span>');
     });
 
+    test('renders at once that need the same language both wait for it to load', async () => {
+        // The worker renders the next request while one is still loading languages.
+        const document = '```haskell\nmain = putStrLn "hi"\n```';
+        const [first, second] = await Promise.all([render(document), render(document)]);
+        expect(first.html).toContain('<span class=');
+        expect(second.html).toBe(first.html);
+    });
+
     test('VIEW-5.3 the same document renders the same, whatever was rendered before it', async () => {
         // Markdown highlights code fenced inside it only in a language that's loaded.
         const document = '```markdown\n~~~python\ndef f(): pass\n~~~\n```';

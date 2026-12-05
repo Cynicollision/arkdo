@@ -69,28 +69,42 @@ function getHighlighter(): Promise<HighlighterCore> {
     return highlighter;
 }
 
-/** The languages loaded with everything they may embed. */
-const ready = new Set<string>();
+/**
+ * Each language's load, by name, shared by renders running at once: it gives the languages the language may embed
+ * (Shiki's `embeddedLangsLazy`), or none if it failed, in which case it's forgotten so a later render tries again.
+ */
+const loads = new Map<string, Promise<string[]>>();
+
+function loadLanguage(shiki: HighlighterCore, name: string): Promise<string[]> {
+    let load = loads.get(name);
+    if (!load) {
+        load = (async () => {
+            const grammars = (await bundledLanguages[name as keyof typeof bundledLanguages]()).default;
+            if (!shiki.getLoadedLanguages().includes(name)) await shiki.loadLanguage(grammars);
+            return grammars.flatMap((grammar) => grammar.embeddedLangsLazy ?? []);
+        })().catch(() => {
+            loads.delete(name);
+            return [];
+        });
+        loads.set(name, load);
+    }
+    return load;
+}
 
 /**
- * Loads each language, and every language it may highlight code in (Shiki's `embeddedLangsLazy`: a fence inside a
- * Markdown block, a `<style lang="scss">` in Vue), and theirs in turn. Shiki highlights such code only in a
- * language that's loaded, so without them a document would render differently depending on what was rendered
- * before it. Markdown brings about 60 languages, which takes under half a second the first time. A language that
- * fails to load is left out, and its code is plain.
+ * Loads each language, and every language it may highlight code in (a fence inside a Markdown block, a
+ * `<style lang="scss">` in Vue), and theirs in turn, and waits for them all, even those another render started.
+ * Shiki highlights such code only in a language that's loaded, so without them a document would render
+ * differently depending on what was rendered before it. Markdown brings about 60 languages, which takes under half
+ * a second the first time. A language that fails to load is left out, and its code is plain.
  */
 async function loadLanguages(shiki: HighlighterCore, names: Iterable<string>): Promise<void> {
+    const seen = new Set<string>();
     const pending = [...names];
     for (let name = pending.pop(); name !== undefined; name = pending.pop()) {
-        if (ready.has(name) || !Object.hasOwn(bundledLanguages, name)) continue;
-        ready.add(name);
-        try {
-            const grammars = (await bundledLanguages[name as keyof typeof bundledLanguages]()).default;
-            pending.push(...grammars.flatMap((grammar) => grammar.embeddedLangsLazy ?? []));
-            if (!shiki.getLoadedLanguages().includes(name)) await shiki.loadLanguage(grammars);
-        } catch {
-            ready.delete(name);
-        }
+        if (seen.has(name) || !Object.hasOwn(bundledLanguages, name)) continue;
+        seen.add(name);
+        pending.push(...(await loadLanguage(shiki, name)));
     }
 }
 
