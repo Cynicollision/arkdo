@@ -17,21 +17,27 @@ The Home screen, the lists of recent folders and files, and how the window's ses
 
 | ID | Requirement | Status |
 |---|---|---|
-| HOME-2.1 | Opening a folder shall put it at the top of the recent folders. Opening a document from outside the app (double-click, command line), from **Open File…** or by dropping it shall put it at the top of the recent files. Documents opened from the tree, a link or Quick Open aren't added. | Planned |
-| HOME-2.2 | Up to 10 recent folders and 10 recent files shall be kept, oldest dropped first. | Planned |
+| HOME-2.1 | Opening a folder shall put it at the top of the recent folders. Opening a document from outside the app (double-click, command line), from **Open File…** or by dropping it shall put it at the top of the recent files. Documents opened from the tree, a link or Quick Open aren't added. | Partial |
+| HOME-2.2 | Up to 10 recent folders and 10 recent files shall be kept, oldest dropped first. | Partial |
 | HOME-2.3 | **File → Open Recent** shall list the same folders and files, and end with **Clear Recently Opened**. | Planned |
 
 ## HOME-3 Sessions come back
 
 | ID | Requirement | Status |
 |---|---|---|
-| HOME-3.1 | The session shall be saved as it changes: the open folder, the tabs in order with which are pinned, the active tab, each tab's scroll place, the tree's expanded folders, and the sidebar's width and visibility. | Planned |
-| HOME-3.2 | With **Reopen last session at startup** on (the default), starting Arkdo with nothing to open shall bring back the last session. Tabs whose files no longer exist are left out, with a note saying how many. | Planned |
-| HOME-3.3 | Starting Arkdo to open a file or folder shall first bring back the last session if the setting is on, then open it. A folder opened this way replaces the session's folder without asking. | Planned |
-| HOME-3.4 | Each recent folder shall remember its own session: its tabs in order, which are pinned, the active tab, their scroll places and the tree's expansion. Reopening the folder later, from Home, **Open Recent** or anywhere else, brings them back. | Planned |
-| HOME-3.5 | Bringing back a session shall never hold up the window. The folder is scanned as any other (FILE-5), with **Stop** available. | Planned |
-| HOME-3.6 | A session file that can't be read shall be set aside, and the app starts at Home as if there were no last session. | Planned |
+| HOME-3.1 | The session shall be saved as it changes: the open folder, the tabs in order with which are pinned, the active tab, each tab's scroll place, and the tree's expanded folders. The sidebar's width and visibility are remembered with the settings instead (TREE-2.6). | Implemented |
+| HOME-3.2 | With **Reopen last session at startup** on (the default), starting Arkdo with nothing to open shall bring back the last session. Tabs whose files no longer exist are left out, with a note saying how many. An empty window (no folder, no tab) is never saved as the last session: one quit empty starts at Home, whose **Last session** still offers what was open before it was emptied (owner, 2026-12-04). | Implemented |
+| HOME-3.3 | Starting Arkdo to open a file or folder shall first bring back the last session if the setting is on, then open it. A folder opened this way replaces the session's folder without asking. | Implemented |
+| HOME-3.4 | Each recent folder shall remember its own session: its tabs in order, which are pinned, the active tab, their scroll places and the tree's expansion. Reopening the folder later, from Home, **Open Recent** or anywhere else, brings them back. | Implemented |
+| HOME-3.5 | Bringing back a session shall never hold up the window. The folder is scanned as any other (FILE-5), with **Stop** available. | Implemented |
+| HOME-3.6 | A session file that can't be read shall be set aside, and the app starts at Home as if there were no last session. It's never written over: one that can't be set aside at startup (it's locked, say) is set aside before the session is first saved, which waits until it can be (owner, 2026-12-04). | Implemented |
+
+## Known gaps
+
+- **Home isn't built yet** (HOME-1): with nothing open, the window shows **Open File…**. Only the recent folders are kept, each with its session, and nothing shows them; recent files, Home and **Open Recent** come with M01 T8b (HOME-2).
 
 ## Notes
 
+- **Starting again.** **Reload Window** (APP-4.4) brings the last session back whatever **Reopen last session at startup** says, and doesn't open again what the app was started with, since the session already has it. A second Arkdo's paths open in the running window as a drop's do, asking before replacing the folder (FILE-1.2, FILE-3.3). A folder brought back with a session asks nothing, even a drive's root (FILE-5.3).
+- **A folder's own session** has only the tabs inside the folder. It's kept as the session is saved, and before the folder closes or is replaced. Opening the folder again reopens those of its tabs that aren't open already, after the tabs open, with its active tab shown.
 - **Why Home can always come first.** If reopening the last session were the only way to start, a far-too-big folder opened by accident could lock the app up at every start. Here the scan can't lock the window (FILE-5), and **Reopen last session at startup** can be turned off for anyone who'd rather always see Home.

@@ -349,3 +349,11 @@ test('VIEW-6.1 Copy keeps the formatting of text selected inside one element', a
     await expect.poll(() => write.mock.calls.length).toBe(2);
     expect(await html()).toBe('<p><a href="https://example.com/">in</a></p>');
 });
+
+test('APP-4.4 an unexpected error says so and offers Reload Window', async () => {
+    const screen = await start({ files: {} });
+    await expect.element(screen.getByRole('button', { name: 'Open File…' })).toBeVisible();
+    window.dispatchEvent(new ErrorEvent('error', { message: 'the tabs broke', error: new Error('the tabs broke') }));
+    await expect.element(screen.getByText('Something went wrong: Error: the tabs broke')).toBeVisible();
+    await expect.element(screen.getByRole('button', { name: 'Reload Window' })).toBeVisible();
+});

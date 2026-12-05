@@ -40,8 +40,8 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 | APP-4.1 | No file work (reading, scanning a folder, watching, searching) shall block the window. While it runs, the user can still scroll, switch tabs, use the menus and close the window. | Partial |
 | APP-4.2 | A document that fails to render shall show its source as plain text, with the error above it, never an empty page. | Implemented |
 | APP-4.3 | A 1 MB document shall be on screen and scrollable within 1 second of opening it. | Implemented |
-| APP-4.4 | If the window's interface hits an unexpected error, it shall say so and offer **Reload Window**, which brings back the session as it was (HOME-3). | Planned |
-| APP-4.5 | The session shall be saved as it changes, so a crash or forced quit loses at most the last couple of seconds of it. | Planned |
+| APP-4.4 | If the window's interface hits an unexpected error, it shall say so and offer **Reload Window**, which brings back the session as it was (HOME-3). | Implemented |
+| APP-4.5 | The session shall be saved as it changes, so a crash or forced quit loses at most the last couple of seconds of it. | Implemented |
 
 ## APP-5 It's private and safe
 
@@ -88,5 +88,9 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 
 ## Known gaps
 
-- **The menus have only File, View and Go** (APP-3.1): **Open File…**, **Open Folder…**, **Close Tab**, **Close Folder**, **Reveal in File Explorer** and **Exit**; the zoom, **Width**, **Theme**, **Show Sidebar**, **Expand All** and **Collapse All**; and **Back**, **Forward**, **Next Tab**, **Previous Tab** and **Reopen Closed Tab**. The rest arrive with the tasks that build them, from M01 T8.
+- **The menus have only File, View and Go** (APP-3.1): **Open File…**, **Open Folder…**, **Close Tab**, **Close Folder**, **Reveal in File Explorer** and **Exit**; the zoom, **Width**, **Theme**, **Show Sidebar**, **Expand All** and **Collapse All**; and **Back**, **Forward**, **Next Tab**, **Previous Tab** and **Reopen Closed Tab**. The rest arrive with the tasks that build them, **Open Recent** in M01 T8b.
 - **Searching isn't off the main thread yet,** since it isn't built (APP-4.1). Reading, watching and walking a folder are. Searching comes with M02.
+
+## Notes
+
+- **Reload Window** (APP-4.4) is offered in a bar when the window hits an error it didn't expect, and in place of the window when the interface itself can't be drawn. It isn't in the menus.

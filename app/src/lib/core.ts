@@ -61,9 +61,63 @@ export function onDocumentChanged(handler: (change: DocumentChanged) => void): P
     return listen<DocumentChanged>('document-changed', (event) => handler(event.payload));
 }
 
-/** The paths the app was started with, made absolute (FILE-1.3). */
-export function startupPaths(): Promise<string[]> {
-    return invoke<string[]>('startup_paths');
+/**
+ * How the window is starting: with the paths the app was started with, made absolute (FILE-1.3), the first time; or,
+ * after **Reload Window** (APP-4.4), with none, as a reload.
+ */
+export function startup(): Promise<{ paths: string[]; reload: boolean }> {
+    return invoke('startup');
+}
+
+/** Arkdo was started again while running, to open these paths in this window (FILE-1.2). */
+export function onOpenPaths(handler: (paths: string[]) => void): Promise<UnlistenFn> {
+    return listen<string[]>('open-paths', (event) => handler(event.payload));
+}
+
+/** The window is closing, or the app quitting: the session is saved, then {@link finishClosing} called (APP-4.5). */
+export function onClosing(handler: () => void): Promise<UnlistenFn> {
+    return listen('closing', () => handler());
+}
+
+/** The session is saved as the window closes: the window closes, or the app quits. */
+export function finishClosing(): Promise<void> {
+    return invoke('finish_closing');
+}
+
+/** A tab as the session keeps it (HOME-3.1). Its place is the document view's, which the core keeps as it is. */
+export interface SavedTab {
+    path: string;
+    pinned: boolean;
+    place?: unknown;
+}
+
+/**
+ * What the window has open (HOME-3.1), or a folder's own session, whose tabs are the ones inside it (HOME-3.4): the
+ * folder, the tabs in order, the active one by its place among them, and the tree's expanded folders by their keys.
+ */
+export interface Session {
+    folder: string | null;
+    tabs: SavedTab[];
+    active: number | null;
+    expanded: string[];
+}
+
+/**
+ * The last session that wasn't empty, whether the window was emptied since (HOME-3.2), and a note if the session file
+ * couldn't be read, given the first time it's asked for (HOME-3.6).
+ */
+export function getSession(): Promise<{ session: Session | null; endedEmpty: boolean; note: string | null }> {
+    return invoke('get_session');
+}
+
+/** Keeps the window's session, and the open folder's own (HOME-3.1, HOME-3.4). */
+export function saveSession(window: Session, folder: Session | null): Promise<void> {
+    return invoke('save_session', { window, folder });
+}
+
+/** A recent folder's own session, if it has one (HOME-3.4). */
+export function folderSession(path: string): Promise<Session | null> {
+    return invoke<Session | null>('folder_session', { path });
 }
 
 export type PathKind = 'document' | 'folder' | 'other' | 'missing';
@@ -166,6 +220,8 @@ export interface Settings {
     sidebar: boolean;
     /** The sidebar's width, in pixels: 160 to 600 (TREE-2.6). */
     sidebarWidth: number;
+    /** **Reopen last session at startup** (PREF-2.1, HOME-3.2). */
+    reopenSession: boolean;
 }
 
 /** The stored settings, and a note if the file couldn't be read, given the first time they're asked for (PREF-3.1). */

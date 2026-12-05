@@ -11,7 +11,7 @@ The sidebar's tree of the open folder's Markdown files, how the user moves aroun
 | TREE-1.3 | The tree shall skip `.git`, `.claude` and `node_modules` folders (`.claude` owner, 2026-12-04). Other folders whose names start with a dot (`.github`) are shown like any other. | Implemented |
 | TREE-1.4 | Each folder's contents shall be sorted folders first, then files, by name, ignoring case and with numbers in numeric order (`step-2` before `step-10`). | Implemented |
 | TREE-1.5 | Names shall be shown as they are on disk, extension included. | Implemented |
-| TREE-1.6 | When a folder is opened for the first time, its subfolders shall be collapsed. After that, which are expanded is remembered with the folder's session (HOME-3). | Partial |
+| TREE-1.6 | When a folder is opened for the first time, its subfolders shall be collapsed. After that, which are expanded is remembered with the folder's session (HOME-3). | Implemented |
 | TREE-1.7 | A folder with no documents shall show **No Markdown files in this folder.**, and keep watching for one. | Implemented |
 
 ## TREE-2 The user can move around it
@@ -32,10 +32,6 @@ The sidebar's tree of the open folder's Markdown files, how the user moves aroun
 |---|---|---|
 | TREE-3.1 | When the active tab's document is in the folder, the tree shall highlight it, expanding its parent folders and scrolling it into view if needed. | Implemented |
 | TREE-3.2 | When the active tab's document is outside the folder, nothing in the tree shall be highlighted. | Implemented |
-
-## Known gaps
-
-- **Which folders are expanded isn't remembered yet** (TREE-1.6). It's saved with the folder's session from M01 T8.
 
 ## Notes
 

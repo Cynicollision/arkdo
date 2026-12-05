@@ -7,7 +7,7 @@ How documents and folders get into Arkdo: double-clicking, the command line, the
 | ID | Requirement | Status |
 |---|---|---|
 | FILE-1.1 | Opening a document from the file manager (double-click, **Open with**) shall open it in a tab, starting Arkdo if it isn't running. | Planned |
-| FILE-1.2 | Arkdo shall run once. Opening a document while it's running shall open a tab in the existing window and bring the window to the front. | Planned |
+| FILE-1.2 | Arkdo shall run once. Opening a document while it's running shall open a tab in the existing window and bring the window to the front. | Implemented |
 | FILE-1.3 | `arkdo <path> …` on the command line shall open each file as a tab and a folder as the open folder, by the same rules as dropping them (FILE-3). | Implemented |
 | FILE-1.4 | Opening a document that's already in a tab, from outside the app or by a link (TAB-5.1), shall switch to that tab rather than open a second one. Paths are compared case-insensitively on Windows. | Implemented |
 | FILE-1.5 | Arkdo opens files ending in `.md` or `.markdown`, in any case. Asked to open anything else, it shall say **Arkdo opens Markdown files (.md, .markdown)** and open nothing for that file. | Implemented |
@@ -35,8 +35,8 @@ How documents and folders get into Arkdo: double-clicking, the command line, the
 | ID | Requirement | Status |
 |---|---|---|
 | FILE-4.1 | The window shall have at most one folder open (M01, decision 10). | Implemented |
-| FILE-4.2 | Replacing the open folder shall save its session (HOME-3.4) and close the tabs of the files inside it, pinned ones included. Tabs of files outside it stay open. Then the new folder opens, with its own saved session if it has one. | Partial |
-| FILE-4.3 | Opening the folder that's already open shall do nothing but bring the window to the front. | Partial |
+| FILE-4.2 | Replacing the open folder shall save its session (HOME-3.4) and close the tabs of the files inside it, pinned ones included. Tabs of files outside it stay open. Then the new folder opens, with its own saved session if it has one. | Implemented |
+| FILE-4.3 | Opening the folder that's already open shall do nothing but bring the window to the front. | Implemented |
 
 ## FILE-5 A big folder can't lock it up
 
@@ -67,10 +67,9 @@ How documents and folders get into Arkdo: double-clicking, the command line, the
 
 ## Known gaps
 
-- **A folder's session isn't saved yet** (FILE-2.3, FILE-4.2): closing or replacing a folder closes its tabs without keeping them for next time. Sessions come with M01 T8.
-- **Opening the folder already open from outside the app** doesn't bring the window to the front yet (FILE-4.3). That comes with running once, in M01 T8.
+- **Closing the folder with no tabs left shows Open File…** until Home, in M01 T8b (FILE-2.3).
 - **A folder whose system takes the watch but never reports changes** (some network shares) isn't checked every 2 seconds, since only a watch the system refuses is noticed (FILE-6.6). **Rescan** brings its tree up to date (M01 T7b).
-- **Reveal in File Explorer isn't on Home yet** (FILE-7.1), which comes with M01 T8.
+- **Reveal in File Explorer isn't on Home yet** (FILE-7.1), which comes with M01 T8b.
 
 ## Notes
 

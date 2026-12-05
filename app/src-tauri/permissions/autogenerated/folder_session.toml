@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-folder-session"
+description = "Enables the folder_session command without any pre-configured scope."
+commands.allow = ["folder_session"]
+
+[[permission]]
+identifier = "deny-folder-session"
+description = "Denies the folder_session command without any pre-configured scope."
+commands.deny = ["folder_session"]

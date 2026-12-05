@@ -5,6 +5,9 @@
  * Each open document has a tab (TAB), which keeps it for as long as it's open: a link opens its document in a tab of
  * its own, or switches to the tab that has it (TAB-5.1). The window remembers what it showed, for **Back** and
  * **Forward** (TAB-5). It has at most one folder open (FILE-4.1), whose tree the sidebar shows (TREE).
+ *
+ * What it has open is its session (HOME-3), which it saves as it changes and brings back at startup, and each folder
+ * keeps its own, brought back as the folder opens again.
  */
 import type { Target } from '../document/addresses.ts';
 import { prepareImages } from '../document/images.ts';
@@ -15,7 +18,11 @@ import {
     assetUrl,
     closeFolder,
     confirmOpenFolder,
+    folderSession,
     openFolder,
+    saveSession,
+    type SavedTab,
+    type Session,
     stopFolderScan,
     type FolderChanged,
     type FolderScan,
@@ -245,6 +252,39 @@ interface Visit {
 /** How many things shown the history keeps (TAB-5.4). */
 export const HISTORY = 100;
 
+/** How a folder opens: asking first (the default), without asking to replace the one open, or brought back. */
+export interface FolderOpening {
+    /**
+     * `ask` asks before replacing the open folder and before opening a very large one (FILE-3.3, FILE-5.3).
+     * `replace` replaces the open folder without asking, as a folder given at startup does (HOME-3.3), and still asks
+     * about a very large one. `restore` asks nothing and leaves the folder's own session be, since the window's
+     * session is bringing back its tabs (HOME-3.2).
+     */
+    how?: 'ask' | 'replace' | 'restore';
+    /** The tree's folders to expand, by key, for a folder brought back (TREE-1.6). */
+    expanded?: string[];
+}
+
+/** The notice for a session's tabs left out because their files are gone (HOME-3.2). */
+function leftOut(missing: number): string {
+    return missing === 1
+        ? '1 tab was left out, since its file no longer exists.'
+        : `${missing} tabs were left out, since their files no longer exist.`;
+}
+
+/** Whether a place read from the session file is one the document view can return to. */
+function isPlace(value: unknown): value is Place {
+    if (typeof value !== 'object' || value === null) return false;
+    const place = value as Record<string, unknown>;
+    return (
+        typeof place.line === 'number' &&
+        typeof place.tag === 'string' &&
+        typeof place.text === 'string' &&
+        typeof place.offset === 'number' &&
+        typeof place.height === 'number'
+    );
+}
+
 export class WindowState {
     readonly settings: Settings;
     /** The tabs in order: the pinned ones first, then the rest, which is also Ctrl+Tab's order (TAB-4.2). */
@@ -321,7 +361,7 @@ export class WindowState {
      * open behind it, still in order, and leave its notice alone. A folder opens as the folder (FILE-1.3, FILE-3.2),
      * but two or more open none of them (FILE-3.4). Anything else is refused with a notice (FILE-1.5).
      */
-    async open(paths: string[]): Promise<void> {
+    async open(paths: string[], how: FolderOpening['how'] = 'ask'): Promise<void> {
         if (paths.length === 0) return;
         const opening = ++this.#opening;
         const inspected = await inspectPaths(paths);
@@ -336,38 +376,71 @@ export class WindowState {
             else this.notice = undefined;
         }
         const [folder] = folders;
-        const openingFolder = folder && folders.length === 1 ? this.openFolder(folder.path) : undefined;
+        // The folder first, so its own session's tabs (HOME-3.4) come before these, and the folder it replaces closes
+        // its tabs before these open.
+        if (folder && folders.length === 1) await this.openFolder(folder.path, { how });
+        const activate = latest && opening === this.#opening;
         let at = this.#newTabIndex();
         const loads = inspected
             .filter(({ kind }) => kind === 'document')
             .map(({ path }) => {
                 const opened = this.tabOf(path) === undefined;
-                const load = this.#openDocumentAt(path, undefined, latest, at);
+                const load = this.#openDocumentAt(path, undefined, activate, at);
                 if (opened) at++;
                 return load;
             });
-        await Promise.all([...loads, openingFolder]);
+        await Promise.all(loads);
     }
 
     /**
      * Opens a folder (FILE-4). The folder already open stays as it is (FILE-4.3). Replacing another asks first
-     * (FILE-3.3), and so does a drive's root or the home folder (FILE-5.3). The new one replaces the old one, whose
-     * tabs close, pinned ones too (FILE-4.2), and is walked in the background (FILE-5.1).
+     * (FILE-3.3), and so does a drive's root or the home folder (FILE-5.3), unless `how` says otherwise. The old one's
+     * session is saved, then its tabs close, pinned ones too (FILE-4.2). The new one brings back its own session, if
+     * it has one (HOME-3.4), and is walked in the background (FILE-5.1).
      */
-    async openFolder(path: string): Promise<void> {
+    async openFolder(path: string, { how = 'ask', expanded = [] }: FolderOpening = {}): Promise<void> {
         if (this.folder && pathKey(this.folder.path).replace(/[\\/]+$/, '') === pathKey(path).replace(/[\\/]+$/, '')) {
             return;
         }
         const opening = ++this.#folderOpening;
-        const go = await confirmOpenFolder(path, this.folder?.path).catch((error: unknown) => {
-            this.notice = `The folder couldn't be opened: ${String(error)}`;
-            return false;
-        });
+        const go =
+            how === 'restore' ||
+            (await confirmOpenFolder(path, how === 'ask' ? this.folder?.path : undefined).catch((error: unknown) => {
+                this.notice = `The folder couldn't be opened: ${String(error)}`;
+                return false;
+            }));
         if (!go || opening !== this.#folderOpening) return;
-        this.#closeTabsIn(this.folder);
+        const own = how === 'restore' ? null : await folderSession(path).catch(() => null);
+        if (opening !== this.#folderOpening || !(await this.#leaveFolder(opening))) return;
         const folder = new Folder(path);
-        this.folder = folder;
-        await this.#walk(folder);
+        for (const key of own?.expanded ?? expanded) folder.expanded.add(key);
+        // Until the core has it among the recent folders and its tabs are back, its session isn't saved, since it
+        // would be saved half there (HOME-3.4).
+        this.#arriving++;
+        try {
+            this.folder = folder;
+            const walking = this.#walk(folder);
+            if (own) {
+                const missing = await this.#restoreTabs(own.tabs, own.active, () => this.folder === folder);
+                if (missing > 0) this.notice = leftOut(missing);
+            }
+            await walking;
+        } finally {
+            this.#arriving--;
+            this.#saved = undefined;
+        }
+    }
+
+    /**
+     * Saves the open folder's session, then closes its tabs, pinned ones too (FILE-2.3, FILE-4.2), unless another
+     * opening or closing of a folder has started meanwhile. Says whether it went ahead.
+     */
+    async #leaveFolder(opening: number): Promise<boolean> {
+        if (!this.folder) return true;
+        await this.saveSession();
+        if (opening !== this.#folderOpening) return false;
+        this.#closeTabsIn(this.folder);
+        return true;
     }
 
     /** Walks the folder from scratch, as a new opening in the core. */
@@ -401,15 +474,14 @@ export class WindowState {
     }
 
     /**
-     * **Close Folder**: closes the folder and the tabs of the documents inside it. Tabs of documents outside it stay
-     * (FILE-2.3).
+     * **Close Folder**: saves the folder's session, then closes it and the tabs of the documents inside it. Tabs of
+     * documents outside it stay (FILE-2.3).
      */
     async closeFolder(): Promise<void> {
-        const folder = this.folder;
-        if (!folder) return;
+        if (!this.folder) return;
         // A folder still being asked about doesn't open after this.
-        this.#folderOpening++;
-        this.#closeTabsIn(folder);
+        const opening = ++this.#folderOpening;
+        if (!(await this.#leaveFolder(opening))) return;
         this.folder = undefined;
         await closeFolder().catch(() => undefined);
     }
@@ -521,7 +593,8 @@ export class WindowState {
         this.hoveredLink = undefined;
         if (tab.stale) {
             tab.stale = false;
-            void tab.document.load(true);
+            // A tab brought back with a session is read for the first time, which isn't a reload (VIEW-5.5).
+            void tab.document.load(tab.document.shown !== undefined);
         }
     }
 
@@ -709,6 +782,136 @@ export class WindowState {
         row.splice(Math.max(0, Math.min(index, row.length)), 0, tab);
         tab.pinned = pinned;
         this.tabs = [...pinnedRow, ...unpinnedRow];
+    }
+
+    /**
+     * The window's session (HOME-3.1): the folder, the tabs in order with their pins and places, the active tab and the
+     * tree's expanded folders. The active tab's place is where the reader is now.
+     */
+    session(): Session {
+        return {
+            folder: this.folder?.path ?? null,
+            tabs: this.tabs.map((tab) => this.#savedTab(tab)),
+            active: this.active ? this.tabs.indexOf(this.active) : null,
+            expanded: this.folder ? [...this.folder.expanded] : [],
+        };
+    }
+
+    /** The open folder's own session (HOME-3.4): the window's, with only the tabs inside the folder. */
+    folderSession(): Session | null {
+        const folder = this.folder;
+        if (!folder) return null;
+        const tabs = this.tabs.filter((tab) => folder.contains(tab.document.path));
+        const active = this.active ? tabs.indexOf(this.active) : -1;
+        return {
+            folder: folder.path,
+            tabs: tabs.map((tab) => this.#savedTab(tab)),
+            active: active < 0 ? null : active,
+            expanded: [...folder.expanded],
+        };
+    }
+
+    #savedTab(tab: Tab): SavedTab {
+        const reading = tab === this.active && this.reader?.document === tab.document;
+        const place = reading ? this.reader?.place() : tab.place;
+        return place
+            ? { path: tab.document.path, pinned: tab.pinned, place }
+            : { path: tab.document.path, pinned: tab.pinned };
+    }
+
+    /** What was last sent to be saved, so an unchanged session isn't sent again. */
+    #saved: string | undefined;
+    /** How many folders are opening, whose sessions aren't saved until they're open (HOME-3.4). */
+    #arriving = 0;
+
+    /**
+     * Takes the session as it is now as saved, so a window that starts and is left as it is saves nothing, and an
+     * empty one never marks the last session as emptied (HOME-3.2).
+     */
+    markSessionSaved(): void {
+        this.#saved = JSON.stringify([this.session(), this.folderSession()]);
+    }
+    /** The last save, so saves reach the core in the order they were made. */
+    #sessionSaving: Promise<void> = Promise.resolve();
+
+    /**
+     * Saves the session and the open folder's own, if either changed since the last save (APP-4.5, HOME-3.4). A
+     * session that can't be saved is tried again at the next save.
+     */
+    saveSession(): Promise<void> {
+        if (this.#arriving > 0) return this.#sessionSaving;
+        const window = this.session();
+        const folder = this.folderSession();
+        const json = JSON.stringify([window, folder]);
+        if (json === this.#saved) return this.#sessionSaving;
+        this.#saved = json;
+        this.#sessionSaving = this.#sessionSaving.then(() =>
+            saveSession(window, folder).catch(() => {
+                if (this.#saved === json) this.#saved = undefined;
+            }),
+        );
+        return this.#sessionSaving;
+    }
+
+    /**
+     * Brings back a session (HOME-3.2): its folder, without asking, and its tabs. Tabs whose files no longer exist are
+     * left out, with a notice saying how many.
+     */
+    async restore(session: Session): Promise<void> {
+        const [found] = session.folder === null ? [] : await inspectPaths([session.folder]).catch(() => []);
+        const folderGone = session.folder !== null && found?.kind !== 'folder';
+        const opening =
+            session.folder === null || folderGone
+                ? undefined
+                : this.openFolder(session.folder, { how: 'restore', expanded: session.expanded });
+        const [missing] = await Promise.all([this.#restoreTabs(session.tabs, session.active), opening]);
+        const notes = [
+            ...(folderGone && session.folder !== null ? [`The folder ${session.folder} no longer exists.`] : []),
+            ...(missing > 0 ? [leftOut(missing)] : []),
+        ];
+        if (notes.length > 0) this.notice = notes.join(' ');
+    }
+
+    /**
+     * Opens a session's tabs after the tabs open, pinned ones at the end of the pinned row, with their places. The one
+     * that was active becomes active, or else the first. Only it is read now, and the others when they're shown
+     * (VIEW-5.4). Files open already, or no longer there, are left out. Resolves to how many weren't there. Nothing
+     * opens if `still` says, once the files are looked at, that they're no longer wanted.
+     */
+    async #restoreTabs(saved: SavedTab[], active: number | null, still = () => true): Promise<number> {
+        if (saved.length === 0) return 0;
+        const inspected = await inspectPaths(saved.map(({ path }) => path)).catch(() => []);
+        if (!still()) return 0;
+        const documents = inspected.filter(({ kind }) => kind === 'document').map(({ path }) => path);
+        const missing = saved.filter(({ path }) => !documents.includes(path)).length;
+        const restored: Tab[] = [];
+        let activeTab: Tab | undefined;
+        saved.forEach((savedTab, index) => {
+            if (!documents.includes(savedTab.path)) return;
+            const existing = this.tabOf(savedTab.path);
+            if (existing) {
+                if (index === active) activeTab = existing;
+                return;
+            }
+            const tab = new Tab(new OpenDocument(savedTab.path, this.settings), savedTab.pinned);
+            if (isPlace(savedTab.place)) tab.place = savedTab.place;
+            tab.stale = true;
+            this.#insert(tab, tab.pinned ? this.pinnedTabs.length : this.tabs.length);
+            restored.push(tab);
+            if (index === active) activeTab = tab;
+        });
+        const shown = activeTab ?? restored[0];
+        // Showing a stale tab reads it, so only the one shown is read now.
+        if (shown) this.activate(shown);
+        await Promise.all(
+            restored.map(async (tab) => {
+                await watchDocument(tab.document.path).catch(() => undefined);
+                if (!this.tabs.includes(tab) && !this.tabOf(tab.document.path)) {
+                    void unwatchDocument(tab.document.path).catch(() => undefined);
+                }
+            }),
+        );
+        return missing;
     }
 
     /**

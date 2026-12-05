@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-finish-closing"
+description = "Enables the finish_closing command without any pre-configured scope."
+commands.allow = ["finish_closing"]
+
+[[permission]]
+identifier = "deny-finish-closing"
+description = "Denies the finish_closing command without any pre-configured scope."
+commands.deny = ["finish_closing"]

@@ -18,6 +18,7 @@ import type {
     ContextMenu,
     MenuState,
     ReadError,
+    Session,
     Settings,
 } from '../lib/core.ts';
 
@@ -57,6 +58,7 @@ const defaultSettings: Settings = {
     zoom: 100,
     sidebar: true,
     sidebarWidth: 260,
+    reopenSession: true,
 };
 let settings: Settings = { ...defaultSettings };
 let settingsNote: string | undefined;
@@ -82,6 +84,13 @@ let holdScan = false;
 let openFolder: { path: string; id: number } | undefined;
 let startupAsked = false;
 let folderOpenings = 0;
+let lastSession: Session | null = null;
+let endedEmpty = false;
+let sessionNote: string | undefined;
+/** The recent folders' own sessions, by the folder's path in lower case; a recent folder without one has `null`. */
+let folderSessions = new Map<string, Session | null>();
+let sessionSaves = 0;
+let closed = false;
 
 export interface FakeCoreOptions {
     /** The files on the fake disk, by path. */
@@ -104,6 +113,13 @@ export interface FakeCoreOptions {
     confirmFolder?: boolean;
     /** Keeps a folder's walk going after it has found everything, until it's stopped (FILE-5.2). */
     holdScan?: boolean;
+    /** The last session (HOME-3.2), and whether the window was emptied since. */
+    session?: Session;
+    endedEmpty?: boolean;
+    /** Why the session file couldn't be read, said the first time it's asked for (HOME-3.6). */
+    sessionNote?: string;
+    /** The recent folders' own sessions, by the folder's path (HOME-3.4). */
+    folderSessions?: Record<string, Session>;
 }
 
 export function installFakeCore(options: FakeCoreOptions = {}): void {
@@ -135,9 +151,46 @@ export function installFakeCore(options: FakeCoreOptions = {}): void {
     openFolder = undefined;
     startupAsked = false;
     folderOpenings = 0;
+    lastSession = options.session ?? null;
+    endedEmpty = options.endedEmpty ?? false;
+    sessionNote = options.sessionNote;
+    folderSessions = new Map(
+        Object.entries(options.folderSessions ?? {}).map(([path, session]) => [folderKey(path), session]),
+    );
+    sessionSaves = 0;
+    closed = false;
     mockWindows('main');
     mockConvertFileSrc('windows');
     mockIPC(answerLater, { shouldMockEvents: true });
+}
+
+/** The last session as the fake core keeps it, and whether the window was emptied since (HOME-3.2). */
+export function fakeSession(): { session: Session | null; endedEmpty: boolean; saves: number } {
+    return { session: lastSession, endedEmpty, saves: sessionSaves };
+}
+
+/** Closes the window as its close button or Exit would, which the front end answers once it has saved (APP-4.5). */
+export async function closeFakeWindow(): Promise<void> {
+    await emit('closing', null);
+}
+
+/** Whether the front end has said the window can close. */
+export function fakeClosed(): boolean {
+    return closed;
+}
+
+/** A recent folder's own session as the fake core keeps it (HOME-3.4). */
+export function fakeFolderSession(path: string): Session | null | undefined {
+    return folderSessions.get(folderKey(path));
+}
+
+/** Starts Arkdo again while it runs, with these paths, which the running window opens (FILE-1.2). */
+export async function openFakePaths(paths: string[]): Promise<void> {
+    await emit('open-paths', paths);
+}
+
+function folderKey(path: string): string {
+    return path.toLowerCase().replace(/[\\/]+$/, '');
 }
 
 /** The settings as the fake core stores them. */
@@ -335,9 +388,31 @@ function answer(command: string, args: unknown): unknown {
     switch (command) {
         case 'app_info':
             return fakeAppInfo;
-        case 'startup_paths':
+        case 'startup': {
+            const reload = startupAsked;
             startupAsked = true;
-            return startup;
+            return { paths: reload ? [] : startup, reload };
+        }
+        case 'get_session': {
+            const note = sessionNote ?? null;
+            sessionNote = undefined;
+            return { session: lastSession, endedEmpty, note };
+        }
+        case 'save_session': {
+            const { window, folder } = args as { window: Session; folder: Session | null };
+            sessionSaves++;
+            if (window.folder === null && window.tabs.length === 0) endedEmpty = true;
+            else [lastSession, endedEmpty] = [window, false];
+            if (folder?.folder != null && folderSessions.has(folderKey(folder.folder))) {
+                folderSessions.set(folderKey(folder.folder), folder);
+            }
+            return null;
+        }
+        case 'finish_closing':
+            closed = true;
+            return null;
+        case 'folder_session':
+            return path === undefined ? null : (folderSessions.get(folderKey(path)) ?? null);
         case 'pick_documents':
             dialogs++;
             return picks;
@@ -355,6 +430,7 @@ function answer(command: string, args: unknown): unknown {
             if (path === undefined || kindOf(path) !== 'folder') throw 'The folder was not found';
             openFolder = { path, id };
             folderOpenings++;
+            if (!folderSessions.has(folderKey(path))) folderSessions.set(folderKey(path), null);
             walkFolder(path, id);
             return false;
         }
