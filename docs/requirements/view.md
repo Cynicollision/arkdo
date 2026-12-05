@@ -75,6 +75,7 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 | VIEW-7.3 | An empty file shall show **This file is empty.** | Implemented |
 | VIEW-7.4 | A file over 1 MB (owner, 2026-11-29, was VIEW-Q2) shall be shown as plain text, with a bar saying it's too large to render quickly and a **Render Anyway** button. | Implemented |
 | VIEW-7.5 | A file that can't be read (no permission, locked) shall say why and offer **Retry**, keeping any content already shown. | Implemented |
+| VIEW-7.6 | A file over 10 MB shall not be read, so it can't hold up or run out the window's memory: it shows **This file is too large to show** with its size, and **Reveal in File Explorer** (owner, 2026-12-05). | Planned |
 
 ## Known gaps
 

@@ -78,12 +78,17 @@ const noMenuState: MenuState = {
 };
 let menuState: MenuState = { ...noMenuState };
 let emptyFolders = new Set<string>();
+let unreadableFolders = new Set<string>();
 let pickedFolder: string | undefined;
 let confirmAnswer = true;
 let folderQuestions: { path: string; current: string | null }[] = [];
 let holdScan = false;
 /** The folder open in the fake core, and the opening it was numbered with. */
 let openFolder: { path: string; id: number } | undefined;
+/** The newest number an opening or closing of a folder has carried. */
+let newestOpening = 0;
+/** The numbers the window's closings of folders carried, in order. */
+let closedFolders: number[] = [];
 let startupAsked = false;
 let folderOpenings = 0;
 let lastSession: Session | null = null;
@@ -112,6 +117,8 @@ export interface FakeCoreOptions {
     settingsFail?: string;
     /** Folders on the fake disk with no files in them. A folder with files in it is there anyway. */
     folders?: string[];
+    /** Folders that are there but can't be read, so opening one fails. */
+    unreadableFolders?: string[];
     /** What the folder dialog answers (FILE-2.2). */
     pickFolder?: string;
     /** What the questions before opening a folder are answered (FILE-3.3, FILE-5.3). Yes by default. */
@@ -151,12 +158,15 @@ export function installFakeCore(options: FakeCoreOptions = {}): void {
     revealed = [];
     menus = [];
     menuState = { ...noMenuState };
-    emptyFolders = new Set(options.folders ?? []);
+    emptyFolders = new Set([...(options.folders ?? []), ...(options.unreadableFolders ?? [])]);
+    unreadableFolders = new Set(options.unreadableFolders ?? []);
     pickedFolder = options.pickFolder;
     confirmAnswer = options.confirmFolder ?? true;
     folderQuestions = [];
     holdScan = options.holdScan ?? false;
     openFolder = undefined;
+    newestOpening = 0;
+    closedFolders = [];
     startupAsked = false;
     folderOpenings = 0;
     lastSession = options.session ?? null;
@@ -273,6 +283,11 @@ export function fakeStarted(): boolean {
 /** How many times a folder has been opened in the fake core, Rescan included. */
 export function fakeFolderOpenings(): number {
     return folderOpenings;
+}
+
+/** The numbers the window's closings of folders carried, in order. */
+export function fakeClosedFolders(): readonly number[] {
+    return closedFolders;
 }
 
 /** The folder open in the fake core, if one is. */
@@ -415,6 +430,11 @@ function answer(command: string, args: unknown): unknown {
         case 'startup': {
             const reload = startupAsked;
             startupAsked = true;
+            // As in the core, a reloaded window opens its folder again from scratch, numbered from the start.
+            if (reload) {
+                openFolder = undefined;
+                newestOpening = 0;
+            }
             return { paths: reload ? [] : startup, reload };
         }
         case 'get_session': {
@@ -469,7 +489,11 @@ function answer(command: string, args: unknown): unknown {
         }
         case 'open_folder': {
             const { id } = args as { id: number };
+            // As in the core, only the newest opening or closing counts.
+            if (id < newestOpening) return false;
+            newestOpening = id;
             if (path === undefined || kindOf(path) !== 'folder') throw 'The folder was not found';
+            if (unreadableFolders.has(path)) throw 'Access is denied.';
             openFolder = { path, id };
             folderOpenings++;
             if (!folderSessions.has(folderKey(path))) folderSessions.set(folderKey(path), null);
@@ -479,15 +503,21 @@ function answer(command: string, args: unknown): unknown {
         }
         case 'stop_folder_scan': {
             const open = openFolder;
-            if (open && holdScan) {
+            if (open?.id !== (args as { id: number }).id) return null;
+            if (holdScan) {
                 const documents = documentsIn(open.path).length;
                 void emit('folder-scan', { id: open.id, found: [], documents, end: 'stopped' } satisfies FolderScan);
             }
             return null;
         }
-        case 'close_folder':
+        case 'close_folder': {
+            const { id } = args as { id: number };
+            if (id < newestOpening) return null;
+            newestOpening = id;
+            closedFolders.push(id);
             openFolder = undefined;
             return null;
+        }
         case 'inspect_paths':
             return (paths ?? []).map((path) => ({ path, kind: kindOf(path) }));
         case 'read_document': {

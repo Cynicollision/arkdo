@@ -423,7 +423,7 @@ export class WindowState {
         this.#arriving++;
         try {
             this.folder = folder;
-            const walking = this.#walk(folder);
+            const walking = this.#walk(folder, true);
             if (own) {
                 const missing = await this.#restoreTabs(own.tabs, own.active, () => this.folder === folder);
                 if (missing > 0) this.notice = leftOut(missing);
@@ -447,8 +447,12 @@ export class WindowState {
         return true;
     }
 
-    /** Walks the folder from scratch, as a new opening in the core. */
-    async #walk(folder: Folder): Promise<void> {
+    /**
+     * Walks the folder from scratch, as a new opening in the core. A folder just chosen that can't be read isn't
+     * opened, and the core closes the one it had. On a **Rescan**, the core keeps the opening before, and its
+     * watchers, so their events are taken again.
+     */
+    async #walk(folder: Folder, fresh = false): Promise<void> {
         const id = ++this.#folderOpening;
         const before = folder.id;
         folder.restart(id);
@@ -457,10 +461,14 @@ export class WindowState {
             if (folder.id === id) folder.polling = polling;
         } catch (error) {
             if (folder.id !== id) return;
-            // The core keeps the opening before, and its watchers, so their events are taken again.
+            this.notice = `The folder couldn't be read: ${String(error)}`;
+            if (fresh) {
+                if (this.folder === folder) this.folder = undefined;
+                await closeFolder(++this.#folderOpening).catch(() => undefined);
+                return;
+            }
             folder.id = before;
             folder.scan = { state: 'stopped', documents: 0 };
-            this.notice = `The folder couldn't be read: ${String(error)}`;
         }
     }
 
@@ -474,7 +482,7 @@ export class WindowState {
 
     /** **Stop**: the walk ends, keeping what it found (FILE-5.2). */
     async stopScan(): Promise<void> {
-        await stopFolderScan().catch(() => undefined);
+        if (this.folder) await stopFolderScan(this.folder.id).catch(() => undefined);
     }
 
     /**
@@ -487,7 +495,7 @@ export class WindowState {
         const opening = ++this.#folderOpening;
         if (!(await this.#leaveFolder(opening))) return;
         this.folder = undefined;
-        await closeFolder().catch(() => undefined);
+        await closeFolder(opening).catch(() => undefined);
     }
 
     /** Closes the tabs of the documents inside a folder, pinned ones too (FILE-4.2). */
