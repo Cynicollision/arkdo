@@ -58,4 +58,4 @@ Arkdo isn't a web browser: a tab keeps its document for as long as it's open, an
 ## Known gaps
 
 - **A tab is dragged with the pointer only.** From the keyboard, a tab is pinned or unpinned from its menu (Shift+F10), but not moved along its row.
-- **On the Mac, Next Tab and Previous Tab are ⌘Tab's keys** as the shortcut table maps Ctrl to ⌘, which the system takes for switching apps. The Mac's own keys for them are decided in M03.
+- **On the Mac, Next Tab and Previous Tab are ⌘Tab's keys** as the shortcut table maps Ctrl to ⌘, which the system takes for switching apps. The Mac's own keys for them are decided in M04.

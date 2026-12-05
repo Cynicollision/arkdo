@@ -1,6 +1,6 @@
 # Arkdo
 
-A desktop Markdown viewer, and only a viewer: double-click a `.md` file and see it rendered as GitHub would, with Mermaid, live reload, tabs with pinning, and a tree of the open folder. It's a Tauri 2 app with a Rust core, a Svelte 5 front end, and a framework-free renderer package (`@arkdo/render`). Windows first, the Mac in M03. M01 is being built: the window shows documents live in tabs, with a folder's tree, brings its session back, and has Home and the recents; the installer is next.
+A desktop Markdown viewer, and only a viewer: double-click a `.md` file and see it rendered as GitHub would, with Mermaid, live reload, tabs with pinning, and a tree of the open folder. It's a Tauri 2 app with a Rust core, a Svelte 5 front end, and a framework-free renderer package (`@arkdo/render`). Windows first, the Mac in M04. M01, the foundation, is closing: the window shows documents live in tabs, with a folder's tree, brings its session back, and has Home and the recents, and each area of the code is being reviewed with fresh eyes before M02 makes Arkdo the owner's daily viewer.
 
 Read the doc that fits the task before starting. The top-level docs are numbered in reading order:
 
@@ -10,10 +10,10 @@ Read the doc that fits the task before starting. The top-level docs are numbered
 - [docs/04-development.md](docs/04-development.md): setup, running the app and the front end, the checks, and gotchas
 - [docs/05-testing.md](docs/05-testing.md): what's tested where, the fake core, and how tests are named
 - [docs/requirements/](docs/requirements/README.md): requirements by domain, with stable IDs and each domain's open questions
-- [docs/planning/](docs/planning/roadmap.md): the roadmap (one line per milestone), the backlog, and one file per milestone in `milestones/`. The current one is [M01](docs/planning/milestones/M01-daily-viewer.md), and how its window looks is in [M01-design.md](docs/planning/milestones/M01-design.md)
+- [docs/planning/](docs/planning/roadmap.md): the roadmap (one line per milestone), the backlog, and one file per milestone in `milestones/`. The current one is [M01](docs/planning/milestones/M01-foundation.md), and how its window looks is in [M01-design.md](docs/planning/milestones/M01-design.md). [M02](docs/planning/milestones/M02-daily-viewer.md) is next
 - [CREDITS.md](CREDITS.md): everything third-party that ships, with its licence notices
 
-M01's T9 adds `06-releasing.md`. Link it here when it's written.
+M03 adds `06-releasing.md` with the installer. Link it here when it's written.
 
 ## Workflow
 
@@ -29,6 +29,7 @@ Where the workflow's pieces live:
 
 Rules for every change:
 
+- Bugs before features: a bug found in what's built, in use, in a review or in a PR's second review, is fixed before the next task starts, unless the owner defers it to the backlog. A test that fails now and then is fixed, not retried.
 - When behavior changes, update the matching requirement in `docs/requirements/` (its status or wording) in the same PR.
 - An open question has a default, which is built unless the owner decides otherwise. The owner decides it at the latest when the task that needs it starts. Once decided, it becomes a requirement (or a decision in the milestone file, for plan and code choices) and leaves the Open questions list.
 - Bringing in a third-party library, font or image that ships adds a row to `CREDITS.md` in the same PR, with any notice its licence asks for.

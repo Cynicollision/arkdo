@@ -32,7 +32,7 @@ The second line downloads the browsers the tests run in.
 |---|---|
 | `npm run dev` | The app's dev build: Vite serves the front end with hot reload, and Tauri builds the core and opens the window. Changes to the core rebuild and restart it. |
 | `npm run dev:web` | The front end alone at http://localhost:5173, in any browser, with the fake core (`app/src/fake/fake-core.ts`) answering the core's commands. The quickest way to look at the interface. |
-| `npm run build` | The release build of the app. Installers come with M01 T9. Until then use `npm run build -w app -- --no-bundle`, which leaves the app at `target/release/arkdo.exe` (`target/release/arkdo` on the Mac). |
+| `npm run build` | The release build of the app. Installers come with M03. Until then use `npm run build -w app -- --no-bundle`, which leaves the app at `target/release/arkdo.exe` (`target/release/arkdo` on the Mac). |
 
 Both dev commands use port 5173, so only one runs at a time.
 

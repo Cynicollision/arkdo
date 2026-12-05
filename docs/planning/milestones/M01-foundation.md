@@ -1,36 +1,34 @@
-# M01 — Daily viewer
+# M01 — Foundation
 
-Status: in progress. Release: v0.1.0.
+Status: in progress. Release: v0.1.0, a tag with a release note and no installer (decision 15).
 
 # Plan
 
 ## Question
 
-Can Arkdo be the owner's default Markdown viewer on Windows?
+Is Arkdo solid enough to finish version one on?
 
-"Yes" means that for at least a week of normal work, all of the following held:
+M01 set out to be the owner's daily viewer, and was replanned as the foundation on 2026-12-05 (decision 14): the daily viewer is M02, and the installer is M03. "Yes" means all of the following hold:
 
-- Double-clicking a `.md` file opened it in Arkdo, installed from a GitHub Release.
-- The owner read the Markdown documents they work with in Arkdo, rather than opening an editor just to read them.
-- Live reload kept up with edits made in an editor and by AI tools, and diagrams redrew when they changed.
-- No document in the owner's folders rendered differently from GitHub without the difference being listed and either fixed or accepted.
-- Arkdo never froze, crashed, showed a blank page or lost the owner's place.
-
-Anything the owner still had to open an editor for, within this milestone's scope, is listed in the Outcome. "Not yet" is an answer too, if the Outcome says what was missing.
+- What M01 built (one document, live; the renderer and Mermaid; tabs, pinning and history; the folder and its tree; sessions, Home and recents) works in the dev build on Windows on the owner's own folders, without freezing, crashing, showing a blank page or losing the reader's place.
+- Each area of the code has been reviewed with fresh eyes (T9), and every finding that's a bug or a shaky foundation is fixed (T10). The rest are in M02's plan or the backlog.
+- CI passes on `main`, the Mac build included, and no test is known to fail now and then.
+- The docs describe the code as built, and every requirement's status is true.
 
 ## Scope
 
 In:
 
-- The repository as in [02-architecture.md](../../02-architecture.md): the app, its Rust core and the `@arkdo/render` package, CI building Windows and the Mac, and the docs that describe them (`03-conventions.md`, `04-development.md`, `05-testing.md`, `06-releasing.md`).
-- Requirements: FILE, TREE, TAB, VIEW, DIAG and HOME; PREF-3; and APP except the Mac (APP-3.4, APP-8.2), About and credits (APP-6) and updates (APP-7.4). The settings these use (width, theme, web images, reopening the last session) are changed where they're used (the View menu, the web images bar, Home) and stored. The Preferences window comes in M02.
-- A release, v0.1.0, with a Windows installer on GitHub Releases, installed on the owner's computer as the default app for `.md` and `.markdown`.
-- The trial (the Question), and the fixes it leads to.
+- The repository as in [02-architecture.md](../../02-architecture.md): the app, its Rust core and the `@arkdo/render` package, CI building Windows and the Mac, and the docs that describe them (`03-conventions.md`, `04-development.md`, `05-testing.md`).
+- Requirements: FILE, TREE, TAB, VIEW, DIAG and HOME except opening from the file manager (FILE-1.1); PREF-3; and APP-1.2, APP-1.3, APP-1.5, APP-2, APP-3.1 and APP-3.3 for the items built, APP-3.5, APP-4, APP-5, APP-8.3 and APP-9.1. The settings these use (width, theme, web images, reopening the last session) are changed where they're used (the View menu, the web images bar, Home) and stored.
+- Fresh-eyes reviews of every area (T9), and the fixes they lead to (T10).
 
 Out (and where it goes instead):
 
-- Find, folder search and Quick Open (SRCH); the Preferences window (PREF-1, PREF-2) and the serif font (PREF-2.4); About and credits (APP-6); updates (APP-7.4): M02, which releases v1.0.0. Until then the menus leave those items out (APP-3.1).
-- The Mac (APP-3.4, APP-8.2): M03. Until then CI builds it on every PR (decision 8), and nothing is released for it.
+- Find, folder search and Quick Open (SRCH); the Preferences window (PREF-1, PREF-2) and the serif font (PREF-2.4); the window's size, place and display scales (APP-1.4, APP-1.6): M02. Until then the menus leave those items out (APP-3.1).
+- The installer, file associations and opening from the file manager (APP-1.1, APP-7.1 to APP-7.3, APP-7.5, APP-8.1, FILE-1.1), the release workflow and `06-releasing.md`; the keyboard and screen-reader pass (APP-3.2, APP-9.2, APP-9.3); About and credits (APP-6); updates (APP-7.4, PREF-2.6); a hardening pass; the public release: M03, which releases v1.0.0.
+- The week's trial as the owner's default viewer: dropped (decision 16).
+- The Mac (APP-3.4, APP-8.2): M04. Until then CI builds it on every PR (decision 8), and nothing is released for it.
 - Everything in the vision's non-goals, and everything in the backlog's Parked and Ideas.
 
 ## Decisions taken in this plan
@@ -38,18 +36,25 @@ Out (and where it goes instead):
 From the planning session of 2026-11-29. Each is cheap to change before its task starts.
 
 1. **Documents.** The vision says why and what not, the requirements say what the app does, `02-architecture.md` says how it's built, and this file says what to build in what order and how it went.
-2. **Milestones and releases.** Version 1 is built in two milestones, each answering its own question and ending in a release: M01 is v0.1.0 and M02 is v1.0.0, the public release. The Mac follows as M03 (v1.1.0). Only releases are tagged, and a tag builds the installer.
+2. **Milestones and releases.** Version 1 is built in two milestones, each answering its own question and ending in a release: M01 is v0.1.0 and M02 is v1.0.0, the public release. The Mac follows as M03 (v1.1.0). Only releases are tagged, and a tag builds the installer. *Replaced by decision 15.*
 3. **Stack** as in `02-architecture.md`: Tauri 2 with a Rust core, Svelte 5 with strict TypeScript and Vite (not SvelteKit), unified (remark and rehype) with GitHub's sanitize schema, Shiki, KaTeX and Mermaid, `notify` and `ignore`, Vitest, Playwright and `cargo test`. Tauri over Electron for its start time, size and memory (vision principle 2). On Windows both render with Chromium.
 4. **The renderer is a package of its own.** `@arkdo/render` has no DOM, Svelte or Tauri in it, so it's tested on its own and a later Android viewer can use it in a WebView.
 5. **GitHub is the reference** for rendering (vision principle 3). The renderer's fixtures are checked against GitHub's rendering of the same files when they're written, but the tests don't depend on GitHub (VIEW-1.9, owner, 2026-11-29).
 6. **A viewer only.** No command in the Rust core writes, moves or deletes the user's files (APP-5.4).
 7. **Repository.** Public on GitHub, under the MIT licence. Every third-party library, font or image that ships is credited in `CREDITS.md` from the PR that brings it in, with any notice its licence asks for, ready for M02's **Credits and Licences** (APP-6.2).
-8. **The Mac is built from the start and released in M03** (owner, 2026-11-29). CI builds the Mac app on every PR and runs the renderer's browser tests in WebKit, the engine behind the Mac's webview. Shortcuts, menus, paths and file-open events go through cross-platform code from the first task. The Mac build isn't released until it has been tested on a Mac (M03). This costs nothing on a public repository, and it catches Windows-only assumptions while they're cheap to fix.
+8. **The Mac is built from the start and released in M03** (owner, 2026-11-29). CI builds the Mac app on every PR and runs the renderer's browser tests in WebKit, the engine behind the Mac's webview. Shortcuts, menus, paths and file-open events go through cross-platform code from the first task. The Mac build isn't released until it has been tested on a Mac (M03). This costs nothing on a public repository, and it catches Windows-only assumptions while they're cheap to fix. *The Mac is M04 since decision 15.*
 9. **Unsigned installers** until someone besides the owner uses them. The README explains the SmartScreen warning (APP-7.5). Signing is parked in the backlog.
 10. **One window, one folder** (FILE-4.1). Window state lives in a per-window store, so one window per folder (parked) stays a small step.
 11. **Tooling.** npm workspaces (`app/`, `packages/render/`) and a Rust crate in `app/src-tauri/`. Node 24. Prettier (4 spaces, 120 columns, single quotes), ESLint with the Svelte plugin, `rustfmt` and `clippy`. GitHub Actions runs every check on each PR.
 12. **Open questions have defaults.** A requirement's open question is built as its default unless the owner decides otherwise, at the latest when the task that needs it starts.
 13. **Line numbers from the source are dropped** from v1 (owner, 2026-11-29), and **respecting `.gitignore`** is parked. Both are in the backlog.
+
+From the replanning session of 2026-12-05 (owner):
+
+14. **M01 is the foundation.** The app can't be the owner's daily viewer with search and Preferences unbuilt, and an installer is no use until it can. So M01 closes on what it has built, made solid: fresh-eyes reviews of every area, and fixes for what they find. Where an earlier task's note hands something to T9 or T10, it now goes where the backlog's M03 section or this file's T10 says.
+15. **Four milestones to the Mac.** M01 Foundation (v0.1.0); M02 Daily viewer (v0.2.0): search, the Preferences window and the window's size, place and scales, used daily in the dev build; M03 Version one (v1.0.0): the installer and default viewer, the keyboard and screen-reader pass, About and credits, updates, a hardening pass and the public release; M04 The Mac (v1.1.0). v0.1.0 and v0.2.0 are a tag and a GitHub Release note with no installer. The release workflow and installers start with v1.0.0.
+16. **No trial week.** The owner reads in the dev build through M02, and anything missing for daily reading is built before M02 closes, rather than found in a timed trial.
+17. **Bugs before features**, from now on, in every milestone: a bug found in what's built is fixed before the next task starts, unless the owner defers it. `CLAUDE.md` states the rule.
 
 ## How to work on a task
 
@@ -90,17 +95,17 @@ From the planning session of 2026-11-29. Each is cheap to change before its task
   - *Changed while doing it:* T8 was split into T8a and T8b before its first PR, since it was more than one session (owner, 2026-12-04). An empty window is never saved as the last session, so one quit empty starts at Home, which still offers the session before it was emptied (owner, 2026-12-04, HOME-3.2). A session file that can't be read is never written over: one that can't be set aside at startup is set aside before the first save (owner, 2026-12-04, HOME-3.6). The session is the core's own `session.rs`, written like `settings.rs`, and the front end sends it every second while it changes, before a folder closes or is replaced, and as the window closes or the app quits, which the core holds for up to a second until it's saved (`WindowState.saveSession`, `ask_to_close`). Defaults taken where the specs were silent: the sidebar's width and visibility stay in `settings.json` (HOME-3.1 reworded); a folder's own session has only the tabs inside it, and only the 10 recent folders keep one; a folder brought back with the last session asks nothing, even a drive's root; a session's tabs are read only when shown, the active one first; a second Arkdo's folder still asked before replacing the open one, until T8b made only a drop ask (FILE-3.3); and **Reload Window** is offered in a bar for an unexpected error and in place of the window when the interface can't be drawn, not in the menus. Not in the plan: the core's `startup` replaces `startup_paths`, and says whether the window is reloading, so a reload brings the session back whatever the setting says and doesn't open the startup paths again. **T8b lists the recent folders the core already keeps (`session.json`'s `recentFolders`), adds the recent files beside them, and shows the last session on Home from `get_session`, whose `endedEmpty` says the window was emptied; its checkbox sets `reopenSession` through `update_settings`.**
 - [x] **T8b — Home and recents.** HOME-1, HOME-2, FILE-7.1's Home, TAB-1.7's and FILE-2.3's Home, and **Open Recent**. Home, the recent folders and files, and **File → Open Recent**. *Done when:* with the setting off, Home shows the last session and **Reopen** brings it back; a recent opens from Home and from Open Recent; and closing the last tab with no folder open shows Home.
   - *Changed while doing it:* The recent files are kept in `session.json` beside the recent folders, and the core lists them in **Open Recent** itself, making its items again whenever they change. A recent chosen there opens as a second Arkdo's paths do, and a folder chosen there, in **Open Folder…** or on Home replaces the open one without asking; only a drop asks (FILE-3.3, owner). **Clear Recently Opened** is done by the core. Home is `Home.svelte`, shown once the window has started, so it doesn't flash before the last session comes back. Defaults taken where the specs were silent: Open Recent lists full paths, folders first, and keeps one that's gone, which says it isn't found when opened; Clear Recently Opened takes the recent folders' own sessions with it and keeps the last session; Home leaves out an empty group; a recent that's gone can't be opened from Home, but its menu still removes it and copies its path; a folder directly on a drive shows as in `C:\`. Not in the plan: the window saves the session just before it's emptied, so Home's **Last session** is what was open even if it changed within the last second. **T9 checks Home with the keyboard and a screen reader.**
-- [ ] **T9 — Installer and default viewer.** APP-1.1, APP-1.4 to APP-1.6, APP-3.1 to APP-3.3 for M01's items, APP-7.1 to APP-7.3, APP-7.5, APP-8.1, APP-9.2, APP-9.3 and FILE-1.1. The Windows installer with file associations, the release workflow on a version tag, the window's remembered size and place, native context menus checked throughout, a pass at 100%, 150% and mixed-scale monitors, and a keyboard and screen-reader pass. Write `06-releasing.md`, and a README section on installing. *Done when:* a pre-release tag puts an installer on GitHub Releases; it installs on the owner's computer without admin rights; the owner sets Arkdo as the default for `.md`; and double-clicking a document shows it within a second.
-- [ ] **T10 — Trial.** The Question. The owner uses Arkdo as their default viewer for a week of normal work and notes what's missing, wrong or slow. Fixes in scope are made as their own PRs, and the rest go to the backlog. *Done when:* the week is over and its findings are in the Outcome.
+- [ ] **T9 — Fresh-eyes reviews.** Decision 14. Each area of the code is reviewed by a reviewer that hasn't worked on it, one PR per area: the renderer (`packages/render/`); the Rust core's reading, folder walk and watchers; the core's settings and session storage, and what it lets a document load (the Content Security Policy, the asset protocol's scope, links); the front end's window state (tabs, history, sessions and the folder); and the document view (reload and the reader's place, images, the diagrams' page). Each review looks for wrong behavior, what happens when a file, folder, watcher or worker fails, overlapping opens, reloads and folder switches, watchers, workers and listeners left running, and missing tests; and checks the area's requirement statuses against the code (APP-1.2, APP-1.5 and APP-9.1 may already hold). Each PR adds the area's row to the backlog's Reviews table and its findings to the Inbox. *Done when:* every area has its row, and the owner has sorted each finding into T10, M02's plan or the backlog.
+- [ ] **T10 — Fixes.** The findings the owner sorted into T10 from T9, as their own PRs or grouped by area; and three found earlier: KaTeX's smallest font, which Vite inlines as a `data:` URL that the Content Security Policy blocks in the built app (`build.assetsInlineLimit` in `app/vite.config.ts`, noticed in T5); the text being read moving down when a bar appears over the document (`DocumentView.svelte`, view.md's Known gaps, noticed in T4a); and drawing only the tree's rows in view (`Sidebar.svelte`) if **Expand All**, about a third of a second for 6,000 rows, is slow on the owner's biggest folder (noticed in T7b). *Done when:* each is fixed with a test where one can catch it, and CI passes on `main`.
 
 ## Definition of done
 
 - [ ] Every sub-requirement in scope is `Implemented`, or `Retired` or moved to a later milestone or the backlog, with the reason in its row and in Changes to the plan.
 - [ ] The renderer's fixtures pass in Node, Chromium and WebKit, and every difference from GitHub they show is fixed or listed under Known gaps (VIEW-1.9).
-- [ ] CI passes on `main`, including the Mac build.
-- [ ] The trial (the Question) ran for at least a week of normal work, and its findings are in the Outcome.
-- [ ] `02-architecture.md`, `03-conventions.md`, `04-development.md`, `05-testing.md` and `06-releasing.md` describe the app as built.
-- [ ] v0.1.0 is tagged, its installer is on GitHub Releases and installed on the owner's computer, the Outcome is filled in, the roadmap says released, and M02's file is written.
+- [ ] Every area has been reviewed (T9), and each finding is fixed (T10) or in M02's plan or the backlog.
+- [ ] CI passes on `main`, including the Mac build, and no test is known to fail now and then.
+- [ ] `02-architecture.md`, `03-conventions.md`, `04-development.md` and `05-testing.md` describe the app as built.
+- [ ] v0.1.0 is tagged with a GitHub Release note, the Outcome is filled in, and the roadmap says released.
 
 # Outcome
 
