@@ -397,23 +397,19 @@
     const homeShown = $derived(started && !windowState.folder && !windowState.active);
 
     /**
-     * Reads what Home shows. The session is saved first, so the last session is what the window had just before it was
-     * emptied (HOME-3.2).
+     * Reads what Home shows, again whenever the recents change. The session is saved first, so the last session is
+     * what the window had just before it was emptied (HOME-3.2). Home shows once the last session is read, keeping the
+     * recents it had until they're read too, since a recent on a slow share can take a while to look at.
      */
     async function loadHome(): Promise<void> {
         const load = ++homeLoads;
         await windowState.saveSession();
-        const [last, recents] = await Promise.all([
-            getSession().catch(() => ({ session: null })),
-            getRecents().catch((): Recents => ({ folders: [], files: [] })),
-        ]);
-        if (load === homeLoads) home = { last: last.session, recents };
-    }
-
-    async function loadRecents(): Promise<void> {
-        const load = ++homeLoads;
-        const recents = await getRecents().catch(() => undefined);
-        if (load === homeLoads && home && recents) home = { ...home, recents };
+        const recents = getRecents().catch((): Recents => ({ folders: [], files: [] }));
+        const last = (await getSession().catch(() => ({ session: null }))).session;
+        if (load !== homeLoads) return;
+        home = { last, recents: home?.recents ?? { folders: [], files: [] } };
+        const read = await recents;
+        if (load === homeLoads) home = { last, recents: read };
     }
 
     $effect(() => {
@@ -446,8 +442,12 @@
         }
         // A window left as it started saves nothing, so starting empty never counts as emptying it (HOME-3.2).
         windowState.markSessionSaved();
-        started = true;
-        await windowState.open(paths, 'replace');
+        try {
+            await windowState.open(paths, 'replace');
+        } finally {
+            // Only now can Home show, so it doesn't flash before what the app was started with opens.
+            started = true;
+        }
     }
 
     /** An unexpected error outside the interface's own drawing, until it's dismissed (APP-4.4). */
@@ -492,7 +492,7 @@
             // FILE-3.3).
             onOpenPaths((paths) => void windowState.open(paths, 'replace')),
             onRecentsChanged(() => {
-                if (homeShown) void loadRecents();
+                if (homeShown) void loadHome();
             }),
             // The window closing, or Exit: the session is saved first, so nothing changed just before is lost.
             onClosing(() => {

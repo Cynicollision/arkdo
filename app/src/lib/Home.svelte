@@ -61,10 +61,13 @@
 
     let home: HTMLElement | undefined = $state();
 
-    /** ↑ and ↓ move through Home's items, in the order they show (HOME-1.6). */
+    /**
+     * ↑ and ↓ move through Home's items, in the order they show (HOME-1.6), heard from the whole window so the first
+     * press works before anything on Home has focus.
+     */
     function keydown(event: KeyboardEvent): void {
         if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !home) return;
+        if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !home) return;
         const items = [...home.querySelectorAll<HTMLElement>('[data-home-item]')];
         const at = items.indexOf(document.activeElement as HTMLElement);
         const next =
@@ -104,8 +107,9 @@
     </li>
 {/snippet}
 
-<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<main class="home" bind:this={home} onkeydown={keydown}>
+<svelte:window onkeydown={keydown} />
+
+<main class="home" bind:this={home}>
     {#if onappmenu}
         <div class="home-menu"><MenuButton onopen={onappmenu} /></div>
     {/if}

@@ -1,5 +1,5 @@
 import { clearMocks } from '@tauri-apps/api/mocks';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { cleanup, render } from 'vitest-browser-svelte';
 import App from './App.svelte';
@@ -20,6 +20,7 @@ import type { Session } from './lib/core.ts';
 afterEach(() => {
     cleanup();
     clearMocks();
+    vi.restoreAllMocks();
 });
 
 const repo = 'C:\\repo';
@@ -116,6 +117,9 @@ test('HOME-1.3 FILE-7.1 a recent’s menu removes it, copies its path, and revea
     expect(fakeContextMenus().at(-1)).toEqual({ kind: 'recent', exists: true });
     await chooseFakeMenuItem('recent-reveal');
     expect(fakeRevealed()).toEqual([repo]);
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+    await chooseFakeMenuItem('recent-copy-path');
+    expect(writeText).toHaveBeenCalledWith(repo);
     await chooseFakeMenuItem('recent-remove');
     await expect.poll(() => fakeRecents().folders).toEqual(['C:\\gone']);
     await expect.element(screen.getByRole('button', { name: /^repo/ })).not.toBeInTheDocument();
@@ -130,7 +134,9 @@ test('HOME-1.5 the checkbox is the Reopen last session at startup setting', asyn
 test('HOME-1.6 ↑ and ↓ move through Home’s items and Enter opens one', async () => {
     const screen = await started({ recentFiles: ['C:\\loose.md'] });
     await expect.element(screen.getByRole('button', { name: /loose\.md/ })).toBeVisible();
-    (document.querySelector('[data-home-item]') as HTMLElement).focus();
+    // Nothing has focus yet, so the first ↓ goes to the first item.
+    await userEvent.keyboard('{ArrowDown}');
+    expect(document.activeElement?.textContent).toContain('Open File…');
     await userEvent.keyboard('{ArrowDown}');
     expect(document.activeElement?.textContent).toContain('Open Folder…');
     await userEvent.keyboard('{ArrowDown}');
