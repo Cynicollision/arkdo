@@ -76,6 +76,49 @@ describe('render', () => {
         expect(html).toContain('<p data-line="1">Body</p>');
     });
 
+    test('VIEW-1.2 an alert whose text starts with formatting, code, a link or an image is still an alert', async () => {
+        for (const body of [
+            '**Do not** do this.',
+            '`code` first.',
+            '[A link](a.md) first.',
+            '![An image](a.png) first.',
+        ]) {
+            const { html } = await render(`> [!WARNING]\n> ${body}`);
+            expect(html, body).toMatch(/^<div class="markdown-alert markdown-alert-warning"/);
+            expect(html, body).not.toContain('[!WARNING]');
+        }
+    });
+
+    test('VIEW-7.1 a document with Windows line endings renders as it does with Unix ones', async () => {
+        const unix = [
+            '---',
+            'title: T',
+            '---',
+            '',
+            '# Heading',
+            '',
+            '> [!NOTE]',
+            '> **Body** text',
+            '',
+            '- one',
+            '- two',
+            '',
+            '| a | b |',
+            '|---|---|',
+            '| 1 | 2 |',
+            '',
+            '```js',
+            'const a = 1;',
+            '```',
+            '',
+            '$$',
+            'x^2',
+            '$$',
+            '',
+        ].join('\n');
+        expect((await render(unix.replace(/\n/g, '\r\n'))).html).toBe((await render(unix)).html);
+    });
+
     test('VIEW-1.6 front matter shows as a table, or as code when it is not valid YAML', async () => {
         expect((await render('---\ntitle: T\n---\n\nText')).html).toMatch(
             /^<table data-line="1"><thead><tr><th>title<\/th>/,
@@ -91,7 +134,8 @@ describe('render', () => {
             const previous = aliases.at(-1)?.[0] ?? 'a';
             aliases.push(`${name}: &${name} [${Array(10).fill(`*${previous}`).join(', ')}]`);
         }
-        for (const yaml of ['a: &a\n  b: *a', aliases.join('\n')]) {
+        const deep = Array.from({ length: 25 }, (_, depth) => `${'  '.repeat(depth)}a:`).join('\n') + ' x';
+        for (const yaml of ['a: &a\n  b: *a', aliases.join('\n'), deep]) {
             expect((await render(`---\n${yaml}\n---\n\nText`)).html).toMatch(
                 /^<div class="arkdo-code" data-line="1"><pre data-line="1"><code class="language-yaml">/,
             );
@@ -148,10 +192,23 @@ describe('render', () => {
         expect(html).not.toMatch(/\ssrcset=/);
     });
 
-    test('VIEW-3.6 Windows paths to images and documents become file URLs', async () => {
-        const { html } = await render(String.raw`[d](C:\docs\a.md) ![i](D:/images/b.png)`);
+    test('VIEW-4.2 VIEW-4.6 a srcset is held back if any of its addresses is from the web, and loses them if any is on another computer', async () => {
+        const { html } = await render(
+            '<picture><source srcset="a.png 1x, https://example.com/b.png 2x"><source srcset="c.png 1x, file://server/d.png 2x"><img src="l.png"></picture>',
+        );
+        const [web, other] = html.match(/<source[^>]*>/g) ?? [];
+        expect(web).toContain('data-srcset="a.png 1x, https://example.com/b.png 2x"');
+        expect(web).not.toMatch(/\ssrcset=/);
+        expect(other).not.toMatch(/srcset=/);
+    });
+
+    test('VIEW-3.6 Windows paths to images and documents become file URLs, in a srcset too', async () => {
+        const { html } = await render(
+            String.raw`[d](C:\docs\a.md) ![i](D:/images/b.png) <picture><source srcset="C:\pics\dark.png 1x, D:/pics/big.png 2x"><img src="l.png"></picture>`,
+        );
         expect(html).toContain('href="file:///C:/docs/a.md"');
         expect(html).toContain('src="file:///D:/images/b.png"');
+        expect(html).toContain('srcset="file:///C:/pics/dark.png 1x, file:///D:/pics/big.png 2x"');
     });
 
     test('VIEW-5.2 every block carries its source line, which a document cannot forge', async () => {

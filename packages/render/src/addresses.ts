@@ -1,6 +1,6 @@
 /**
- * Where links and images point. Before sanitizing, `rehypeLocalPaths` turns Windows paths (`C:\docs\a.md`) into
- * `file:` URLs, which the sanitizer would otherwise drop as an unknown protocol. After it, `rehypeWebImages` holds
+ * Where links and images point. Before sanitizing, `rehypeLocalPaths` turns Windows paths (`C:\docs\a.md`), in a
+ * link, an image or a `srcset`, into `file:` URLs, which the sanitizer would otherwise drop as an unknown protocol. After it, `rehypeWebImages` holds
  * back images from the web (VIEW-4): their address moves to `data-src` (and a `<source>`'s to `data-srcset`), so
  * nothing loads until the document view allows it. An image at a `file:` URL with a host (`file://server/a.png`)
  * loses its address, since loading it would reach out to that server.
@@ -26,6 +26,17 @@ export function rehypeLocalPaths() {
             for (const key of ['href', 'src'] as const) {
                 const value = node.properties[key];
                 if (typeof value === 'string') node.properties[key] = fileUrl(value) ?? value;
+            }
+            // A `srcset` is a list of addresses, each followed by its size.
+            const srcset: unknown = node.properties.srcSet;
+            if (typeof srcset === 'string' || Array.isArray(srcset)) {
+                const list = Array.isArray(srcset) ? srcset.map(String) : srcset.split(',');
+                node.properties.srcSet = list
+                    .map((candidate) => {
+                        const [address = '', ...size] = candidate.trim().split(/(\s+)/);
+                        return (fileUrl(address) ?? address) + size.join('');
+                    })
+                    .join(', ');
             }
         });
     };

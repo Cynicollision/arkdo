@@ -3,7 +3,8 @@
  * and each given a **Copy** button for the document view to wire up.
  *
  * Shiki's grammars are VS Code's, run on its JavaScript regex engine, so nothing needs WebAssembly and it runs in a
- * worker too. Languages load when a document first uses them. The colors aren't Shiki's inline styles: each token
+ * worker too. Languages load when a document first uses them, with every language they may embed
+ * (`loadLanguages`). The colors aren't Shiki's inline styles: each token
  * gets a class named after GitHub's own (`pl-k` for a keyword), from its color in GitHub's light theme, and
  * `document.css` colors the classes with the design tokens (`--code-*`) in light and dark. So the page needs no
  * inline styles for code, and the colors are checked against WCAG AA with the rest of the theme.
@@ -52,6 +53,7 @@ const FONT_STYLES: readonly [flag: number, className: string][] = [
 
 let highlighter: Promise<HighlighterCore> | undefined;
 
+/** The highlighter, made the first time it's needed. One that fails to start is forgotten, so the next tries again. */
 function getHighlighter(): Promise<HighlighterCore> {
     highlighter ??= createHighlighterCore({
         themes: [import('@shikijs/themes/github-light-default')],
@@ -60,8 +62,50 @@ function getHighlighter(): Promise<HighlighterCore> {
         // regular expressions, without the `v` flag, since WebKit runs some of Shiki's `v` ones wrongly without an
         // error, and the same target everywhere gives the same output in every engine.
         engine: createJavaScriptRegexEngine({ forgiving: true, target: 'ES2018' }),
+    }).catch((error: unknown) => {
+        highlighter = undefined;
+        throw error;
     });
     return highlighter;
+}
+
+/**
+ * Each language's load, by name, shared by renders running at once: it gives the languages the language may embed
+ * (Shiki's `embeddedLangsLazy`), or none if it failed, in which case it's forgotten so a later render tries again.
+ */
+const loads = new Map<string, Promise<string[]>>();
+
+function loadLanguage(shiki: HighlighterCore, name: string): Promise<string[]> {
+    let load = loads.get(name);
+    if (!load) {
+        load = (async () => {
+            const grammars = (await bundledLanguages[name as keyof typeof bundledLanguages]()).default;
+            if (!shiki.getLoadedLanguages().includes(name)) await shiki.loadLanguage(grammars);
+            return grammars.flatMap((grammar) => grammar.embeddedLangsLazy ?? []);
+        })().catch(() => {
+            loads.delete(name);
+            return [];
+        });
+        loads.set(name, load);
+    }
+    return load;
+}
+
+/**
+ * Loads each language, and every language it may highlight code in (a fence inside a Markdown block, a
+ * `<style lang="scss">` in Vue), and theirs in turn, and waits for them all, even those another render started.
+ * Shiki highlights such code only in a language that's loaded, so without them a document would render
+ * differently depending on what was rendered before it. Markdown brings about 60 languages, which takes under half
+ * a second the first time. A language that fails to load is left out, and its code is plain.
+ */
+async function loadLanguages(shiki: HighlighterCore, names: Iterable<string>): Promise<void> {
+    const seen = new Set<string>();
+    const pending = [...names];
+    for (let name = pending.pop(); name !== undefined; name = pending.pop()) {
+        if (seen.has(name) || !Object.hasOwn(bundledLanguages, name)) continue;
+        seen.add(name);
+        pending.push(...(await loadLanguage(shiki, name)));
+    }
 }
 
 /** The language a code block names, as Shiki knows it, or nothing if it isn't one Shiki has. */
@@ -89,16 +133,15 @@ export function rehypeCode() {
         if (blocks.length === 0) return;
 
         const wanted = new Set(blocks.map(({ code }) => language(code)).filter((name) => name !== undefined));
-        const shiki = wanted.size > 0 ? await getHighlighter() : undefined;
-        for (const name of wanted) {
-            if (!shiki?.getLoadedLanguages().includes(name)) {
-                await shiki?.loadLanguage(bundledLanguages[name as keyof typeof bundledLanguages]);
-            }
-        }
+        // Highlighting that can't start leaves the code plain, rather than failing the document.
+        const shiki = wanted.size > 0 ? await getHighlighter().catch(() => undefined) : undefined;
+        if (shiki) await loadLanguages(shiki, wanted);
 
         for (const { pre, code, index, parent } of blocks) {
             const name = language(code);
-            if (shiki && name) code.children = highlight(shiki, hastText(code), name);
+            if (shiki && name && shiki.getLoadedLanguages().includes(name)) {
+                code.children = highlight(shiki, hastText(code), name);
+            }
             parent.children[index] = {
                 type: 'element',
                 tagName: 'div',

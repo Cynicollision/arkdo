@@ -8,8 +8,8 @@
  *
  * KaTeX's string output is parsed with `hast-util-from-html`, which needs no DOM, so this runs in a worker too.
  * KaTeX runs without `trust`, so `\href`, `\url` and the like can't add links or HTML. Its macro expansion is
- * limited by its own default, and sizes (`\rule`, `\hspace` and the like) by `MAX_SIZE`. An expression that fails
- * shows its source in a `.arkdo-math-error`, with KaTeX's message as its title.
+ * limited by its own default, and sizes (`\rule`, `\hspace` and the like) by `MAX_SIZE`. An expression that fails,
+ * or reaches further than `MAX_EXTENT`, shows its source in a `.arkdo-math-error`, with the reason as its title.
  */
 import type { Element, ElementContent, Root as HastRoot } from 'hast';
 import { fromHtml } from 'hast-util-from-html';
@@ -21,8 +21,32 @@ import { SKIP, visit } from 'unist-util-visit';
 import type { VFile } from 'vfile';
 import { classes } from './alerts.ts';
 
-/** The largest size, in em, that a document's math may give anything. */
+/** The largest size, in em, that a document's math may give anything, which KaTeX applies (`maxSize`). */
 const MAX_SIZE = 50;
+
+/**
+ * How far, in em, any part of an expression may reach. KaTeX caps only positive sizes at `maxSize`, so
+ * `\rule[-100000em]{1em}{1em}` would make the page millions of pixels tall. Math that's large of itself stays far
+ * within this: a matrix of 100 rows is about 120 em tall.
+ */
+const MAX_EXTENT = 1000;
+
+/**
+ * Whether any length in KaTeX's output reaches further than {@link MAX_EXTENT}. KaTeX writes a length with
+ * `toFixed`, which gives `1e+21` from 10²¹ up, and `Infinity` past what a number holds.
+ */
+function reachesTooFar(rendered: Element): boolean {
+    let tooFar = false;
+    visit(rendered, 'element', (node: Element) => {
+        const style = node.properties.style;
+        if (typeof style !== 'string') return;
+        if (/Infinity|NaN/.test(style)) tooFar = true;
+        for (const [, size] of style.matchAll(/(-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)em/gi)) {
+            if (Math.abs(Number(size)) > MAX_EXTENT) tooFar = true;
+        }
+    });
+    return tooFar;
+}
 
 /**
  * Inline math as GitHub reads it:
@@ -41,9 +65,9 @@ export function remarkGithubInlineMath() {
             if (index === undefined || !parent) return;
             const written = document.slice(node.position?.start.offset, node.position?.end.offset);
             const display = written.startsWith('$$');
-            const quoted = display ? null : /^(`+) ?([^]*?) ?\1$/.exec(node.value);
-            if (quoted?.[2] !== undefined) {
-                setMath(node, quoted[2], 'language-math');
+            const quoted = display ? undefined : betweenBackticks(node.value);
+            if (quoted !== undefined) {
+                setMath(node, quoted, 'language-math');
             } else if (display) {
                 setMath(node, node.value, 'language-math-display');
             } else if (/^\$\s|\s\$$/.test(written)) {
@@ -70,6 +94,24 @@ export function remarkGithubInlineMath() {
             node.data = { ...node.data, hName: 'code', hProperties: { className: ['language-math'] } };
         });
     };
+}
+
+/**
+ * The code in `` `…` ``, with the same run of backticks at each end, as long as both ends allow, and one space
+ * just inside each end dropped; or nothing if it isn't quoted. It counts the backticks from each end, so a long run
+ * takes time in proportion to its length, which a regular expression wouldn't.
+ */
+function betweenBackticks(value: string): string | undefined {
+    let leading = 0;
+    while (value[leading] === '`') leading++;
+    let trailing = 0;
+    while (value[value.length - 1 - trailing] === '`') trailing++;
+    const run = Math.min(leading, trailing, Math.floor(value.length / 2));
+    if (run === 0) return undefined;
+    let code = value.slice(run, value.length - run);
+    if (code.startsWith(' ')) code = code.slice(1);
+    if (code.endsWith(' ')) code = code.slice(0, -1);
+    return code;
 }
 
 function setMath(node: InlineMath, value: string, className: string): void {
@@ -121,8 +163,9 @@ function math(source: string, display: boolean, block: boolean): ElementContent 
             errorColor: 'var(--alert-caution)',
         });
         const [first] = fromHtml(html, { fragment: true }).children;
-        if (first?.type === 'element') return first;
-        throw new Error('KaTeX rendered nothing');
+        if (first?.type !== 'element') throw new Error('KaTeX rendered nothing');
+        if (reachesTooFar(first)) throw new Error('This expression is too large to show.');
+        return first;
     } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         return {
