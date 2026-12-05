@@ -340,3 +340,23 @@ fn file_2_2_a_folder_that_isnt_there_says_so() {
     );
     assert!(core.recent_folders().is_empty());
 }
+
+#[test]
+fn file_6_1_file_6_3_a_watched_document_reports_its_saves_and_its_deletion_until_unwatched() {
+    let core = Core::new(Vec::new());
+    let folder = core.folder("docs", &["a.md"]);
+    let document = folder.join("a.md");
+    core.ok::<()>("watch_document", json!({ "path": document }));
+    // Watching it twice keeps one watcher, whose reports carry the path the window gave.
+    core.ok::<()>("watch_document", json!({ "path": document }));
+    assert!(core.told_of_a_save(&document, LIMIT));
+    while core.documents.recv_timeout(Duration::from_millis(500)).is_ok() {}
+    fs::remove_file(&document).expect("delete");
+    let mut last = core.documents.recv_timeout(LIMIT).expect("the deletion reported");
+    while let Ok(next) = core.documents.recv_timeout(Duration::from_millis(500)) {
+        last = next;
+    }
+    assert_eq!(last, json!({ "path": document, "exists": false }));
+    core.ok::<()>("unwatch_document", json!({ "path": document }));
+    assert!(!core.told_of_a_save(&document, Duration::from_secs(1)));
+}

@@ -21,6 +21,7 @@ import {
     installFakeCore,
     setFakeDelay,
     setFakeFile,
+    setFakeFilesUnreported,
     type FakeCoreOptions,
 } from './fake/fake-core.ts';
 
@@ -120,6 +121,27 @@ test('FILE-6.2 a document saved into a subfolder appears in the tree, and goes w
     await deleteFakeFolder(`${repo}\\new`);
     await expect.poll(rows).toEqual(['docs', 'README.md']);
     expect(screen.container.textContent).not.toContain('idea.md');
+});
+
+test('FILE-6.2 changes the watcher missed are found by walking the folder again', async () => {
+    await started();
+    await expect.poll(rows).toEqual(['docs', 'README.md']);
+    const openings = fakeFolderOpenings();
+    await setFakeFilesUnreported({ [`${repo}\\checked-out.md`]: '# Checked out' });
+    await expect.poll(rows).toEqual(['docs', 'checked-out.md', 'README.md']);
+    expect(fakeFolderOpenings()).toBe(openings + 1);
+});
+
+test('FILE-5.2 FILE-6.2 changes missed during a walk that’s then stopped don’t start it again', async () => {
+    const screen = await started({ holdScan: true });
+    await expect.element(screen.getByText('Scanning… 2 files')).toBeVisible();
+    const openings = fakeFolderOpenings();
+    await setFakeFilesUnreported({ [`${repo}\\checked-out.md`]: '# Checked out' });
+    await screen.getByRole('button', { name: 'Stop' }).click();
+    await expect.element(screen.getByText(/Scan stopped at/)).toBeVisible();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(fakeFolderOpenings()).toBe(openings);
+    expect(rows()).toEqual(['docs', 'README.md']);
 });
 
 test('FILE-5.1 FILE-5.2 the walk shows its count with Stop, and once stopped offers Rescan', async () => {

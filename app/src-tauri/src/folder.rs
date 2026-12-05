@@ -8,13 +8,15 @@
 //! The watcher is one recursive watcher on the folder. Each change is reported by whether its path is there now: a
 //! document there is added, a folder that arrived there (created, or moved or renamed in) is walked for its
 //! documents, and anything not there is removed, with whatever was under it. So a rename is one path gone and one
-//! new (FILE-6.4). Where the system can't watch the folder, it's checked every [`POLL_EVERY`] instead (FILE-6.6).
+//! new (FILE-6.4). A watcher that missed changes, as Windows' does in a burst such as a `git checkout`, or that failed,
+//! says so, and the folder is walked again. Where the system can't watch the folder, it's walked every
+//! [`POLL_EVERY`] instead, and what it holds compared with what it held (FILE-6.6).
 
 use crate::document::is_markdown;
-use crate::watch::same_name;
+use crate::watch::{self, same_name};
 use ignore::{WalkBuilder, WalkState};
 use notify::event::ModifyKind;
-use notify::{EventKind, PollWatcher, RecommendedWatcher, RecursiveMode, Watcher};
+use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use notify_debouncer_full::{Config, DebounceEventResult, Debouncer, NoCache, new_debouncer_opt};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -251,6 +253,20 @@ impl Known {
         known.extend(found.iter().map(|found| found.parts.clone()));
     }
 
+    /// Notes that the folder holds just these documents, now that a check walked all of it, and says what that
+    /// changed.
+    fn replace(&self, found: Vec<Found>) -> Changes {
+        let mut known = self.lock();
+        let now: BTreeSet<Vec<String>> = found.iter().map(|found| found.parts.clone()).collect();
+        let removed = known.difference(&now).cloned().collect();
+        let added = found
+            .into_iter()
+            .filter(|found| !known.contains(&found.parts))
+            .collect();
+        *known = now;
+        Changes { added, removed }
+    }
+
     fn lock(&self) -> std::sync::MutexGuard<'_, BTreeSet<Vec<String>>> {
         self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
@@ -366,85 +382,114 @@ fn can_arrive(kind: &EventKind) -> bool {
     )
 }
 
+/// What the open folder's watcher reports.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Report {
+    /// Something changed in the folder.
+    Changed(Changes),
+    /// The watcher missed changes, or failed, so what it holds is known only by walking it again.
+    Missed,
+}
+
 /// The open folder being watched. Dropping it stops the watching.
 pub struct FolderWatcher {
-    _debouncer: Box<dyn Send>,
+    _watching: Box<dyn Send>,
     /// Whether the system couldn't watch the folder, so it's checked every [`POLL_EVERY`] (FILE-6.6).
     pub polling: bool,
 }
 
-/// Starts watching the folder at `root`, calling `on_change` with what changed in it. Where the system can't watch
+/// Starts watching the folder at `root`, calling `on_report` with what changed in it. Where the system can't watch
 /// it, it's checked every [`POLL_EVERY`] instead (FILE-6.6). `closed` stops a walk of a folder moved in, so closing
 /// the folder never waits on one.
 pub fn watch_folder(
     root: &Path,
     closed: Arc<AtomicBool>,
     known: Arc<Known>,
-    on_change: impl Fn(Changes) + Send + Sync + 'static,
-) -> Result<FolderWatcher, notify::Error> {
-    let on_change = Arc::new(on_change);
-    match watch_with::<RecommendedWatcher>(
-        root,
-        Config::default(),
-        closed.clone(),
-        known.clone(),
-        on_change.clone(),
-    ) {
-        Ok(debouncer) => Ok(FolderWatcher {
-            _debouncer: Box::new(debouncer),
+    on_report: impl Fn(Report) + Send + Sync + 'static,
+) -> FolderWatcher {
+    let on_report: Arc<dyn Fn(Report) + Send + Sync> = Arc::new(on_report);
+    match watch_with::<RecommendedWatcher>(root, closed.clone(), known.clone(), on_report.clone()) {
+        Ok(debouncer) => FolderWatcher {
+            _watching: Box::new(debouncer),
             polling: false,
-        }),
-        Err(_) => poll_folder(root, closed, known, on_change),
+        },
+        Err(_) => poll_folder(root, closed, known, on_report),
     }
 }
 
-/// Watches the folder at `root` by checking it every [`POLL_EVERY`] (FILE-6.6).
+/// Watches the folder at `root` by walking it every [`POLL_EVERY`] (FILE-6.6), as the first walk does: skipping what
+/// it skips, following no links, and stopping when the folder is closed. A walk that stopped at [`FOLDER_LIMIT`]
+/// reports nothing, since which folders it reached differs from one walk to the next.
 fn poll_folder(
     root: &Path,
     closed: Arc<AtomicBool>,
     known: Arc<Known>,
-    on_change: Arc<dyn Fn(Changes) + Send + Sync>,
-) -> Result<FolderWatcher, notify::Error> {
-    let config = Config::default().with_notify_config(notify::Config::default().with_poll_interval(POLL_EVERY));
-    let debouncer = watch_with::<PollWatcher>(root, config, closed, known, on_change)?;
-    Ok(FolderWatcher {
-        _debouncer: Box::new(debouncer),
+    on_report: Arc<dyn Fn(Report) + Send + Sync>,
+) -> FolderWatcher {
+    let root = root.to_path_buf();
+    let poller = watch::poll(POLL_EVERY, move |stop| {
+        let mut found = Vec::new();
+        // On one thread, since it's done again and again, behind whatever the window is doing.
+        let (end, _) = scan_on(1, &root, stop, FOLDER_LIMIT, |batch, _| found.extend(batch));
+        if end != ScanEnd::Complete || closed.load(Ordering::Relaxed) || stop.load(Ordering::Relaxed) {
+            return;
+        }
+        let changes = known.replace(found);
+        if !changes.is_empty() {
+            on_report(Report::Changed(changes));
+        }
+    });
+    FolderWatcher {
+        _watching: Box::new(poller),
         polling: true,
-    })
+    }
 }
 
 fn watch_with<W: Watcher + Send + 'static>(
     root: &Path,
-    config: Config,
     closed: Arc<AtomicBool>,
     known: Arc<Known>,
-    on_change: Arc<dyn Fn(Changes) + Send + Sync>,
+    on_report: Arc<dyn Fn(Report) + Send + Sync>,
 ) -> Result<Debouncer<W, NoCache>, notify::Error> {
     let folder = Root::new(root);
     // No cache of file IDs is kept: it's only for pairing a rename's two names, which `changes` doesn't need since it
     // looks at each path on its own, and building it walks every file in the folder, skipped folders too, before
     // watching begins.
     let mut debouncer = new_debouncer_opt::<_, W, NoCache>(
-        config.with_timeout(DEBOUNCE),
+        Config::default().with_timeout(DEBOUNCE),
         move |result: DebounceEventResult| {
-            let Ok(events) = result else { return };
-            // Some systems report reading a file as access, which isn't a change.
-            let paths = events
-                .into_iter()
-                .filter(|event| !matches!(event.kind, EventKind::Access(_)))
-                .flat_map(|event| {
-                    let arrives = can_arrive(&event.kind);
-                    event.event.paths.into_iter().map(move |path| (path, arrives))
-                });
-            let changed = changes(&folder, paths, &closed, &known);
-            if !changed.is_empty() && !closed.load(Ordering::Relaxed) {
-                on_change(changed);
+            if let Some(report) = report(&folder, result, &closed, &known)
+                && !closed.load(Ordering::Relaxed)
+            {
+                on_report(report);
             }
         },
         NoCache::new(),
     )?;
     debouncer.watch(root, RecursiveMode::Recursive)?;
     Ok(debouncer)
+}
+
+/// What a batch of events from the folder's watcher amounts to, if anything.
+fn report(folder: &Root, result: DebounceEventResult, closed: &AtomicBool, known: &Known) -> Option<Report> {
+    // An error, such as the folder's drive going away, may have lost changes.
+    let Ok(events) = result else {
+        return Some(Report::Missed);
+    };
+    // A burst of changes too many for the system to keep, which notify reports as a rescan with no paths.
+    if events.iter().any(|event| event.need_rescan()) {
+        return Some(Report::Missed);
+    }
+    // Some systems report reading a file as access, which isn't a change.
+    let paths = events
+        .into_iter()
+        .filter(|event| !matches!(event.kind, EventKind::Access(_)))
+        .flat_map(|event| {
+            let arrives = can_arrive(&event.kind);
+            event.event.paths.into_iter().map(move |path| (path, arrives))
+        });
+    let changed = changes(folder, paths, closed, known);
+    (!changed.is_empty()).then_some(Report::Changed(changed))
 }
 
 /// Whether opening this folder asks first, as one that may hold a very large number of files: a drive's root, or
@@ -712,15 +757,17 @@ mod tests {
 
     fn watched(root: &Path, poll: bool) -> (FolderWatcher, Receiver<Changes>) {
         let (sender, receiver) = channel();
-        let send = move |changes| {
-            let _ = sender.send(changes);
+        let send = move |report| {
+            if let Report::Changed(changes) = report {
+                let _ = sender.send(changes);
+            }
         };
         let closed = Arc::new(AtomicBool::new(false));
         let known = Arc::new(Known::default());
         let watcher = if poll {
-            poll_folder(root, closed, known.clone(), Arc::new(send)).expect("poll")
+            poll_folder(root, closed, known.clone(), Arc::new(send))
         } else {
-            watch_folder(root, closed, known.clone(), send).expect("watch")
+            watch_folder(root, closed, known.clone(), send)
         };
         // As the app does, the folder is walked once it's watched, and the watcher told what was found.
         scan(root, &AtomicBool::new(false), FOLDER_LIMIT, |found, _| {
@@ -780,6 +827,58 @@ mod tests {
         assert!(watcher.polling);
         write(dir.path(), "new.md");
         assert_eq!(settled(&changes, POLL_EVERY * 3).0, names(&["new.md"]));
+    }
+
+    /// Makes `link` a link to the folder `target`: a junction on Windows, which needs no special rights to make.
+    fn link_folder(target: &Path, link: &Path) {
+        #[cfg(windows)]
+        {
+            let made = std::process::Command::new("cmd")
+                .args(["/C", "mklink", "/J"])
+                .arg(link)
+                .arg(target)
+                .output()
+                .expect("mklink runs");
+            assert!(made.status.success(), "mklink /J: {made:?}");
+        }
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(target, link).expect("link");
+    }
+
+    #[test]
+    fn file_5_5_file_6_6_checking_skips_what_the_walk_skips_and_follows_no_links() {
+        let outside = tempfile::tempdir().expect("dir");
+        let dir = tempfile::tempdir().expect("dir");
+        fs::create_dir(dir.path().join("node_modules")).expect("create");
+        link_folder(outside.path(), &dir.path().join("link"));
+        let (_watcher, changes) = watched(dir.path(), true);
+        write(outside.path(), "behind.md");
+        write(dir.path(), "node_modules/skipped.md");
+        write(dir.path(), "new.md");
+        assert_eq!(settled(&changes, POLL_EVERY * 3), (names(&["new.md"]), names(&[])));
+        fs::remove_file(dir.path().join("new.md")).expect("delete");
+        assert_eq!(settled(&changes, POLL_EVERY * 3), (names(&[]), names(&["new.md"])));
+    }
+
+    #[test]
+    fn a_watcher_that_missed_changes_or_failed_says_so() {
+        use notify::event::Flag;
+        use notify_debouncer_full::DebouncedEvent;
+        let dir = tempfile::tempdir().expect("dir");
+        let root = Root::new(dir.path());
+        let (closed, known) = (AtomicBool::new(false), Known::default());
+        let missed = DebouncedEvent::new(
+            notify::Event::new(EventKind::Other).set_flag(Flag::Rescan),
+            Instant::now(),
+        );
+        assert_eq!(report(&root, Ok(vec![missed]), &closed, &known), Some(Report::Missed));
+        let failed = Err(vec![notify::Error::generic("the drive went away")]);
+        assert_eq!(report(&root, failed, &closed, &known), Some(Report::Missed));
+        let read = DebouncedEvent::new(
+            notify::Event::new(EventKind::Access(notify::event::AccessKind::Any)).add_path(dir.path().join("a.md")),
+            Instant::now(),
+        );
+        assert_eq!(report(&root, Ok(vec![read]), &closed, &known), None);
     }
 
     #[test]

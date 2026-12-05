@@ -22,6 +22,8 @@ export class Folder {
     gone = $state(false);
     /** The system can't watch it, so it's checked every 2 seconds instead (FILE-6.6). */
     polling = $state(false);
+    /** The core's watcher missed changes while the walk was going, so it's walked again once the walk is done. */
+    missed = false;
     /** The folders expanded, by key. Every one starts collapsed (TREE-1.6). */
     readonly expanded = new SvelteSet<string>();
     readonly #windows: boolean;
@@ -47,6 +49,7 @@ export class Folder {
         this.#documents = noDocuments;
         this.scan = { state: 'scanning', documents: 0 };
         this.gone = false;
+        this.missed = false;
     }
 
     /** Takes in what the walk found, or how it ended. */
