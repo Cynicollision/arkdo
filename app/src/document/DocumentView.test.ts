@@ -9,7 +9,7 @@ import { OpenDocument, type Reader } from '../lib/window-state.svelte.ts';
 import type { Target } from './addresses.ts';
 import { drawDiagram, type DiagramTheme } from './diagrams.ts';
 import DocumentView from './DocumentView.svelte';
-import { capturePlace, PLACE_TEXT } from './place.ts';
+import { capturePlace, PLACE_TEXT, placeText } from './place.ts';
 
 afterEach(() => {
     cleanup();
@@ -571,6 +571,16 @@ test('VIEW-5.2 a place in a long code block keeps only the start of its text, an
     const before = offset();
     await reload(open, `${paragraphs(0, 0)}\n\n${markdown}`);
     expectNear(offset(), before);
+});
+
+test('VIEW-5.2 a place’s text never ends in half a character, which the session couldn’t store', () => {
+    const block = document.createElement('p');
+    block.textContent = `${'a'.repeat(PLACE_TEXT - 1)}😀 and more`;
+    const text = placeText(block);
+    expect(text).toBe('a'.repeat(PLACE_TEXT - 1));
+    expect(JSON.stringify(text)).not.toContain('\\u');
+    block.textContent = `${'a'.repeat(PLACE_TEXT - 2)}😀 and more`;
+    expect(placeText(block)).toBe(`${'a'.repeat(PLACE_TEXT - 2)}😀`);
 });
 
 test('VIEW-5.2 a place in a diagram leaves out its style, whose id changes each time it’s drawn', async () => {

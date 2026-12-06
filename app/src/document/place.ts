@@ -38,7 +38,17 @@ export function placeText(block: HTMLElement): string {
     });
     let text = '';
     while (text.length < PLACE_TEXT && walker.nextNode()) text += walker.currentNode.nodeValue ?? '';
-    return text.slice(0, PLACE_TEXT);
+    return clip(text);
+}
+
+/**
+ * The first {@link PLACE_TEXT} UTF-16 units of `text`, one fewer if that would split a character in two: half of one
+ * can't be sent to the core, whose JSON refuses it, so the session couldn't be saved.
+ */
+function clip(text: string): string {
+    if (text.length <= PLACE_TEXT) return text;
+    const last = text.charCodeAt(PLACE_TEXT - 1);
+    return text.slice(0, last >= 0xd800 && last <= 0xdbff ? PLACE_TEXT - 1 : PLACE_TEXT);
 }
 
 function lineOf(block: HTMLElement): number {
@@ -77,7 +87,7 @@ export function capturePlace(scroller: HTMLElement, article: HTMLElement): Place
 export function restorePlace(scroller: HTMLElement, article: HTMLElement, place: Place): void {
     const all = blocks(article);
     // A place saved before its text was cut short still matches by its start.
-    const text = place.text.slice(0, PLACE_TEXT);
+    const text = clip(place.text);
     const same = all.filter((block) => block.tagName === place.tag && placeText(block) === text);
     const block = nearest(same, place.line) ?? nearest(all, place.line);
     if (!block) return;

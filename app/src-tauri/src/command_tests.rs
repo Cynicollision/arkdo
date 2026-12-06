@@ -365,14 +365,15 @@ fn file_6_1_file_6_3_a_watched_document_reports_its_saves_and_its_deletion_until
 fn view_3_6_images_are_let_through_the_asset_protocol_one_image_file_at_a_time() {
     use tauri::Manager;
     let core = Core::new(Vec::new());
-    let folder = core.folder("docs", &["a.png", "secret.txt"]);
+    let folder = core.folder("docs", &["a.png", "b.png", "secret.txt"]);
     let (image, other, missing) = (folder.join("a.png"), folder.join("secret.txt"), folder.join("gone.png"));
     let answers: Value = core.ok("allow_images", json!({ "paths": [image, other, missing, folder] }));
     assert_eq!(answers, json!(["allowed", "notImage", "missing", "notImage"]));
     let scope = core._app.asset_protocol_scope();
     assert!(scope.is_allowed(image.canonicalize().expect("real path")));
     assert!(!scope.is_allowed(other.canonicalize().expect("real path")));
-    assert!(!scope.is_allowed(folder.join("b.png")), "only the files asked for");
+    let sibling = folder.join("b.png").canonicalize().expect("real path");
+    assert!(!scope.is_allowed(sibling), "only the files asked for");
 }
 
 #[test]
