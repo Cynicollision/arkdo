@@ -66,27 +66,32 @@
 
     let scroller = $state<HTMLElement>();
     let article = $state<HTMLElement>();
-    let bars = $state<HTMLElement>();
 
     /**
-     * The bars' height as the view last set the reader's place, so a bar that comes or goes after it, such as **This
-     * file was deleted or moved.**, scrolls the document by its height and the text being read stays where it is.
+     * Where the document area's top was on screen when it was last noted. Whatever comes or goes above it after, a
+     * bar over the document such as **This file was deleted or moved.**, one of the window's own, or the pinned tabs'
+     * row, scrolls the document by as much, so the text being read stays where it is on screen.
      */
-    let barsHeight = 0;
-    function noteBars(): void {
-        barsHeight = bars?.offsetHeight ?? 0;
+    let areaTop: number | undefined;
+    function noteTop(): void {
+        areaTop = scroller?.getBoundingClientRect().top;
     }
+    /** Scrolls the document by however far its area's top moved since it was noted. */
+    function followTop(): void {
+        if (!scroller) return;
+        const top = scroller.getBoundingClientRect().top;
+        const change = areaTop === undefined ? 0 : top - areaTop;
+        areaTop = top;
+        // At the very top, what came goes above the text, which is still read from its start.
+        if (change !== 0 && scroller.scrollTop > 0) scroller.scrollTop += change;
+    }
+    // What comes or goes above the area changes its height, as the window's height stays.
     $effect(() => {
-        if (!bars || !scroller) return;
-        const [above, area] = [bars, scroller];
-        noteBars();
-        const observer = new ResizeObserver(() => {
-            const change = above.offsetHeight - barsHeight;
-            noteBars();
-            // At the very top, a bar goes above the text, which is still read from its start.
-            if (change !== 0 && area.scrollTop > 0) area.scrollTop += change;
-        });
-        observer.observe(above);
+        if (!scroller) return;
+        const area = scroller;
+        noteTop();
+        const observer = new ResizeObserver(followTop);
+        observer.observe(area);
         return () => observer.disconnect();
     });
 
@@ -113,13 +118,16 @@
         if (shown?.kind !== 'rendered' || !article || !scroller) return;
         const [area, target] = [scroller, article];
         untrack(() => {
+            const first = !returned;
             const place = returning ?? capturePlace(area, target);
             returning = undefined;
             returned = true;
             patchDocument(target, shown.html);
             if (place) restorePlace(area, target, place);
-            // The bars shown with the document were there as its place was set.
-            noteBars();
+            // A document first shown is placed with the bars it has. A reload keeps the text where it was on screen,
+            // whatever bar came or went with it, such as the web images bar or the end of a deleted file's.
+            if (first) noteTop();
+            else followTop();
         });
     });
 
@@ -203,7 +211,7 @@
             else if (request.place) restorePlace(area, target, request.place);
             else area.scrollTop = 0;
             open.scrollTo = undefined;
-            noteBars();
+            noteTop();
         });
     });
 
@@ -289,7 +297,7 @@
 </script>
 
 <div class="area">
-    <div class="bars" bind:this={bars}>
+    <div class="bars">
         {#if open.deleted}
             <Bar
                 kind="warn"

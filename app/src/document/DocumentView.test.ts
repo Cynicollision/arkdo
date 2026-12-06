@@ -213,19 +213,49 @@ test('TAB-1.3 a place returned to stays as an image above it loads', async () =>
     expectNear(topOf(scroller, 'Paragraph 12.'), 15);
 });
 
+/** Where a paragraph is on screen. */
+function onScreen(scroller: HTMLElement, text: string): number {
+    return (
+        [...scroller.querySelectorAll('p')].find((p) => p.textContent.startsWith(text))?.getBoundingClientRect().top ??
+        0
+    );
+}
+
 test('VIEW-5.2 a bar appearing or going over the document leaves the text being read where it is', async () => {
     const { open, scroller } = await show(paragraphs(1, 30));
     scrollTo(scroller, 'Paragraph 12.', 20);
-    const onScreen = () =>
-        [...scroller.querySelectorAll('p')]
-            .find((p) => p.textContent.startsWith('Paragraph 12.'))
-            ?.getBoundingClientRect().top ?? 0;
-    const before = onScreen();
+    const [top, before] = [scroller.getBoundingClientRect().top, onScreen(scroller, 'Paragraph 12.')];
     open.markDeleted();
-    await expect.poll(() => scroller.getBoundingClientRect().top).toBeGreaterThan(0);
-    await expect.poll(() => Math.abs(onScreen() - before)).toBeLessThanOrEqual(1);
+    await expect.poll(() => scroller.getBoundingClientRect().top).toBeGreaterThan(top);
+    await expect.poll(() => Math.abs(onScreen(scroller, 'Paragraph 12.') - before)).toBeLessThanOrEqual(1);
     open.deleted = false;
-    await expect.poll(() => Math.abs(onScreen() - before)).toBeLessThanOrEqual(1);
+    await expect.poll(() => scroller.getBoundingClientRect().top).toBe(top);
+    await expect.poll(() => Math.abs(onScreen(scroller, 'Paragraph 12.') - before)).toBeLessThanOrEqual(1);
+});
+
+test('VIEW-5.2 a reload that brings a bar with it leaves the text being read where it is', async () => {
+    const { open, scroller } = await show(paragraphs(1, 30));
+    scrollTo(scroller, 'Paragraph 12.', 20);
+    const [top, before] = [scroller.getBoundingClientRect().top, onScreen(scroller, 'Paragraph 12.')];
+    // A web image, held back with Ask, brings the web images bar in with the reload (VIEW-4.2).
+    await reload(open, `${paragraphs(1, 30)}\n\n![Web](https://example.com/a.png)`);
+    await expect.poll(() => scroller.getBoundingClientRect().top).toBeGreaterThan(top);
+    await expect.poll(() => Math.abs(onScreen(scroller, 'Paragraph 12.') - before)).toBeLessThanOrEqual(1);
+});
+
+test('VIEW-5.2 the window’s own bar appearing above the document leaves the text being read where it is', async () => {
+    const { scroller, container } = await show(paragraphs(1, 30));
+    // The window lays the document area out in a column, under its own bars.
+    container.style.display = 'flex';
+    container.style.flexDirection = 'column';
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    scrollTo(scroller, 'Paragraph 12.', 20);
+    const [top, before] = [scroller.getBoundingClientRect().top, onScreen(scroller, 'Paragraph 12.')];
+    const notice = document.createElement('div');
+    notice.style.cssText = 'flex:none;height:36px';
+    container.prepend(notice);
+    await expect.poll(() => scroller.getBoundingClientRect().top).toBeGreaterThan(top);
+    await expect.poll(() => Math.abs(onScreen(scroller, 'Paragraph 12.') - before)).toBeLessThanOrEqual(1);
 });
 
 test('VIEW-5.2 a bar appearing over a document read from the top leaves it at the top', async () => {
@@ -792,6 +822,38 @@ test('VIEW-5.3 DIAG-4.2 a block added above a drawn diagram keeps it, its expand
     expect(first?.getAttribute('data-line')).toBe('5');
 });
 
+test('VIEW-1.5 HTML shown as text between blocks shows, and changes with a reload', async () => {
+    const { open, scroller } = await show('Before.\n\n<iframe src="https://example.com"></iframe>\n\nAfter.');
+    expect(scroller.querySelector('article')?.textContent).toContain('<iframe src="https://example.com"></iframe>');
+    await reload(open, 'Before.\n\n<style>body { display: none }</style>\n\nAfter.');
+    const text = scroller.querySelector('article')?.textContent;
+    expect(text).toContain('<style>body { display: none }</style>');
+    expect(text).not.toContain('iframe');
+});
+
+test('VIEW-5.3 a block taken out leaves the blocks after it where they are', async () => {
+    const { open, scroller } = await show(paragraphs(1, 6));
+    const article = scroller.querySelector('article');
+    const moved: Node[] = [];
+    const observer = new MutationObserver((records) => records.forEach((record) => moved.push(...record.addedNodes)));
+    if (article) observer.observe(article, { childList: true });
+    await reload(open, paragraphs(2, 6));
+    await reload(open, `# Now a heading\n\n${paragraphs(3, 6)}`);
+    observer.disconnect();
+    // Only the new heading is put in: the paragraphs after it stay where they are.
+    expect(moved.filter((node) => node.nodeType === Node.ELEMENT_NODE).map((node) => node.nodeName)).toEqual(['H1']);
+});
+
+test('VIEW-5.3 DIAG-4.2 a block added above a block holding a drawn diagram keeps the diagram', async () => {
+    const holding = `<details open>\n<summary>Diagram</summary>\n\n${flowchart('Inside')}\n\n</details>`;
+    const { open, scroller } = await show(holding);
+    await drawn(scroller, 1);
+    const drawing = diagrams(scroller)[0]?.querySelector('svg');
+    await reload(open, `<details>\n<summary>Other</summary>\n\nText.\n\n</details>\n\n${holding}`);
+    expect(diagrams(scroller)[0]?.querySelector('svg')).toBe(drawing);
+    expect(scroller.querySelectorAll('details')).toHaveLength(2);
+});
+
 test('VIEW-5.3 a reload that adds, removes and edits blocks shows the new document exactly', async () => {
     const { open, scroller } = await show(`# Title\n\n${paragraphs(1, 4)}\n\n- one\n- two`);
     const markdown = `${paragraphs(2, 2)}\n\n# Title\n\n${paragraphs(3, 3).replace('Paragraph 3.', 'Third.')}\n\n${paragraphs(4, 6)}\n\n- one\n- two\n- three`;
@@ -799,10 +861,7 @@ test('VIEW-5.3 a reload that adds, removes and edits blocks shows the new docume
     const article = scroller.querySelector('article');
     const fresh = document.createElement('article');
     fresh.innerHTML = (await renderMarkdown(markdown)).html;
-    // Only the blocks count: the space between them isn't kept.
-    const blocks = (element: Element | null | undefined) =>
-        [...(element?.children ?? [])].map((block) => block.outerHTML);
-    expect(blocks(article)).toEqual(blocks(fresh));
+    expect(article?.innerHTML).toBe(fresh.innerHTML);
 });
 
 test('DIAG-4.3 right-clicking a diagram says so, with its source', async () => {
