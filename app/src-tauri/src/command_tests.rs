@@ -448,6 +448,18 @@ fn app_5_2_a_path_on_a_computer_nothing_was_opened_from_is_refused_unreached() {
     assert!(core.call::<()>("reveal_path", json!({ "path": document })).is_err());
     let images: Value = core.ok("allow_images", json!({ "paths": [image] }));
     assert_eq!(images, json!(["missing"]));
+    // What's stored is trusted at the next start, so it can't be stored either.
+    assert!(
+        core.call::<()>("note_recent_files", json!({ "paths": [document] }))
+            .is_err()
+    );
+    let local = core.folder("docs", &["a.md"]);
+    let saved = json!({ "window": session(&local, &[local.join("a.md"), document.clone()]), "folder": null });
+    assert!(core.call::<()>("save_session", saved).is_err());
+    let saved = json!({ "window": session(&local, &[]), "folder": session(&folder, &[]) });
+    assert!(core.call::<()>("save_session", saved).is_err());
+    let recents: Value = core.ok("get_recents", json!({}));
+    assert_eq!(recents["files"], json!([]));
     assert!(core.recent_folders().is_empty());
 }
 

@@ -398,6 +398,15 @@ mod commands {
         window: Session,
         folder: Option<Session>,
     ) -> Result<(), String> {
+        // What's stored is trusted as opened by the user at the next start (`shares`), so only paths the core may
+        // reach now are stored.
+        let paths = [&window]
+            .into_iter()
+            .chain(folder.as_ref())
+            .flat_map(|session| session.folder.iter().chain(session.tabs.iter().map(|tab| &tab.path)));
+        for path in paths {
+            allowed(&app, path)?;
+        }
         tauri::async_runtime::spawn_blocking(move || {
             session_lock(&app)
                 .save(window, folder)
@@ -440,11 +449,13 @@ mod commands {
                     store.recent_paths(RecentList::Files),
                 )
             };
+            // The session file's paths are allowed at startup, so this only holds back what couldn't be stored now.
+            let shares = app.state::<Shares>();
             let looked_at = |paths: Vec<PathBuf>, is: fn(&Path) -> bool| {
                 paths
                     .into_iter()
                     .map(|path| Recent {
-                        exists: is(&path),
+                        exists: shares.allows(&path) && is(&path),
                         path,
                     })
                     .collect()
@@ -464,6 +475,10 @@ mod commands {
     /// Documents opened from outside the app, **Open File…** or a drop go to the top of the recent files (HOME-2.1).
     #[tauri::command]
     pub async fn note_recent_files<R: Runtime>(app: AppHandle<R>, paths: Vec<PathBuf>) -> Result<(), String> {
+        // Like the session, the recents are trusted at the next start, so only paths the core may reach are noted.
+        for path in &paths {
+            allowed(&app, path)?;
+        }
         tauri::async_runtime::spawn_blocking(move || {
             let refs: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
             // The list changes in memory even when it can't be written, so Open Recent is made again unless nothing
@@ -861,8 +876,11 @@ pub fn run() {
             {
                 api.prevent_close();
             }
-            // What's dropped was opened by the user, so its computer may be reached (APP-5.2).
-            tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => {
+            // What's dragged in is the user's to open, so its computer may be reached (APP-5.2): from the moment it
+            // enters, since the drop overlay looks at it to say what a drop would do (FILE-3.5).
+            tauri::WindowEvent::DragDrop(
+                tauri::DragDropEvent::Enter { paths, .. } | tauri::DragDropEvent::Drop { paths, .. },
+            ) => {
                 window
                     .state::<shares::Shares>()
                     .note(paths.iter().map(PathBuf::as_path));

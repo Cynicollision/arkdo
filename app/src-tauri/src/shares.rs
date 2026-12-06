@@ -35,32 +35,52 @@ pub fn place(path: &Path) -> Place {
 /// [`place`] for a path's text, read as Windows reads it or as the Mac does, so both are tested on either.
 fn place_of(text: &str, windows: bool) -> Place {
     if windows {
-        let separator = |c: char| c == '\\' || c == '/';
-        let Some(rest) = text
-            .strip_prefix(['\\', '/'])
-            .and_then(|rest| rest.strip_prefix(['\\', '/']))
-        else {
-            return Place::Local;
-        };
-        let mut parts = rest.split(separator);
-        let first = parts.next().unwrap_or_default();
-        match first {
-            // `\\?\C:\…` is a drive; `\\?\UNC\server\…` another computer; anything else under `\\?\` or `\\.\` a device.
-            "?" | "." => match parts.next() {
-                Some(drive) if first == "?" && is_drive(drive) => Place::Local,
-                Some(unc) if first == "?" && unc.eq_ignore_ascii_case("UNC") => computer(parts.next()),
-                _ => Place::Device,
-            },
-            server => computer(Some(server)),
-        }
+        place_on_windows(text)
     } else {
-        let mut parts = text.strip_prefix('/').unwrap_or(text).split('/');
-        match (parts.next(), parts.next()) {
-            (Some("net"), server) => computer(server),
-            (Some("Network"), Some("Servers")) => computer(parts.next()),
-            _ => Place::Local,
-        }
+        place_on_the_mac(text)
     }
+}
+
+/// Windows takes only `\\?\` exactly, all backslashes, as a path it doesn't read further, and `\??\` as one it hands
+/// to the system as it is. Any other way of writing either (`//?/C:/../UNC/server`) is read with its `..` folded away
+/// from the `?`, which can lead anywhere, so it's a device. A drive's own volume (`\\?\C:`) is a device too.
+fn place_on_windows(text: &str) -> Place {
+    let separator = |c: char| c == '\\' || c == '/';
+    if let Some(rest) = text.strip_prefix(r"\\?\") {
+        let mut parts = rest.split('\\');
+        return match parts.next() {
+            Some(drive) if is_drive(drive) && rest[drive.len()..].starts_with('\\') => Place::Local,
+            Some(unc) if unc.eq_ignore_ascii_case("UNC") => computer(parts.next()),
+            _ => Place::Device,
+        };
+    }
+    let Some(rest) = text.strip_prefix(separator) else {
+        return Place::Local;
+    };
+    if rest.split(separator).next() == Some("??") {
+        return Place::Device;
+    }
+    let Some(rest) = rest.strip_prefix(separator) else {
+        return Place::Local;
+    };
+    match rest.split(separator).next().unwrap_or_default() {
+        "?" | "." => Place::Device,
+        server => computer(Some(server)),
+    }
+}
+
+/// The Mac's names are matched in any case, as its file system matches them.
+fn place_on_the_mac(text: &str) -> Place {
+    let mut parts = text.strip_prefix('/').unwrap_or(text).split('/');
+    let is = |part: Option<&str>, name: &str| part.is_some_and(|part| part.eq_ignore_ascii_case(name));
+    let first = parts.next();
+    if is(first, "net") {
+        return computer(parts.next());
+    }
+    if is(first, "Network") && is(parts.next(), "Servers") {
+        return computer(parts.next());
+    }
+    Place::Local
 }
 
 fn is_drive(text: &str) -> bool {
@@ -147,6 +167,14 @@ mod tests {
             (r"\\.\C:\a.md", Place::Device),
             (r"\\", Place::Device),
             (r"\\?\UNC\", Place::Device),
+            (r"\\?\C:", Place::Device),
+            (r"//?/C:/../UNC/server/share/a.png", Place::Device),
+            (r"\\?/C:/../pipe/name", Place::Device),
+            (r"\/?\C:\a.md", Place::Device),
+            (r"//?/C:/a.md", Place::Device),
+            (r"\??\UNC\server\share\a.md", Place::Device),
+            (r"/??/C:/a.md", Place::Device),
+            (r"\\?\c:/a.md", Place::Device),
         ] {
             assert_eq!(place_of(text, true), expected, "{text}");
         }
@@ -163,6 +191,9 @@ mod tests {
             ("/net", Place::Device),
             ("/net/", Place::Device),
             ("//server/share", Place::Local),
+            ("/NET/Server/share/a.png", on("server")),
+            ("/network/servers/server/a.png", on("server")),
+            ("/NETWORK/Servers/server", on("server")),
         ] {
             assert_eq!(place_of(text, false), expected, "{text}");
         }

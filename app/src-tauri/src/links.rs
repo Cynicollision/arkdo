@@ -52,7 +52,8 @@ fn is_image(path: &Path) -> bool {
 
 /// The app's own pages: its window's, and the hidden page diagrams are drawn in. The Mac's webview asks about a
 /// frame's page too, so `diagram.html` is among them; should it ever be the whole window, it puts the app back.
-const APP_PAGES: [&str; 3] = ["/", "/index.html", "/diagram.html"];
+/// `tauri://localhost` isn't a scheme the URL standard knows, so without a slash its path is empty rather than `/`.
+const APP_PAGES: [&str; 4] = ["", "/", "/index.html", "/diagram.html"];
 
 /// Whether the window may show this address: only the app's own pages, from its build or, in development, from the
 /// dev server (APP-5.5). Any other path on the app's origin would serve `index.html` too, reloading the app.
@@ -170,6 +171,7 @@ mod tests {
             assert!(allowed(&format!("tauri://localhost{page}"), None), "{page}");
             assert!(allowed(&format!("http://localhost:5173{page}"), Some(&dev)), "{page}");
         }
+        assert!(allowed("tauri://localhost", None), "the root without a slash");
         for page in [
             "/other.md",
             "/docs/a.md",
