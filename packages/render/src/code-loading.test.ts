@@ -9,7 +9,9 @@ vi.mock('shiki/core', async (importOriginal) => {
     return { ...actual, createHighlighterCore: vi.fn(actual.createHighlighterCore) };
 });
 
-describe('VIEW-1.4 loading code highlighting', () => {
+// The first render of a Markdown block loads about 60 grammars, which takes well under a second on an idle machine
+// and far longer on a busy one.
+describe('VIEW-1.4 loading code highlighting', { timeout: 60_000 }, () => {
     test('a highlighter that fails to start leaves code plain, and the next render tries again', async () => {
         vi.mocked(createHighlighterCore).mockRejectedValueOnce(new Error('The theme failed to load'));
         const failed = await render('```js\nconst a = 1;\n```');

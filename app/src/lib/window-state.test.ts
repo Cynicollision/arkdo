@@ -465,6 +465,42 @@ test('FILE-4.1 of two folder openings that overlap, the later wins', async () =>
     expect(fakeOpenFolder()).toBe(other);
 });
 
+test('FILE-4.1 a folder still being looked at doesn’t replace one asked for after it', async () => {
+    installFakeCore({ files: { ...folders, [path]: '# Notes' } });
+    const state = new WindowState();
+    setFakeDelay('inspect_paths', 100);
+    const first = state.open([repo], 'replace');
+    setFakeDelay('inspect_paths', 0);
+    await state.openFolder(other, { how: 'replace' });
+    await first;
+    expect(state.folder?.path).toBe(other);
+    expect(fakeOpenFolder()).toBe(other);
+    // Of two opens that overlap, the later one's folder wins, and a document opened since doesn't stop it.
+    setFakeDelay('inspect_paths', 100);
+    const older = state.open([repo], 'replace');
+    setFakeDelay('inspect_paths', 0);
+    const newer = state.open([other], 'replace');
+    await Promise.all([older, newer]);
+    expect(state.folder?.path).toBe(other);
+    setFakeDelay('inspect_paths', 100);
+    const folder = state.open([repo], 'replace');
+    setFakeDelay('inspect_paths', 0);
+    await state.open([path]);
+    await folder;
+    expect(state.folder?.path).toBe(repo);
+});
+
+test('FILE-2.3 Close Folder while another folder is looked at leaves none open', async () => {
+    installFakeCore({ files: folders });
+    const state = new WindowState();
+    await state.openFolder(repo, { how: 'replace' });
+    setFakeDelay('inspect_paths', 100);
+    const opening = state.open([other], 'replace');
+    await state.closeFolder();
+    await opening;
+    expect(state.folder).toBeUndefined();
+});
+
 test('FILE-2.3 Close Folder while another folder is opening leaves none open', async () => {
     installFakeCore({ files: folders });
     const state = new WindowState();

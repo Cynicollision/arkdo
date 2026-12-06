@@ -714,9 +714,7 @@
                         onopenfolder={() => void openFolder()}
                         onreopen={(session) => void windowState.restore(session)}
                         onopenrecent={(list, recent) =>
-                            void (list === 'folders'
-                                ? windowState.openFolder(recent.path, { how: 'replace' })
-                                : windowState.open([recent.path]))}
+                            void windowState.open([recent.path], list === 'folders' ? 'replace' : 'ask')}
                         onrecentmenu={(list, recent) => {
                             menuRecent = { list, recent };
                             void showContextMenu({ kind: 'recent', exists: recent.exists }).catch(() => undefined);

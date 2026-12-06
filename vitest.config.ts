@@ -14,6 +14,11 @@ function browsers() {
     };
 }
 
+// Vitest's limits (5 s a test in Node, 15 s in a browser, 1 s for `expect.poll` and `expect.element`) suit an idle
+// machine. With every project running at once on a busy one, a click or a first render can take several seconds, so
+// the limits are wider: a test that's wrong still fails, only later.
+const limits = { testTimeout: 30_000, expect: { poll: { timeout: 5_000 } } };
+
 export default defineConfig({
     resolve: { alias: renderAliases },
     test: {
@@ -22,6 +27,7 @@ export default defineConfig({
                 test: {
                     // The repository's own tooling.
                     name: 'repo',
+                    ...limits,
                     include: ['tests/**/*.test.ts'],
                     environment: 'node',
                 },
@@ -29,6 +35,7 @@ export default defineConfig({
             {
                 test: {
                     name: 'render-node',
+                    ...limits,
                     root: 'packages/render',
                     include: ['src/**/*.test.ts'],
                     environment: 'node',
@@ -37,6 +44,7 @@ export default defineConfig({
             {
                 test: {
                     name: 'render-browser',
+                    ...limits,
                     root: 'packages/render',
                     include: ['src/**/*.test.ts'],
                     browser: browsers(),
@@ -49,6 +57,7 @@ export default defineConfig({
                 optimizeDeps: { include: ['mermaid', '@tauri-apps/api/webviewWindow'] },
                 test: {
                     name: 'app',
+                    ...limits,
                     root: 'app',
                     include: ['src/**/*.test.ts'],
                     browser: browsers(),
