@@ -6,8 +6,10 @@
  */
 import { emit } from '@tauri-apps/api/event';
 import { mockConvertFileSrc, mockIPC, mockWindows } from '@tauri-apps/api/mocks';
+import { forgetDiagramsPage } from '../document/diagrams.ts';
 import type {
     AppInfo,
+    DiagramTheme,
     DocumentChanged,
     DocumentText,
     FolderChanged,
@@ -110,6 +112,19 @@ let closed = false;
 let recentFolders: string[] = [];
 let recentFiles: string[] = [];
 
+/**
+ * The diagrams window (`diagrams.rs`), as a hidden frame of the page drawing with `diagram.html`, as the app's window
+ * does. It's kept from one install to the next, since Mermaid takes a while to load, until the window closes it.
+ */
+let diagramsFrame: Promise<HTMLIFrameElement> | undefined;
+/** Whether the diagrams' page gets ready, and which diagrams it never finishes drawing. */
+let diagramsLoad = true;
+let diagramsHang: (source: string) => boolean = () => false;
+let diagramsOpened = 0;
+let diagramsAsked: string[] = [];
+/** Counts installs, so what the diagrams' page says for an earlier one is never heard by a later one. */
+let installs = 0;
+
 export interface FakeCoreOptions {
     /** The files on the fake disk, by path. */
     files?: Record<string, string | FakeFile>;
@@ -193,6 +208,13 @@ export function installFakeCore(options: FakeCoreOptions = {}): void {
     closed = false;
     recentFolders = [...(options.recentFolders ?? [])];
     recentFiles = [...(options.recentFiles ?? [])];
+    diagramsLoad = true;
+    diagramsHang = () => false;
+    diagramsOpened = 0;
+    diagramsAsked = [];
+    installs++;
+    // The window's listeners go with the mocks, so the document view opens the diagrams window again.
+    forgetDiagramsPage();
     mockWindows('main');
     mockConvertFileSrc('windows');
     mockIPC(answerLater, { shouldMockEvents: true });
@@ -356,6 +378,61 @@ export function fakeTitle(): string {
 }
 
 /** Makes the commands named answer after `ms` milliseconds, for calls made from now on, as a slow disk would. */
+/**
+ * Whether the diagrams' page gets ready when it's opened, and which diagrams it never finishes drawing, until the
+ * next install (DIAG-1.8).
+ */
+export function setFakeDiagrams(change: { loads?: boolean; hangs?: (source: string) => boolean }): void {
+    diagramsLoad = change.loads ?? diagramsLoad;
+    diagramsHang = change.hangs ?? diagramsHang;
+}
+
+/** How many times the window asked for the diagrams window to be opened since the install. */
+export function fakeDiagramsOpened(): number {
+    return diagramsOpened;
+}
+
+/** The sources the window asked the diagrams window to draw since the install, in order. */
+export function fakeDiagramsAsked(): string[] {
+    return [...diagramsAsked];
+}
+
+/** The diagrams' page, once Mermaid is ready in it, made if it isn't there. */
+function diagramsPage(): Promise<HTMLIFrameElement> {
+    diagramsFrame ??= new Promise<HTMLIFrameElement>((resolve) => {
+        const element = document.createElement('iframe');
+        element.src = '/diagram.html';
+        element.title = 'Diagrams';
+        element.tabIndex = -1;
+        element.setAttribute('aria-hidden', 'true');
+        element.style.cssText =
+            'position:fixed;top:0;left:0;width:1280px;height:800px;border:0;visibility:hidden;pointer-events:none;';
+        const ready = (event: MessageEvent) => {
+            if (event.source !== element.contentWindow || event.data !== 'arkdo-diagrams-ready') return;
+            window.removeEventListener('message', ready);
+            resolve(element);
+        };
+        window.addEventListener('message', ready);
+        document.body.append(element);
+    });
+    return diagramsFrame;
+}
+
+async function drawInFrame(id: number, source: string, theme: DiagramTheme): Promise<void> {
+    const install = installs;
+    const draw = (await diagramsPage()).contentWindow?.arkdoDraw;
+    if (!draw) return;
+    // The drawing comes from the frame's realm, so it's copied into this one, as it would be sent.
+    const drawing: unknown = JSON.parse(JSON.stringify(await draw(source, theme)));
+    if (install === installs) await emit('diagram-drawn', { id, drawing });
+}
+
+async function sayDiagramsReady(): Promise<void> {
+    const install = installs;
+    await diagramsPage();
+    if (install === installs) await emit('diagrams-ready', null);
+}
+
 export function setFakeDelay(command: string, ms: number): void {
     delays.set(command, ms);
 }
@@ -619,6 +696,21 @@ function answer(command: string, args: unknown): unknown {
             return null;
         case 'set_menu_state':
             menuState = (args as { state: MenuState }).state;
+            return null;
+        case 'open_diagrams':
+            diagramsOpened++;
+            // A page that fails to load never says it's ready.
+            if (diagramsLoad) void sayDiagramsReady().catch(() => undefined);
+            return null;
+        case 'draw_diagram': {
+            const { id, source, theme } = args as { id: number; source: string; theme: DiagramTheme };
+            diagramsAsked.push(source);
+            if (!diagramsHang(source)) void drawInFrame(id, source, theme).catch(() => undefined);
+            return null;
+        }
+        case 'close_diagrams':
+            void diagramsFrame?.then((frame) => frame.remove());
+            diagramsFrame = undefined;
             return null;
         case 'plugin:window|set_title':
             title = String((args as { value?: unknown }).value);

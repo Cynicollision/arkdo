@@ -30,6 +30,9 @@
         "allow-close-folder",
         "allow-pick-folder",
         "allow-confirm-open-folder",
+        "allow-open-diagrams",
+        "allow-draw-diagram",
+        "allow-close-diagrams",
         "core:event:allow-listen",
         "core:event:allow-unlisten",
         "core:window:allow-set-title"

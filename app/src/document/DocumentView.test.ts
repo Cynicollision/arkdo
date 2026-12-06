@@ -1,19 +1,28 @@
 import { render as renderMarkdown } from '@arkdo/render';
 import { tick } from 'svelte';
-import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { cleanup, render } from 'vitest-browser-svelte';
 import '../theme.css';
 import type { WebImages, Width } from '../lib/core.ts';
 import { Settings } from '../lib/settings.svelte.ts';
 import { OpenDocument, type Reader } from '../lib/window-state.svelte.ts';
 import type { Target } from './addresses.ts';
-import { drawDiagram, type DiagramTheme } from './diagrams.ts';
+import { fakeDiagramsAsked, fakeDiagramsOpened, installFakeCore, setFakeDiagrams } from '../fake/fake-core.ts';
+import { DIAGRAM_TIME_LIMITS, drawDiagram, type DiagramTheme } from './diagrams.ts';
 import DocumentView from './DocumentView.svelte';
 import { capturePlace, PLACE_TEXT, placeText, type Place } from './place.ts';
+
+const timeLimits = { ...DIAGRAM_TIME_LIMITS };
+
+beforeEach(() => {
+    // Diagrams are drawn in the diagrams window, which the fake core stands in for (DIAG-1.8).
+    installFakeCore();
+});
 
 afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    Object.assign(DIAGRAM_TIME_LIMITS, timeLimits);
 });
 
 function paragraphs(from: number, to: number): string {
@@ -645,6 +654,66 @@ test('DIAG-2.1 DIAG-2.2 a diagram that doesn’t parse shows the error above its
     expect(failed?.querySelector('.arkdo-diagram-message')?.textContent).toMatch(/^Parse error on line \d+:/);
     expect(failed?.querySelector('.arkdo-diagram-message + pre code')?.textContent).toBe('graph TD\n    A --> B -->');
     expect(scroller.textContent).toContain('The end.');
+});
+
+/** What a diagram shows in place of its drawing: Mermaid's error, or why it couldn't be drawn. */
+function errorOf(diagram: HTMLElement | undefined): string | null | undefined {
+    return diagram?.querySelector('.arkdo-diagram-message')?.textContent;
+}
+
+/** Waits until each diagram shows a drawing with its label, in order. */
+async function drawnAs(scroller: HTMLElement, labels: string[]): Promise<void> {
+    await expect
+        .poll(() => diagrams(scroller).map((diagram) => diagram.querySelector('.arkdo-diagram svg')?.textContent), {
+            timeout: 30_000,
+        })
+        .toEqual(labels.map((label) => expect.stringContaining(label)));
+}
+
+test('DIAG-1.8 a diagrams page that doesn’t load fails each diagram at once, and the next reload tries again', async () => {
+    // Drawings are cached, so each test here draws diagrams no other test does.
+    DIAGRAM_TIME_LIMITS.load = 200;
+    setFakeDiagrams({ loads: false });
+    const markdown = `${flowchart('Unloaded')}\n\n${flowchart('Unloaded2')}\n\nThe end.`;
+    const { open, scroller } = await show(markdown);
+    await drawn(scroller, 2);
+    expect(diagrams(scroller).map(errorOf)).toEqual([
+        "The diagrams' page didn't load.",
+        "The diagrams' page didn't load.",
+    ]);
+    // The second diagram failed with the first, rather than waiting for a page of its own.
+    expect(fakeDiagramsOpened()).toBe(1);
+    expect(diagrams(scroller)[0]?.querySelector('pre code')?.textContent).toContain('A[Unloaded]');
+    setFakeDiagrams({ loads: true });
+    DIAGRAM_TIME_LIMITS.load = timeLimits.load;
+    await reload(open, markdown);
+    await drawnAs(scroller, ['Unloaded', 'Unloaded2']);
+});
+
+test('DIAG-1.8 a diagram that never finishes drawing shows so, and a new page draws the ones after it', async () => {
+    // Long enough for a new page's first drawing, which loads that kind of diagram.
+    DIAGRAM_TIME_LIMITS.draw = 2000;
+    setFakeDiagrams({ hangs: (source) => source.includes('Hangs') });
+    const { scroller } = await show(`${flowchart('Hangs')}\n\n${flowchart('AfterHang')}`);
+    await drawn(scroller, 2);
+    const [hung, after] = diagrams(scroller);
+    expect(errorOf(hung)).toBe('Drawing this diagram took longer than 2 seconds, so it was stopped.');
+    expect(after?.querySelector('svg')?.textContent).toContain('AfterHang');
+    expect(fakeDiagramsOpened()).toBe(2);
+});
+
+test('DIAG-1.8 a diagram that reloads took away before its turn isn’t drawn', async () => {
+    DIAGRAM_TIME_LIMITS.draw = 2000;
+    setFakeDiagrams({ hangs: (source) => source.includes('Hangs') });
+    const { open, scroller } = await show(`${flowchart('Hangs')}\n\n${flowchart('Waiting')}`);
+    await expect.poll(() => fakeDiagramsAsked().length).toBe(1);
+    // A reload's diagram waits behind the one hanging, and a second reload replaces it before its turn.
+    await reload(open, flowchart('Superseded'));
+    await reload(open, flowchart('Replacing'));
+    await expect
+        .poll(() => diagrams(scroller)[0]?.querySelector('svg')?.textContent, { timeout: 30_000 })
+        .toContain('Replacing');
+    expect(fakeDiagramsAsked().map((source) => /A\[(\w+)\]/.exec(source)?.[1])).toEqual(['Hangs', 'Replacing']);
 });
 
 test('DIAG-3.1 editing one diagram of five redraws only that one', async () => {

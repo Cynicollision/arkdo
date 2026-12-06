@@ -571,7 +571,7 @@ pub fn handle<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
             let app = app.clone();
             tauri::async_runtime::spawn_blocking(move || {
                 if let Some(path) = crate::commands::recent_path(&app, list, index) {
-                    let _ = app.emit(crate::events::OPEN_PATHS, vec![path]);
+                    let _ = app.emit_to(crate::MAIN_WINDOW, crate::events::OPEN_PATHS, vec![path]);
                 }
             });
         }
@@ -586,11 +586,11 @@ pub fn handle<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
                     let settings = store.0.lock().expect("the settings' lock isn't poisoned").settings();
                     sync(&app, &settings);
                 }
-                let _ = app.emit(crate::events::MENU, id);
+                let _ = app.emit_to(crate::MAIN_WINDOW, crate::events::MENU, id);
             });
         }
         id => {
-            let _ = app.emit(crate::events::MENU, id);
+            let _ = app.emit_to(crate::MAIN_WINDOW, crate::events::MENU, id);
         }
     }
 }

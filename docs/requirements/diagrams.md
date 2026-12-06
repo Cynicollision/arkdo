@@ -13,6 +13,7 @@ Mermaid diagrams in documents: rendering them, showing their errors, redrawing t
 | DIAG-1.5 | A diagram shall be centered, and shrunk to fit the document's width when it's wider. It's never enlarged beyond its natural size, and never scrolls sideways: the expanded view (DIAG-4.1) is for reading a large one up close (owner, 2026-11-29). | Implemented |
 | DIAG-1.6 | Diagrams shall never hold up the rest of the document. Its text shows first, and diagrams fill in as they're drawn. | Implemented |
 | DIAG-1.7 | Nothing in a diagram shall load from the web, while it's drawn or once it's shown: not an image in a label, an image node, nor an address in CSS a directive gives, whatever the web images setting (VIEW-4) (owner, 2026-11-29). | Implemented |
+| DIAG-1.8 | Drawing a diagram shall never freeze the window, however heavy the diagram. A diagram that takes longer than 10 seconds to draw, or whose drawing can't start within 10 seconds, shall show why in its place, above its source (DIAG-2.1), while the rest are drawn, and be tried again on the next reload (owner, 2026-12-06). | Implemented |
 
 ## DIAG-2 A diagram that doesn't parse says why
 
@@ -39,6 +40,7 @@ Mermaid diagrams in documents: rendering them, showing their errors, redrawing t
 ## Known gaps
 
 - **An image node from the web can't be drawn** (`A@{ img: "https://…" }`). Mermaid loads the image to measure it, which DIAG-1.7 forbids, so the diagram shows Mermaid's error, **The source image cannot be decoded.**, above its source. An image in a label is left out, and the rest of the diagram draws.
+- **That a diagram never freezes the window is checked only on Windows** (DIAG-1.8). Diagrams are drawn in a hidden window, which WebView2 runs in a process of its own; the Mac's webview is expected to as well, which M04 checks.
 - **Mermaid's line numbers in an error count from its own start,** which can be a few lines after the block's first line, as on GitHub.
 
 ## Notes
