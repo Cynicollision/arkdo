@@ -35,6 +35,9 @@ pub enum ReadError {
     TooLarge { size: u64 },
 }
 
+/// Why a file whose drive or share can't be reached isn't read (HOME-3.2).
+const UNREACHABLE: &str = "The drive or share it's on can't be reached.";
+
 /// The largest file read, in bytes: anything larger could hold up the window or run out its memory (VIEW-7.6, owner,
 /// 2026-12-05).
 pub const READ_LIMIT: u64 = 10 * 1024 * 1024;
@@ -71,7 +74,8 @@ pub fn read_document(path: &Path, reload: bool) -> Result<Document, ReadError> {
         let worth_retrying = changing
             || match &attempt {
                 Ok(document) => reload && document.size == 0,
-                Err(ReadError::Unreadable { .. }) => true,
+                // A drive or share out of reach won't be back within the second, as a file being saved would.
+                Err(ReadError::Unreadable { message }) => message != UNREACHABLE,
                 Err(_) => false,
             };
         if !worth_retrying || started.elapsed() >= RETRY_FOR {
@@ -96,7 +100,7 @@ fn read_once(path: &Path) -> Result<Attempt, ReadError> {
     let unreadable = |error: io::Error| match error.kind() {
         _ if crate::paths::is_missing(path, &error) => ReadError::NotFound,
         io::ErrorKind::NotFound => ReadError::Unreadable {
-            message: "The drive or share it's on can't be reached.".to_owned(),
+            message: UNREACHABLE.to_owned(),
         },
         _ => ReadError::Unreadable {
             message: error.to_string(),
@@ -476,12 +480,15 @@ mod tests {
     #[test]
     fn home_3_2_a_file_whose_drive_isnt_there_is_unreadable_not_gone() {
         let path = crate::paths::tests::unreachable_path();
+        let started = Instant::now();
         assert_eq!(
-            read_document(&path, false),
+            read_document(&path, true),
             Err(ReadError::Unreadable {
-                message: "The drive or share it's on can't be reached.".to_owned()
+                message: UNREACHABLE.to_owned()
             })
         );
+        // It isn't retried as a file being saved is.
+        assert!(started.elapsed() < RETRY_FOR);
     }
 
     #[test]
