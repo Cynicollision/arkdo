@@ -469,8 +469,12 @@
 
     /** Opens what was sent while the window started, including what's sent while it does. */
     async function openHeld(): Promise<void> {
-        for (let next = held?.shift(); next; next = held?.shift()) await windowState.open(next, 'replace');
-        held = undefined;
+        try {
+            for (let next = held?.shift(); next; next = held?.shift()) await windowState.open(next, 'replace');
+        } finally {
+            // Whatever happened, what's sent from now on opens as it comes.
+            held = undefined;
+        }
     }
 
     /** An unexpected error outside the interface's own drawing, until it's dismissed (APP-4.4). */

@@ -531,9 +531,9 @@ function answer(command: string, args: unknown): unknown {
             // As in the core, only the newest opening or closing counts.
             if (id < newestOpening) return false;
             newestOpening = id;
+            if (path !== undefined && unreachable(path)) throw 'The network path was not found.';
             if (path === undefined || kindOf(path) !== 'folder') throw 'The folder was not found';
             if (unreadableFolders.has(path)) throw 'Access is denied.';
-            if (unreachable(path)) throw 'The network path was not found.';
             openFolder = { path, id };
             folderOpenings++;
             if (!folderSessions.has(folderKey(path))) folderSessions.set(folderKey(path), null);

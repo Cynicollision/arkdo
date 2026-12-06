@@ -217,8 +217,10 @@ test('TAB-1.5 TAB-4.1 a tab closed while it’s dragged stays closed, and the dr
     await expect.poll(() => document.querySelector('[role="tablist"][aria-label="Pinned tabs"]')).not.toBeNull();
     press('w');
     await expect.poll(() => tabNames()).toEqual(['b.md *', 'c.md']);
-    dragged.dispatchEvent(pointer('pointermove', end.right - 5, end.top + 10));
-    dragged.dispatchEvent(pointer('pointerup', end.right - 5, end.top + 10));
+    // The pointer is released over a tab still there, as the closed one's element is gone.
+    const over = tabElement('c.md');
+    over.dispatchEvent(pointer('pointermove', end.right - 5, end.top + 10));
+    over.dispatchEvent(pointer('pointerup', end.right - 5, end.top + 10));
     await frame();
     expect(tabNames()).toEqual(['b.md *', 'c.md']);
     expect(document.querySelector('[role="tablist"][aria-label="Pinned tabs"]')).toBeNull();

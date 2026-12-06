@@ -304,6 +304,21 @@ test('TAB-4.4 Close Folder keeps the history around the steps it drops', async (
     expect(state.canGoForward).toBe(true);
 });
 
+test('TAB-4.4 TAB-5.2 Close Folder keeps a heading’s steps in a document outside it', async () => {
+    const repo = 'C:\\repo';
+    const [readme, loose] = [`${repo}\\README.md`, 'C:\\loose.md'];
+    installFakeCore({ files: { [readme]: '# R', [loose]: '# L\n\n## Part' } });
+    const state = new WindowState();
+    await state.openFolder(repo, { how: 'replace' });
+    await state.open([loose]);
+    state.goToHeading('part');
+    await state.closeFolder();
+    expect(state.canGoBack).toBe(true);
+    await state.goBy(-1);
+    expect(state.active?.document.path).toBe(loose);
+    expect(state.canGoBack).toBe(false);
+});
+
 test('TAB-5.3 Back to a tab whose step has no place keeps the tab’s place', async () => {
     const [a, b] = ['C:\\docs\\a.md', 'C:\\docs\\b.md'];
     installFakeCore({ files: { [a]: '# A', [b]: '# B' } });
@@ -316,6 +331,44 @@ test('TAB-5.3 Back to a tab whose step has no place keeps the tab’s place', as
     await state.goBy(-1);
     expect(state.active).toBe(first);
     expect(first?.place).toEqual(place);
+});
+
+test('TAB-5.3 Back to a step left at the top returns to the top, whatever the tab’s place since', async () => {
+    const [a, b] = ['C:\\docs\\a.md', 'C:\\docs\\b.md'];
+    installFakeCore({ files: { [a]: '# A', [b]: '# B' } });
+    const state = new WindowState();
+    const place = { line: 3, tag: 'p', text: 'Hello', offset: -2, height: 20 };
+    const reading = (path: string, at: typeof place | undefined) => {
+        const tab = state.tabOf(path);
+        if (tab) state.reader = { document: tab.document, place: () => at };
+    };
+    await state.open([a]);
+    reading(a, undefined);
+    await state.open([b]);
+    reading(b, undefined);
+    const first = state.tabOf(a);
+    if (first) state.activate(first);
+    reading(a, place);
+    const second = state.tabOf(b);
+    if (second) state.activate(second);
+    // a (left at the top), b, a (left at `place`), b: three steps back is a at the top.
+    await state.goBy(-1);
+    expect(first?.place).toEqual(place);
+    await state.goBy(-1);
+    await state.goBy(-1);
+    expect(state.active).toBe(first);
+    expect(first?.place).toBeUndefined();
+});
+
+test('TAB-1.5 a tab closed during a drag isn’t moved back', async () => {
+    const [a, b] = ['C:\\docs\\a.md', 'C:\\docs\\b.md'];
+    installFakeCore({ files: { [a]: '# A', [b]: '# B' } });
+    const state = new WindowState();
+    await state.open([a, b]);
+    const first = state.tabOf(a);
+    state.closeTab(first);
+    if (first) state.move(first, true, 0);
+    expect(state.tabs.map((tab) => [tab.document.path, tab.pinned])).toEqual([[b, false]]);
 });
 
 test('HOME-3.2 a session brought back returns each tab to its place, and ignores a place it can’t read', async () => {

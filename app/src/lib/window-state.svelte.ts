@@ -267,7 +267,8 @@ export const CLOSED_TABS = 20;
 /** Something the window showed, for **Back** and **Forward** (TAB-5): a document, and the place it was left at. */
 interface Visit {
     path: string;
-    place: Place | undefined;
+    /** Where it was left, `null` for the top, or nothing if it was left before its view took over. */
+    place: Place | null | undefined;
 }
 
 /** How many things shown the history keeps (TAB-5.4). */
@@ -548,16 +549,20 @@ export class WindowState {
 
     /**
      * Drops the history's steps to documents `inside` says, keeping the step shown where it was, or at the step before
-     * it if it's dropped. Two steps to the same document that come together become one, the later.
+     * it if it's dropped. Two steps to the same document that come together once those between are dropped become one,
+     * the later; two that were already together, a heading followed (TAB-5.2), stay.
      */
     #forgetVisits(inside: (path: string) => boolean): void {
         const kept: Visit[] = [];
         let at = -1;
+        let dropped = false;
         this.#history.forEach((visit, index) => {
-            if (!inside(visit.path)) {
+            if (inside(visit.path)) dropped = true;
+            else {
                 const last = kept.at(-1);
-                if (last && pathKey(last.path) === pathKey(visit.path)) kept[kept.length - 1] = visit;
+                if (dropped && last && pathKey(last.path) === pathKey(visit.path)) kept[kept.length - 1] = visit;
                 else kept.push(visit);
+                dropped = false;
             }
             if (index === this.#at) at = kept.length - 1;
         });
@@ -683,7 +688,7 @@ export class WindowState {
         const place = this.reader.place();
         active.place = place;
         const visit = this.#history[this.#at];
-        if (visit && pathKey(visit.path) === pathKey(active.document.path)) visit.place = place;
+        if (visit && pathKey(visit.path) === pathKey(active.document.path)) visit.place = place ?? null;
     }
 
     /** Shows a tab, without noting the place left, which the caller has done. */
@@ -755,12 +760,12 @@ export class WindowState {
         this.#at = to;
         const tab = this.tabOf(visit.path);
         if (tab && tab === this.active) {
-            tab.document.goToPlace(visit.place);
+            tab.document.goToPlace(visit.place ?? undefined);
             return;
         }
         if (tab) {
             // A step left before its view took over has no place, and the tab's own is the latest.
-            tab.place = visit.place ?? tab.place;
+            if (visit.place !== undefined) tab.place = visit.place ?? undefined;
             tab.document.scrollTo = undefined;
             this.#show(tab);
             return;
@@ -768,7 +773,8 @@ export class WindowState {
         const closed = this.closed.findLastIndex((record) => pathKey(record.path) === pathKey(visit.path));
         const record = this.closed[closed];
         if (record) this.closed = this.closed.toSpliced(closed, 1);
-        await this.#reopen(visit.path, record?.pinned ?? false, record?.index ?? this.#newTabIndex(), visit.place);
+        const place = visit.place === undefined ? record?.place : (visit.place ?? undefined);
+        await this.#reopen(visit.path, record?.pinned ?? false, record?.index ?? this.#newTabIndex(), place);
     }
 
     /** **Next Tab** and **Previous Tab**: through the pinned tabs, then the rest, wrapping around (TAB-4.2). */

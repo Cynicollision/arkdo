@@ -215,7 +215,9 @@ test('HOME-3.2 a session on a share that can’t be reached comes back, and is r
         .toBeVisible();
     expect(tabNames()).toEqual(['README.md', 'guide.md', 'loose.md']);
     await expect.element(screen.getByRole('tree', { name: 'notes' })).toBeInTheDocument();
-    await expect.element(screen.getByText(/The folder couldn't be read/)).toBeVisible();
+    await expect
+        .element(screen.getByText("The folder couldn't be read: The network path was not found."))
+        .toBeVisible();
     expect(fakeWatched().has(readme)).toBe(false);
 
     setFakeOffline(share, false);
