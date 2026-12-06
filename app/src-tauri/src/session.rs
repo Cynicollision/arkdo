@@ -279,6 +279,23 @@ impl Store {
             .and_then(read_session)
     }
 
+    /// Every path the file holds: the recents, and the folders and tabs of the last session and the recent folders'
+    /// own, all of them opened by the user at some point (`shares`).
+    pub fn paths(&self) -> Vec<PathBuf> {
+        let mut paths = self.recent_paths(RecentList::Folders);
+        paths.extend(self.recent_paths(RecentList::Files));
+        let recents = self.recents(RecentList::Folders);
+        let sessions = recents
+            .iter()
+            .filter_map(|entry| entry.get("session").and_then(read_session))
+            .chain(self.last().session);
+        for session in sessions {
+            paths.extend(session.folder);
+            paths.extend(session.tabs.into_iter().map(|tab| tab.path));
+        }
+        paths
+    }
+
     /// A list of recents as stored, leaving out any entry without a path.
     fn recents(&self, list: RecentList) -> Vec<Value> {
         match self.stored.get(list.key()) {
@@ -433,6 +450,25 @@ mod tests {
             Some(own),
             "moving down the list keeps it"
         );
+    }
+
+    #[test]
+    fn app_5_2_every_path_held_is_listed() {
+        let dir = tempfile::tempdir().expect("dir");
+        let mut store = Store::load(file(&dir));
+        store.note_folder(Path::new("/docs")).expect("written");
+        store.note_files(&[Path::new("/a.md")]).expect("written");
+        let own = session(Some("/docs"), &["/docs/b.md"]);
+        store
+            .save(session(None, &["/elsewhere/c.md"]), Some(own))
+            .expect("written");
+        let mut paths = Store::load(file(&dir)).paths();
+        paths.sort();
+        let expected: Vec<PathBuf> = ["/a.md", "/docs", "/docs", "/docs/b.md", "/elsewhere/c.md"]
+            .iter()
+            .map(PathBuf::from)
+            .collect();
+        assert_eq!(paths, expected);
     }
 
     #[test]

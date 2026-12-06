@@ -82,6 +82,7 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 - **Preferences come in M02**, so until then **Web images** is changed back only from the web images bar, which shows while it's **Ask** (VIEW-4.4), and the body text has no serif (VIEW-2.1).
 - **A web image at an `http:` address loads over `https:`**, since the Content Security Policy lets only `https:` images in (VIEW-4.6). An image from a server without `https:` stays broken. GitHub shows it, through its own image proxy.
 - **A link or image on another computer** (`//server/a.md`, `file://server/a.png`) goes nowhere, unless the document is on that same share, so a document can't make the app reach the network (APP-5.2).
+- **A drive letter mapped to a share** counts as this computer, so a document's link or image there is followed like any other. The share is already connected, so no other computer is reached for it (APP-5.2).
 - **Some front matter values differ from GitHub's**: `.inf` and `.nan` show as `null`, `1.0` as `1`, and keys that look like whole numbers come first, in numeric order (VIEW-1.6).
 - **A block added above a drawn diagram** makes the reload replace the diagram and everything after it, rather than only what changed (VIEW-5.3, DIAG-4.2).
 - **A save that pauses partway**, with nothing written for as long as the file takes to read, is shown half-written until the next change. A file that changes while it's read is read again (VIEW-5.5), but a pause can't be told from a finished save.

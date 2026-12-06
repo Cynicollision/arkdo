@@ -48,10 +48,10 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 | ID | Requirement | Status |
 |---|---|---|
 | APP-5.1 | The app shall have no telemetry, analytics, crash reporting or accounts. | Implemented |
-| APP-5.2 | The app shall make no network request except the update check (APP-7.4, which can be turned off) and web images the user has allowed (VIEW-4). | Implemented |
+| APP-5.2 | The app shall make no network request except the update check (APP-7.4, which can be turned off) and web images the user has allowed (VIEW-4). It reaches another computer's files only where the user opened something on that computer: from the command line, the file dialogs, a drop, or the recents and sessions (owner, 2026-12-06). | Implemented |
 | APP-5.3 | Nothing in a document shall run code: scripts, event handlers, embedded styles, iframes, objects and forms are removed before it's shown, and Mermaid runs in its strict mode (DIAG-1.4). | Implemented |
 | APP-5.4 | The app shall never write, move, rename or delete the user's files. It writes only its own settings, recents and session. | Implemented |
-| APP-5.5 | Nothing in a document shall navigate the app's window away from the app. Web links open in the default browser (VIEW-3.3). | Implemented |
+| APP-5.5 | Nothing in a document shall navigate the app's window away from the app, nor to another of its pages. Web links open in the default browser (VIEW-3.3). | Implemented |
 
 ## APP-6 It says what it is and credits what it uses
 

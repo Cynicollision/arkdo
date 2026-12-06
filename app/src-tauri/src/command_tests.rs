@@ -416,3 +416,64 @@ fn home_2_3_open_recents_items_open_their_paths() {
     );
     assert_eq!(crate::commands::recent_path(handle, RecentList::Files, 2), None);
 }
+
+/// A path on another computer, which no test can reach: `.invalid` is never a real name.
+fn on_another_computer(name: &str) -> PathBuf {
+    if cfg!(windows) {
+        PathBuf::from(format!(r"\\arkdo-test.invalid\share\{name}"))
+    } else {
+        PathBuf::from(format!("/net/arkdo-test.invalid/share/{name}"))
+    }
+}
+
+#[test]
+fn app_5_2_a_path_on_a_computer_nothing_was_opened_from_is_refused_unreached() {
+    let core = Core::new(Vec::new());
+    let (document, image, folder) = (
+        on_another_computer("a.md"),
+        on_another_computer("a.png"),
+        on_another_computer("docs"),
+    );
+    let inspected: Value = core.ok("inspect_paths", json!({ "paths": [document] }));
+    assert_eq!(inspected, json!([{ "path": document, "kind": "missing" }]));
+    assert!(
+        core.call::<Value>("read_document", json!({ "path": document, "reload": false }))
+            .is_err()
+    );
+    assert!(core.call::<()>("watch_document", json!({ "path": document })).is_err());
+    assert!(
+        core.call::<bool>("open_folder", json!({ "path": folder, "id": 1 }))
+            .is_err()
+    );
+    assert!(core.call::<()>("reveal_path", json!({ "path": document })).is_err());
+    let images: Value = core.ok("allow_images", json!({ "paths": [image] }));
+    assert_eq!(images, json!(["missing"]));
+    assert!(core.recent_folders().is_empty());
+}
+
+#[test]
+fn app_5_2_a_computer_the_app_was_started_with_or_the_session_holds_may_be_reached() {
+    use tauri::Manager;
+    let started = on_another_computer("a.md");
+    let core = Core::new(vec![started.clone()]);
+    let shares = core._app.state::<crate::shares::Shares>();
+    assert!(shares.allows(&on_another_computer("b.png")));
+    let held = if cfg!(windows) {
+        r"\\held.invalid\share\a.md"
+    } else {
+        "/net/held.invalid/share/a.md"
+    };
+    assert!(!shares.allows(Path::new(held)));
+    let config = core.dir.path().join("config2");
+    fs::create_dir_all(&config).expect("folder");
+    fs::write(
+        config.join("session.json"),
+        serde_json::to_string(&json!({ "version": 1, "recentFiles": [{ "path": held }] })).expect("JSON"),
+    )
+    .expect("write");
+    let app = with_commands(mock_builder(), Vec::new())
+        .build(mock_context(noop_assets()))
+        .expect("the app builds");
+    manage_stores(app.handle(), &config);
+    assert!(app.state::<crate::shares::Shares>().allows(Path::new(held)));
+}
