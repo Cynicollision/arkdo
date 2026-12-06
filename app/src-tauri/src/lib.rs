@@ -659,6 +659,7 @@ mod commands {
                 },
             );
         });
+        known.walked(end);
         let _ = app.emit(
             super::events::FOLDER_SCAN,
             FolderScan {

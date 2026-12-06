@@ -22,6 +22,8 @@
 //! - Elsewhere, every folder up to the root.
 //!
 //! A watcher that missed changes, or failed, sets its watching up again and reports whether the document is there.
+//! With no folder on the way left to watch, as when the document's drive goes away, it checks every [`POLL_EVERY`]
+//! for one to come back.
 //! Where the system can't watch the document's folder, the document is checked every [`POLL_EVERY`] instead
 //! (FILE-6.6).
 
@@ -166,15 +168,23 @@ struct Chain {
     debouncer: Option<Debouncer<RecommendedWatcher, NoCache>>,
     target: Target,
     watched: Vec<PathBuf>,
+    /// Itself, for the check that waits for a folder to watch.
+    me: Weak<Mutex<Chain>>,
+    is_there: fn(&Path) -> bool,
+    on_change: Arc<dyn Fn(bool) + Send + Sync>,
+    /// While no folder on the way can be watched, as when the document's drive went away, a check every
+    /// [`POLL_EVERY`] for one to come back.
+    waiting: Option<Poller>,
 }
 
 impl Chain {
     /// Watches the folders on the way to the path that are there now, from scratch, since a folder deleted and made
     /// again has lost its watching. While the path's own folder isn't there, the nearest folder above it that is gets
-    /// watched too, so the folder coming back is seen wherever the system stopped watching.
-    fn rearm(&mut self) {
+    /// watched too, so the folder coming back is seen wherever the system stopped watching. With none to watch, it
+    /// checks every [`POLL_EVERY`] for one, and watches again once there is. Says whether it's watching any.
+    fn rearm(&mut self) -> bool {
         let Some(debouncer) = self.debouncer.as_mut() else {
-            return;
+            return false;
         };
         for folder in self.watched.drain(..) {
             let _ = debouncer.unwatch(&folder);
@@ -192,6 +202,31 @@ impl Chain {
                 self.watched.push(folder.to_path_buf());
             }
         }
+        if !self.watched.is_empty() {
+            self.waiting = None;
+        } else if self.waiting.is_none() {
+            self.waiting = Some(self.wait_for_a_folder());
+        }
+        !self.watched.is_empty()
+    }
+
+    /// Checks every [`POLL_EVERY`] for a folder on the way to be there again, then watches again and reports whether
+    /// the path is there.
+    fn wait_for_a_folder(&self) -> Poller {
+        let me = self.me.clone();
+        let (is_there, on_change) = (self.is_there, self.on_change.clone());
+        poll(POLL_EVERY, move |_| {
+            let Some(chain) = me.upgrade() else { return };
+            let path = {
+                let mut chain = chain.lock().unwrap_or_else(PoisonError::into_inner);
+                // Watching again drops this check, which is let finish.
+                if !chain.target.folders.iter().any(|folder| folder.is_dir()) || !chain.rearm() {
+                    return;
+                }
+                chain.target.path.clone()
+            };
+            on_change(is_there(&path));
+        })
     }
 }
 
@@ -205,11 +240,17 @@ fn watch_chain(
     is_there: fn(&Path) -> bool,
     on_change: Arc<dyn Fn(bool) + Send + Sync>,
 ) -> Result<ChainWatcher, notify::Error> {
-    let chain = Arc::new(Mutex::new(Chain {
-        debouncer: None,
-        target: target.clone(),
-        watched: Vec::new(),
-    }));
+    let chain = Arc::new_cyclic(|me| {
+        Mutex::new(Chain {
+            debouncer: None,
+            target: target.clone(),
+            watched: Vec::new(),
+            me: me.clone(),
+            is_there,
+            on_change: on_change.clone(),
+            waiting: None,
+        })
+    });
     let weak: Weak<Mutex<Chain>> = Arc::downgrade(&chain);
     let handler_target = target.clone();
     let mut debouncer = new_debouncer_opt::<_, RecommendedWatcher, NoCache>(
@@ -332,7 +373,7 @@ fn is_file(path: &Path) -> bool {
 }
 
 /// Whether the folder is there, by the same rule.
-fn is_folder(path: &Path) -> bool {
+pub fn is_folder(path: &Path) -> bool {
     match path.metadata() {
         Ok(meta) => meta.is_dir(),
         Err(error) => error.kind() != std::io::ErrorKind::NotFound,
@@ -504,6 +545,45 @@ mod tests {
         assert!(changes.recv_timeout(POLL_EVERY * 3).expect("a change"));
         fs::remove_file(&path).expect("delete");
         assert!(!changes.recv_timeout(POLL_EVERY * 3).expect("a change"));
+    }
+
+    /// Only on Windows can no folder above be there: a drive that went away takes its root with it.
+    #[cfg(windows)]
+    #[test]
+    fn file_6_3_with_no_folder_left_to_watch_it_waits_for_one_to_come_back() {
+        let dir = tempfile::tempdir().expect("dir");
+        let path = dir.path().join("a.md");
+        fs::write(&path, "one").expect("write");
+        let (sender, changes) = channel();
+        let watcher = watch_chain(
+            Target::new(&path).expect("a target"),
+            is_file,
+            Arc::new(move |exists| {
+                let _ = sender.send(exists);
+            }),
+        )
+        .expect("watch");
+        let missing = ('D'..='Z')
+            .rev()
+            .map(|letter| PathBuf::from(format!("{letter}:\\")))
+            .find(|root| !root.exists())
+            .expect("a drive letter not in use");
+        let real = watcher._chain.lock().expect("the chain").target.clone();
+        {
+            // As if the document's drive went away.
+            let mut chain = watcher._chain.lock().expect("the chain");
+            chain.target.path = missing.join("docs").join("a.md");
+            chain.target.folders = vec![missing.join("docs"), missing.clone()];
+            assert!(!chain.rearm(), "nothing to watch");
+            assert!(chain.waiting.is_some());
+        }
+        // And came back.
+        watcher._chain.lock().expect("the chain").target = real;
+        fs::write(&path, "back").expect("write");
+        assert!(changes.recv_timeout(POLL_EVERY * 3).expect("the document reported"));
+        let chain = watcher._chain.lock().expect("the chain");
+        assert!(chain.waiting.is_none());
+        assert!(!chain.watched.is_empty());
     }
 
     #[test]
