@@ -27,12 +27,14 @@ pub struct InspectedPath {
 
 /// The paths on the command line after the program's own, made absolute against `current_dir`, with `.` and `..`
 /// taken out, so `arkdo .` opens the folder by its name. Arguments starting with `-` are options for the app or its
-/// tooling, not paths.
+/// tooling, not paths. A path that isn't valid Unicode is left out, since the window can't be sent it, and it would
+/// stop the others being sent too.
 pub fn command_line_paths(args: impl IntoIterator<Item = OsString>, current_dir: &Path) -> Vec<PathBuf> {
     args.into_iter()
         .skip(1)
         .filter(|arg| !arg.to_string_lossy().starts_with('-'))
         .map(|arg| normalize(&current_dir.join(arg)))
+        .filter(|path| path.to_str().is_some())
         .collect()
 }
 
@@ -100,6 +102,16 @@ mod tests {
         );
         let root = dir.path().ancestors().last().expect("a root").to_path_buf();
         assert_eq!(normalize(&root.join("..")), root);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn file_1_3_leaves_out_command_line_paths_that_arent_valid_unicode() {
+        use std::os::windows::ffi::OsStringExt;
+        let dir = tempfile::tempdir().expect("dir");
+        let odd = OsString::from_wide(&[0xD800, u16::from(b'a')]);
+        let args = [OsString::from("arkdo"), odd, OsString::from("a.md")];
+        assert_eq!(command_line_paths(args, dir.path()), vec![dir.path().join("a.md")]);
     }
 
     #[test]

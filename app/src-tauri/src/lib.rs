@@ -711,7 +711,8 @@ mod commands {
             .expect("the folder's lock isn't poisoned")
     }
 
-    /// The system's folder dialog, for **Open Folder…** (FILE-2.2). Nothing chosen is nothing.
+    /// The system's folder dialog, for **Open Folder…** (FILE-2.2). Nothing chosen is nothing, and so is a folder
+    /// whose path isn't valid Unicode, which the window can't be sent.
     #[tauri::command]
     pub async fn pick_folder<R: Runtime>(window: WebviewWindow<R>) -> Option<PathBuf> {
         let dialog = window.dialog().file().set_parent(&window);
@@ -720,6 +721,7 @@ mod commands {
             .ok()
             .flatten()
             .and_then(|path| path.into_path().ok())
+            .filter(|path| path.to_str().is_some())
     }
 
     /// Asks what opening a folder needs asked first, in the system's own dialogs: whether to replace the folder open
@@ -767,8 +769,8 @@ mod commands {
         )
     }
 
-    /// The system's file dialog, filtered to Markdown, for **Open File…** (FILE-2.1). Nothing chosen is an empty list.
-    /// It belongs to the window, so the window waits while it's open, and it waits on a thread of its own rather than
+    /// The system's file dialog, filtered to Markdown, for **Open File…** (FILE-2.1). Nothing chosen is an empty list,
+    /// and a file whose path isn't valid Unicode, which the window can't be sent, is left out. It belongs to the window, so the window waits while it's open, and it waits on a thread of its own rather than
     /// one of the async runtime's.
     #[tauri::command]
     pub async fn pick_documents<R: Runtime>(window: WebviewWindow<R>) -> Vec<PathBuf> {
@@ -784,6 +786,7 @@ mod commands {
             .unwrap_or_default()
             .into_iter()
             .filter_map(|path| path.into_path().ok())
+            .filter(|path| path.to_str().is_some())
             .collect()
     }
 }

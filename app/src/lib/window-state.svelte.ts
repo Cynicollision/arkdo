@@ -52,6 +52,8 @@ export type Shown =
     /** The rendered HTML, its images settled (`images.ts`), and whether it has images from the web (VIEW-4.2). */
     | { kind: 'rendered'; html: string; hasWebImages: boolean }
     | { kind: 'empty' }
+    /** Nothing, since the file is too large to read (VIEW-7.6): its size in bytes. */
+    | { kind: 'tooLarge'; size: number }
     /** The source as text: too large to render quickly (VIEW-7.4), or rendering failed (APP-4.2). */
     | { kind: 'plain'; text: string; reason: 'tooLarge' }
     | { kind: 'plain'; text: string; reason: 'failed'; error: string };
@@ -151,6 +153,7 @@ export class OpenDocument {
         } catch (error) {
             if (version !== this.#version) return;
             if (isReadError(error) && error.kind === 'notFound') this.markDeleted();
+            else if (isReadError(error) && error.kind === 'tooLarge') this.#tooLarge(error.size);
             else {
                 this.deleted = false;
                 this.readError = isReadError(error) && error.kind === 'unreadable' ? error.message : String(error);
@@ -166,6 +169,18 @@ export class OpenDocument {
         this.#version++;
         this.deleted = true;
         this.readError = undefined;
+    }
+
+    /** The file is too large to read, so nothing of it is shown, what was shown before included (VIEW-7.6). */
+    #tooLarge(size: number): void {
+        this.#text = undefined;
+        this.#rendered = undefined;
+        this.notUtf8 = false;
+        this.deleted = false;
+        this.readError = undefined;
+        // A settling of the previous HTML that's still running is outdated by this.
+        this.#settling++;
+        this.shown = { kind: 'tooLarge', size };
     }
 
     async showAnyway(): Promise<void> {

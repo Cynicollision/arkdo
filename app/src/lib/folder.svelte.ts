@@ -24,6 +24,13 @@ export class Folder {
     polling = $state(false);
     /** The core's watcher missed changes while the walk was going, so it's walked again once the walk is done. */
     missed = false;
+    /**
+     * What the watcher reported gone while the walk was going, by key, and what it reported added since. The walk
+     * hands over what it found in batches, so a batch can hold a document deleted after it was found, which mustn't
+     * come back (FILE-6.2).
+     */
+    readonly #goneWhileWalking = new SvelteSet<string>();
+    readonly #backWhileWalking = new SvelteSet<string>();
     /** The folders expanded, by key. Every one starts collapsed (TREE-1.6). */
     readonly expanded = new SvelteSet<string>();
     readonly #windows: boolean;
@@ -50,17 +57,40 @@ export class Folder {
         this.scan = { state: 'scanning', documents: 0 };
         this.gone = false;
         this.missed = false;
+        this.#goneWhileWalking.clear();
+        this.#backWhileWalking.clear();
     }
 
     /** Takes in what the walk found, or how it ended. */
     scanned({ found, documents, end }: FolderScan): void {
-        if (found.length > 0) this.#documents = withAdded(this.#documents, found, this.#windows);
+        const fresh = found.filter((document) => !this.#goneSince(partsKey(document.parts, this.#windows)));
+        if (fresh.length > 0) this.#documents = withAdded(this.#documents, fresh, this.#windows);
         this.scan = { state: end ?? 'scanning', documents };
+        if (end !== null) {
+            this.#goneWhileWalking.clear();
+            this.#backWhileWalking.clear();
+        }
+    }
+
+    /** Whether the watcher reported a document, or a folder above it, gone during the walk, and not added since. */
+    #goneSince(key: string): boolean {
+        if (this.#backWhileWalking.has(key)) return false;
+        for (const gone of this.#goneWhileWalking) if (key === gone || key.startsWith(`${gone}/`)) return true;
+        return false;
     }
 
     /** Takes in what changed in the folder: documents added, and paths removed with what was under them (FILE-6.2). */
     changed({ added, removed }: Pick<FolderChanged, 'added' | 'removed'>): void {
         if (added.length === 0 && removed.length === 0) return;
+        if (this.scan.state === 'scanning') {
+            for (const parts of removed) {
+                const gone = partsKey(parts, this.#windows);
+                this.#goneWhileWalking.add(gone);
+                for (const back of this.#backWhileWalking)
+                    if (back === gone || back.startsWith(`${gone}/`)) this.#backWhileWalking.delete(back);
+            }
+            for (const document of added) this.#backWhileWalking.add(partsKey(document.parts, this.#windows));
+        }
         this.#documents = withAdded(withRemoved(this.#documents, removed, this.#windows), added, this.#windows);
     }
 

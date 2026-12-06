@@ -638,6 +638,7 @@
                                 onfollow={(target) => void windowState.follow(target)}
                                 onheading={(id) => windowState.goToHeading(id)}
                                 onwebimages={(value) => void windowState.setWebImages(value)}
+                                onreveal={() => void windowState.reveal()}
                                 zoom={windowState.settings.zoom}
                                 width={windowState.settings.width}
                                 theme={shownTheme}

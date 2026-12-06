@@ -43,7 +43,12 @@ Math: $e^{i\\pi} + 1 = 0$
 interface FakeFile {
     text: string;
     notUtf8?: boolean;
+    /** Its size on disk in bytes, when it isn't the text's: one over 10 MB isn't read (VIEW-7.6). */
+    size?: number;
 }
+
+/** The largest file the core reads, as `READ_LIMIT` in `document.rs` (VIEW-7.6). */
+const READ_LIMIT = 10 * 1024 * 1024;
 
 let files = new Map<string, FakeFile>();
 let watched = new Set<string>();
@@ -542,9 +547,11 @@ function answer(command: string, args: unknown): unknown {
             if (!file) throw { kind: 'notFound' } satisfies ReadError;
             const reason = unreadable.get(path);
             if (reason !== undefined) throw { kind: 'unreadable', message: reason } satisfies ReadError;
+            const size = file.size ?? new TextEncoder().encode(file.text).length;
+            if (size > READ_LIMIT) throw { kind: 'tooLarge', size } satisfies ReadError;
             return {
                 text: file.text,
-                size: new TextEncoder().encode(file.text).length,
+                size,
                 notUtf8: file.notUtf8 ?? false,
             } satisfies DocumentText;
         }
