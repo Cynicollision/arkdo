@@ -292,8 +292,8 @@ pub fn set_recents<R: Runtime>(app: &AppHandle<R>, folders: &[PathBuf], files: &
     let _ = fill_recents(app, &menus.open_recent, folders, files);
 }
 
-/// **Open Recent**'s items as their ids and labels, separators left out.
-#[cfg(test)]
+/// **Open Recent**'s items as their ids and labels, separators left out. Not on the Mac, whose menus a test can't make.
+#[cfg(all(test, not(target_os = "macos")))]
 pub fn recent_items<R: Runtime>(app: &AppHandle<R>) -> Vec<(String, String)> {
     let menus = app.state::<Menus<R>>();
     menus

@@ -378,22 +378,27 @@ fn view_3_6_images_are_let_through_the_asset_protocol_one_image_file_at_a_time()
 #[test]
 fn home_2_3_open_recents_items_open_their_paths() {
     let core = Core::new(Vec::new());
+    // The Mac makes menus only on the main thread, which a test doesn't run on, so there only the paths are checked.
+    #[cfg(not(target_os = "macos"))]
     crate::menu::install(core._app.handle(), &crate::settings::Settings::default()).expect("the menus");
     let folder = core.folder("R&D", &["a.md", "b.md"]);
     core.open_folder(&folder, 1);
     let files = [folder.join("a.md"), folder.join("b.md")];
     core.ok::<()>("note_recent_files", json!({ "paths": files }));
-    let items = crate::menu::recent_items(core._app.handle());
-    let label = |path: &Path| crate::menu::literal_label(&path.display().to_string());
-    assert_eq!(
-        items,
-        [
-            ("recent-folder-0".to_owned(), label(&folder)),
-            ("recent-file-0".to_owned(), label(&files[1])),
-            ("recent-file-1".to_owned(), label(&files[0])),
-            ("clear-recent".to_owned(), "&Clear Recently Opened".to_owned()),
-        ]
-    );
+    #[cfg(not(target_os = "macos"))]
+    {
+        let items = crate::menu::recent_items(core._app.handle());
+        let label = |path: &Path| crate::menu::literal_label(&path.display().to_string());
+        assert_eq!(
+            items,
+            [
+                ("recent-folder-0".to_owned(), label(&folder)),
+                ("recent-file-0".to_owned(), label(&files[1])),
+                ("recent-file-1".to_owned(), label(&files[0])),
+                ("clear-recent".to_owned(), "&Clear Recently Opened".to_owned()),
+            ]
+        );
+    }
     use crate::session::RecentList;
     let handle = core._app.handle();
     assert_eq!(
