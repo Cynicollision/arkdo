@@ -104,16 +104,17 @@ test('FILE-6.2 a document deleted during the walk doesn’t come back with a lat
     folder.scanned({ id: 0, found: [found('a.md')], documents: 1, end: null });
     // Deleted after the walk found them, and reported before the batch that holds them.
     folder.changed({ added: [], removed: [['b.md'], ['Docs'], ['back.md']] });
-    folder.changed({ added: [found('back.md')], removed: [] });
+    // Renamed in case meanwhile, which the watcher's name wins over the walk's.
+    folder.changed({ added: [found('Back.md')], removed: [] });
     folder.scanned({
         id: 0,
         found: [found('b.md'), found('docs', 'c.md'), found('back.md'), found('d.md')],
         documents: 5,
         end: null,
     });
-    expect(folder.rows.map((row) => row.name)).toEqual(['a.md', 'back.md', 'd.md']);
+    expect(folder.rows.map((row) => row.name)).toEqual(['a.md', 'Back.md', 'd.md']);
     // Once the walk is done, a document reported again is a new one.
     folder.scanned({ id: 0, found: [], documents: 5, end: 'complete' });
     folder.changed({ added: [found('b.md')], removed: [] });
-    expect(folder.rows.map((row) => row.name)).toEqual(['a.md', 'b.md', 'back.md', 'd.md']);
+    expect(folder.rows.map((row) => row.name)).toEqual(['a.md', 'b.md', 'Back.md', 'd.md']);
 });

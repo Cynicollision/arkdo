@@ -139,7 +139,7 @@ fn unchanged(before: &fs::Metadata, after: Option<&fs::Metadata>, read: u64) -> 
 ///
 /// Anything else says it isn't UTF-8 too, decoded as well as can be told: UTF-32 with a byte-order mark as UTF-32;
 /// and a file with NULs in it, which text in UTF-8 never has, as UTF-16 without a byte-order mark when nearly all of
-/// them fall on one side of each pair of bytes, as ASCII's do, and otherwise as UTF-8. A file without a byte-order
+/// them fall on one side of each pair of bytes, as ASCII's do, and there are enough of them, and otherwise as UTF-8. A file without a byte-order
 /// mark that isn't UTF-8 is read as UTF-8 that way.
 pub fn decode(bytes: &[u8]) -> (String, bool) {
     if let Some(rest) = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
@@ -163,9 +163,12 @@ pub fn decode(bytes: &[u8]) -> (String, bool) {
         // In UTF-16 little-endian, ASCII's NULs are the second byte of each pair; in big-endian, the first.
         let second = bytes.iter().skip(1).step_by(2).filter(|byte| **byte == 0).count();
         let first = nuls - second;
-        let text = if second * 10 >= nuls * 9 {
+        // Text in UTF-16 has an even number of bytes, and Markdown is mostly ASCII, so at least a quarter of its
+        // pairs have a NUL on that side; a stray NUL in UTF-8 has neither.
+        let utf16 = |side: usize| bytes.len().is_multiple_of(2) && side * 8 >= bytes.len() && side * 10 >= nuls * 9;
+        let text = if utf16(second) {
             decode_utf16(bytes, u16::from_le_bytes).0
-        } else if first * 10 >= nuls * 9 {
+        } else if utf16(first) {
             decode_utf16(bytes, u16::from_be_bytes).0
         } else {
             decode_utf8(bytes).0
@@ -307,6 +310,9 @@ mod tests {
     #[test]
     fn view_7_2_says_so_for_utf8_with_nuls_in_it() {
         assert_eq!(decode(b"a\0b\0\0c"), ("a\0b\0\0c".to_owned(), true));
+        // One stray NUL, on either side of a pair of bytes, in a file of even length.
+        assert_eq!(decode(b"# Hello\0 world"), ("# Hello\0 world".to_owned(), true));
+        assert_eq!(decode(b"# Hi\0 world!"), ("# Hi\0 world!".to_owned(), true));
     }
 
     #[test]
