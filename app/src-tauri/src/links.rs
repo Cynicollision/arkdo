@@ -50,14 +50,16 @@ fn is_image(path: &Path) -> bool {
         .is_some_and(|extension| IMAGE_EXTENSIONS.contains(&extension.to_ascii_lowercase().as_str()))
 }
 
-/// The app's own pages: its window's, and the hidden page diagrams are drawn in. The Mac's webview asks about a
-/// frame's page too, so `diagram.html` is among them; should it ever be the whole window, it puts the app back.
-/// `tauri://localhost` isn't a scheme the URL standard knows, so without a slash its path is empty rather than `/`.
-const APP_PAGES: [&str; 4] = ["", "/", "/index.html", "/diagram.html"];
+/// The main window's pages. `tauri://localhost` isn't a scheme the URL standard knows, so without a slash its path is
+/// empty rather than `/`.
+pub const MAIN_PAGES: [&str; 3] = ["", "/", "/index.html"];
 
-/// Whether the window may show this address: only the app's own pages, from its build or, in development, from the
-/// dev server (APP-5.5). Any other path on the app's origin would serve `index.html` too, reloading the app.
-pub fn is_app_page(url: &Url, dev_server: Option<&Url>) -> bool {
+/// The diagrams window's page (`diagrams.rs`).
+pub const DIAGRAM_PAGES: [&str; 1] = ["/diagram.html"];
+
+/// Whether a window may show this address: only its own `pages` of the app, from its build or, in development, from
+/// the dev server (APP-5.5). Any other path on the app's origin would serve `index.html` too, reloading the app.
+pub fn is_app_page(url: &Url, dev_server: Option<&Url>, pages: &[&str]) -> bool {
     let host = url.host_str();
     let origin = match url.scheme() {
         // The Mac's webview, and Linux's, serve the app as tauri://localhost.
@@ -66,7 +68,7 @@ pub fn is_app_page(url: &Url, dev_server: Option<&Url>) -> bool {
         "http" | "https" if host == Some("tauri.localhost") => true,
         _ => dev_server.is_some_and(|dev| dev.origin() == url.origin()),
     };
-    origin && APP_PAGES.contains(&url.path())
+    origin && pages.contains(&url.path())
 }
 
 #[cfg(test)]
@@ -147,8 +149,9 @@ mod tests {
     #[test]
     fn app_5_5_allows_only_the_apps_own_pages() {
         let dev = Url::parse("http://localhost:5173").expect("url");
-        let allowed =
-            |address: &str, dev_server: Option<&Url>| is_app_page(&Url::parse(address).expect("url"), dev_server);
+        let allowed = |address: &str, dev_server: Option<&Url>| {
+            is_app_page(&Url::parse(address).expect("url"), dev_server, &MAIN_PAGES)
+        };
         assert!(allowed("tauri://localhost/index.html", None));
         assert!(allowed("http://tauri.localhost/", None));
         assert!(allowed("https://tauri.localhost/", None));
@@ -164,9 +167,10 @@ mod tests {
     #[test]
     fn app_5_5_allows_only_the_apps_own_pages_on_its_origin() {
         let dev = Url::parse("http://localhost:5173").expect("url");
-        let allowed =
-            |address: &str, dev_server: Option<&Url>| is_app_page(&Url::parse(address).expect("url"), dev_server);
-        for page in ["/", "/index.html", "/diagram.html", "/index.html?a=1#top"] {
+        let allowed = |address: &str, dev_server: Option<&Url>| {
+            is_app_page(&Url::parse(address).expect("url"), dev_server, &MAIN_PAGES)
+        };
+        for page in ["/", "/index.html", "/index.html?a=1#top"] {
             assert!(allowed(&format!("http://tauri.localhost{page}"), None), "{page}");
             assert!(allowed(&format!("tauri://localhost{page}"), None), "{page}");
             assert!(allowed(&format!("http://localhost:5173{page}"), Some(&dev)), "{page}");
@@ -177,12 +181,31 @@ mod tests {
             "/docs/a.md",
             "/src/main.ts",
             "/index.html/x",
+            "/diagram.html",
             "/DIAGRAM.HTML",
             "/assets/a.js",
         ] {
             assert!(!allowed(&format!("http://tauri.localhost{page}"), None), "{page}");
             assert!(!allowed(&format!("tauri://localhost{page}"), None), "{page}");
             assert!(!allowed(&format!("http://localhost:5173{page}"), Some(&dev)), "{page}");
+        }
+    }
+
+    #[test]
+    fn app_5_5_the_diagrams_window_shows_only_the_diagrams_page() {
+        let dev = Url::parse("http://localhost:5173").expect("url");
+        let allowed = |address: &str| is_app_page(&Url::parse(address).expect("url"), Some(&dev), &DIAGRAM_PAGES);
+        assert!(allowed("http://tauri.localhost/diagram.html"));
+        assert!(allowed("tauri://localhost/diagram.html"));
+        assert!(allowed("http://localhost:5173/diagram.html"));
+        for address in [
+            "http://tauri.localhost/",
+            "tauri://localhost",
+            "tauri://localhost/index.html",
+            "https://example.com/diagram.html",
+            "file:///C:/docs/diagram.html",
+        ] {
+            assert!(!allowed(address), "{address}");
         }
     }
 }

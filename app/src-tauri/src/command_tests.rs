@@ -489,3 +489,88 @@ fn app_5_2_a_computer_the_app_was_started_with_or_the_session_holds_may_be_reach
     manage_stores(app.handle(), &config);
     assert!(app.state::<crate::shares::Shares>().allows(Path::new(held)));
 }
+
+/// What the core sends on `event`, as each arrives.
+fn heard(app: &tauri::App<MockRuntime>, event: &str) -> mpsc::Receiver<Value> {
+    let (sender, heard) = mpsc::channel();
+    app.listen_any(event, move |event| {
+        let _ = sender.send(serde_json::from_str::<Value>(event.payload()).expect("JSON"));
+    });
+    heard
+}
+
+#[test]
+fn diag_1_8_the_core_passes_drawings_between_the_main_and_diagrams_windows() {
+    let core = Core::new(Vec::new());
+    let draws = heard(&core._app, crate::events::DRAW_DIAGRAM);
+    let drawn = heard(&core._app, crate::events::DIAGRAM_DRAWN);
+    let ready = heard(&core._app, crate::events::DIAGRAMS_READY);
+    let diagrams = WebviewWindowBuilder::new(&core._app, "diagrams", Default::default())
+        .build()
+        .expect("the window opens");
+    let () = core.ok(
+        "draw_diagram",
+        json!({ "id": 7, "source": "flowchart LR\n  A", "theme": "dark" }),
+    );
+    assert_eq!(
+        draws.recv_timeout(LIMIT).expect("sent"),
+        json!({ "id": 7, "source": "flowchart LR\n  A", "theme": "dark" })
+    );
+    let () = ok(&diagrams, "diagrams_ready", json!({}));
+    assert_eq!(ready.recv_timeout(LIMIT).expect("sent"), Value::Null);
+    let () = ok(
+        &diagrams,
+        "diagram_drawn",
+        json!({ "id": 7, "drawing": { "kind": "svg", "svg": "<svg/>" } }),
+    );
+    assert_eq!(
+        drawn.recv_timeout(LIMIT).expect("sent"),
+        json!({ "id": 7, "drawing": { "kind": "svg", "svg": "<svg/>" } })
+    );
+    let () = ok(
+        &diagrams,
+        "diagram_drawn",
+        json!({ "id": 8, "drawing": { "kind": "error", "message": "Parse error" } }),
+    );
+    assert_eq!(
+        drawn.recv_timeout(LIMIT).expect("sent")["drawing"]["message"],
+        "Parse error"
+    );
+}
+
+#[test]
+fn diag_1_8_only_the_main_window_asks_for_drawings_and_only_the_diagrams_window_answers() {
+    let core = Core::new(Vec::new());
+    let diagrams = WebviewWindowBuilder::new(&core._app, "diagrams", Default::default())
+        .build()
+        .expect("the window opens");
+    let draw = json!({ "id": 1, "source": "flowchart LR\n  A", "theme": "light" });
+    for command in ["open_diagrams", "close_diagrams"] {
+        assert!(call::<Value>(&diagrams, command, json!({})).is_err(), "{command}");
+    }
+    assert!(call::<Value>(&diagrams, "draw_diagram", draw).is_err());
+    assert!(core.call::<Value>("diagrams_ready", json!({})).is_err());
+    assert!(
+        core.call::<Value>(
+            "diagram_drawn",
+            json!({ "id": 1, "drawing": { "kind": "svg", "svg": "<svg/>" } })
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn diag_1_8_the_main_window_opens_the_diagrams_window_and_closes_it() {
+    use tauri::Manager;
+    let core = Core::new(Vec::new());
+    let asked = heard(&core._app, crate::events::SAY_DIAGRAMS_READY);
+    let () = core.ok("open_diagrams", json!({}));
+    assert!(core._app.get_webview_window("diagrams").is_some());
+    assert!(asked.try_recv().is_err(), "a new window says it's ready by itself");
+    // Opening it again while it's open, as a main window that started again does, asks it to say so again.
+    let () = core.ok("open_diagrams", json!({}));
+    assert_eq!(asked.recv_timeout(LIMIT).expect("asked"), Value::Null);
+    // The mock runtime takes a window away only in its event loop, which tests don't run, so closing is seen to
+    // succeed here, and to take the window away in the app.
+    let () = core.ok("close_diagrams", json!({}));
+}

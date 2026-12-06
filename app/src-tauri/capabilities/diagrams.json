@@ -1,0 +1,12 @@
+{
+    "$schema": "../gen/schemas/desktop-schema.json",
+    "identifier": "diagrams",
+    "description": "What the hidden diagrams window may call in the core: only to say it's ready and to answer each drawing, and to hear what to draw (DIAG-1.8).",
+    "windows": ["diagrams"],
+    "permissions": [
+        "allow-diagrams-ready",
+        "allow-diagram-drawn",
+        "core:event:allow-listen",
+        "core:event:allow-unlisten"
+    ]
+}

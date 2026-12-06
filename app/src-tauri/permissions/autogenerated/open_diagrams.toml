@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-open-diagrams"
+description = "Enables the open_diagrams command without any pre-configured scope."
+commands.allow = ["open_diagrams"]
+
+[[permission]]
+identifier = "deny-open-diagrams"
+description = "Denies the open_diagrams command without any pre-configured scope."
+commands.deny = ["open_diagrams"]
