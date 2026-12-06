@@ -67,6 +67,34 @@
     let scroller = $state<HTMLElement>();
     let article = $state<HTMLElement>();
 
+    /**
+     * Where the document area's top was on screen when it was last noted. Whatever comes or goes above it after, a
+     * bar over the document such as **This file was deleted or moved.**, one of the window's own, or the pinned tabs'
+     * row, scrolls the document by as much, so the text being read stays where it is on screen.
+     */
+    let areaTop: number | undefined;
+    function noteTop(): void {
+        areaTop = scroller?.getBoundingClientRect().top;
+    }
+    /** Scrolls the document by however far its area's top moved since it was noted. */
+    function followTop(): void {
+        if (!scroller) return;
+        const top = scroller.getBoundingClientRect().top;
+        const change = areaTop === undefined ? 0 : top - areaTop;
+        areaTop = top;
+        // At the very top, what came goes above the text, which is still read from its start.
+        if (change !== 0 && scroller.scrollTop > 0) scroller.scrollTop += change;
+    }
+    // What comes or goes above the area changes its height, as the window's height stays.
+    $effect(() => {
+        if (!scroller) return;
+        const area = scroller;
+        noteTop();
+        const observer = new ResizeObserver(followTop);
+        observer.observe(area);
+        return () => observer.disconnect();
+    });
+
     /** The place to return to the first time the document is shown, until then. */
     let returning = untrack(() => left);
     /** Whether the document has been shown, and `returning` returned to. */
@@ -90,11 +118,16 @@
         if (shown?.kind !== 'rendered' || !article || !scroller) return;
         const [area, target] = [scroller, article];
         untrack(() => {
+            const first = !returned;
             const place = returning ?? capturePlace(area, target);
             returning = undefined;
             returned = true;
             patchDocument(target, shown.html);
             if (place) restorePlace(area, target, place);
+            // A document first shown is placed with the bars it has. A reload keeps the text where it was on screen,
+            // whatever bar came or went with it, such as the web images bar or the end of a deleted file's.
+            if (first) noteTop();
+            else followTop();
         });
     });
 
@@ -178,6 +211,7 @@
             else if (request.place) restorePlace(area, target, request.place);
             else area.scrollTop = 0;
             open.scrollTo = undefined;
+            noteTop();
         });
     });
 
@@ -263,45 +297,51 @@
 </script>
 
 <div class="area">
-    {#if open.deleted}
-        <Bar kind="warn" message="This file was deleted or moved." actions={[{ label: 'Close Tab', run: onclose }]} />
-    {/if}
-    {#if open.readError !== undefined}
-        <Bar
-            kind="danger"
-            message={`This file can't be read: ${open.readError}`}
-            actions={[{ label: 'Retry', run: () => (onretry ? onretry() : void open.load(false)) }]}
-        />
-    {/if}
-    {#if open.notUtf8}
-        <Bar kind="warn" message="This file isn't UTF-8, so some characters may be wrong." />
-    {/if}
-    {#if open.shown?.kind === 'plain' && open.shown.reason === 'tooLarge'}
-        <Bar
-            kind="info"
-            message="This file is too large to render quickly, so it's shown as plain text."
-            actions={[{ label: 'Render Anyway', run: () => void open.showAnyway() }]}
-        />
-    {:else if open.shown?.kind === 'plain' && open.shown.reason === 'failed'}
-        <Bar kind="danger" message={`This document couldn't be rendered: ${open.shown.error}`} />
-    {:else if open.shown?.kind === 'tooLarge'}
-        <Bar
-            kind="info"
-            message={`This file is too large to show (${megabytes(open.shown.size)}).`}
-            actions={[{ label: isMac() ? 'Reveal in Finder' : 'Reveal in File Explorer', run: onreveal }]}
-        />
-    {/if}
-    {#if open.asksAboutWebImages}
-        <Bar
-            kind="info"
-            message="This document has images from the web."
-            actions={[
-                { label: 'Load Images', run: () => void open.showWebImages() },
-                { label: 'Always Load', run: () => onwebimages('always') },
-                { label: "Don't Ask Again", run: () => onwebimages('never') },
-            ]}
-        />
-    {/if}
+    <div class="bars">
+        {#if open.deleted}
+            <Bar
+                kind="warn"
+                message="This file was deleted or moved."
+                actions={[{ label: 'Close Tab', run: onclose }]}
+            />
+        {/if}
+        {#if open.readError !== undefined}
+            <Bar
+                kind="danger"
+                message={`This file can't be read: ${open.readError}`}
+                actions={[{ label: 'Retry', run: () => (onretry ? onretry() : void open.load(false)) }]}
+            />
+        {/if}
+        {#if open.notUtf8}
+            <Bar kind="warn" message="This file isn't UTF-8, so some characters may be wrong." />
+        {/if}
+        {#if open.shown?.kind === 'plain' && open.shown.reason === 'tooLarge'}
+            <Bar
+                kind="info"
+                message="This file is too large to render quickly, so it's shown as plain text."
+                actions={[{ label: 'Render Anyway', run: () => void open.showAnyway() }]}
+            />
+        {:else if open.shown?.kind === 'plain' && open.shown.reason === 'failed'}
+            <Bar kind="danger" message={`This document couldn't be rendered: ${open.shown.error}`} />
+        {:else if open.shown?.kind === 'tooLarge'}
+            <Bar
+                kind="info"
+                message={`This file is too large to show (${megabytes(open.shown.size)}).`}
+                actions={[{ label: isMac() ? 'Reveal in Finder' : 'Reveal in File Explorer', run: onreveal }]}
+            />
+        {/if}
+        {#if open.asksAboutWebImages}
+            <Bar
+                kind="info"
+                message="This document has images from the web."
+                actions={[
+                    { label: 'Load Images', run: () => void open.showWebImages() },
+                    { label: 'Always Load', run: () => onwebimages('always') },
+                    { label: "Don't Ask Again", run: () => onwebimages('never') },
+                ]}
+            />
+        {/if}
+    </div>
 
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="scroller" bind:this={scroller} oncontextmenu={contextmenu}>
@@ -351,10 +391,19 @@
         min-height: 0;
     }
 
+    .bars {
+        flex: none;
+    }
+
+    /*
+     * The browser's scroll anchoring keeps the text being read still as an image above it loads and takes its size,
+     * in Chromium and WebKit alike, so it stays on.
+     */
     .scroller {
         flex: 1;
         min-height: 0;
         overflow: auto;
+        overflow-anchor: auto;
         background: var(--doc-bg);
     }
 
