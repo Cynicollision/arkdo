@@ -13,17 +13,26 @@ import {
     setFakeDelay,
     setFakeFile,
 } from '../fake/fake-core.ts';
+import type { RenderOptions } from '../document/render-client.ts';
 import { Settings } from './settings.svelte.ts';
 import { WindowState } from './window-state.svelte.ts';
 
-const rendering = vi.hoisted(() => ({ fails: false, delay: 0 }));
+const rendering = vi.hoisted(() => ({
+    fails: false,
+    replaced: false,
+    delay: 0,
+    options: [] as (RenderOptions | undefined)[],
+}));
 
 vi.mock('../document/render-client.ts', async (original) => {
     const real = await original<typeof import('../document/render-client.ts')>();
     return {
-        renderInWorker: async (source: string) => {
+        ...real,
+        renderInWorker: async (source: string, options?: RenderOptions) => {
+            rendering.options.push(options);
             await new Promise((resolve) => setTimeout(resolve, rendering.delay));
             if (rendering.fails) throw new Error('the renderer broke');
+            if (rendering.replaced) throw new real.RenderReplaced();
             return real.renderInWorker(source);
         },
     };
@@ -31,7 +40,9 @@ vi.mock('../document/render-client.ts', async (original) => {
 
 afterEach(() => {
     rendering.fails = false;
+    rendering.replaced = false;
     rendering.delay = 0;
+    rendering.options = [];
     clearMocks();
 });
 
@@ -48,6 +59,29 @@ test('APP-4.2 a document that fails to render shows its source and the error, ne
         reason: 'failed',
         error: 'Error: the renderer broke',
     });
+});
+
+test('APP-4.2 a render a newer one replaced leaves what’s shown to the newer one', async () => {
+    installFakeCore({ files: { [path]: '# Notes' } });
+    const state = new WindowState();
+    await state.openDocument(path);
+    const shown = state.document?.shown;
+    await setFakeFile(path, '# Saved');
+    rendering.replaced = true;
+    await state.changed({ path, exists: true });
+    expect(state.document?.shown).toBe(shown);
+});
+
+test('VIEW-7.4 Render Anyway renders a file over the limit as a large one, and others as ordinary', async () => {
+    const small = 'C:\\docs\\small.md';
+    installFakeCore({ files: { [path]: 'Text. '.repeat(200_000), [small]: '# Small' } });
+    const state = new WindowState();
+    await state.openDocument(small);
+    await state.openDocument(path);
+    await state.document?.showAnyway();
+    expect(state.document?.shown?.kind).toBe('rendered');
+    expect(rendering.options.map((options) => options?.large)).toEqual([false, true]);
+    expect(rendering.options[1]?.document).toBe(state.document);
 });
 
 test('FILE-6.3 a reload still finishing when the file is deleted doesn’t clear the banner', async () => {

@@ -12,7 +12,7 @@
 import type { Target } from '../document/addresses.ts';
 import { prepareImages } from '../document/images.ts';
 import type { Place } from '../document/place.ts';
-import { renderInWorker } from '../document/render-client.ts';
+import { RenderReplaced, renderInWorker } from '../document/render-client.ts';
 import {
     allowImages,
     assetUrl,
@@ -82,6 +82,8 @@ export class OpenDocument {
     /** Counts reads, so an older one finishing late never replaces a newer one. */
     #version = 0;
     #text: string | undefined;
+    /** The file's size in bytes, as last read. */
+    #size = 0;
     /** The renderer's HTML before its images were settled, so they can be settled again without rendering. */
     #rendered: { html: string; hasWebImages: boolean } | undefined;
     /**
@@ -146,6 +148,7 @@ export class OpenDocument {
             const { text, size, notUtf8 } = await readDocument(this.path, reload);
             if (version !== this.#version) return;
             this.#text = text;
+            this.#size = size;
             this.notUtf8 = notUtf8;
             this.deleted = false;
             this.readError = undefined;
@@ -185,7 +188,7 @@ export class OpenDocument {
 
     async showAnyway(): Promise<void> {
         this.renderAnyway = true;
-        if (this.#text !== undefined) await this.#show(++this.#version, this.#text, 0);
+        if (this.#text !== undefined) await this.#show(++this.#version, this.#text, this.#size);
     }
 
     async #show(version: number, text: string, size: number): Promise<void> {
@@ -194,7 +197,8 @@ export class OpenDocument {
         else if (size > RENDER_LIMIT && !this.renderAnyway) shown = { kind: 'plain', text, reason: 'tooLarge' };
         else {
             try {
-                const rendered = await renderInWorker(text);
+                // Render Anyway renders in a worker of its own, so it never holds up another tab's render.
+                const rendered = await renderInWorker(text, { document: this, large: size > RENDER_LIMIT });
                 if (version !== this.#version) return;
                 this.#rendered = { html: rendered.html, hasWebImages: rendered.hasWebImages };
                 // What may load can change while the images are settled (Load Images, say), so they're settled
@@ -205,6 +209,8 @@ export class OpenDocument {
                     shown = await this.#prepare(this.#rendered);
                 } while (loads !== this.webImagesLoad && version === this.#version);
             } catch (error) {
+                // A newer render of this document took its place, and shows instead.
+                if (error instanceof RenderReplaced) return;
                 shown = { kind: 'plain', text, reason: 'failed', error: String(error) };
             }
         }

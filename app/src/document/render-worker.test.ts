@@ -11,6 +11,6 @@ test('the renderer runs in a Web Worker, with code highlighting and math, and re
 });
 
 test('answers each request with its own document, however many are in flight', async () => {
-    const results = await Promise.all(['# One', '# Two', '# Three'].map(renderInWorker));
+    const results = await Promise.all(['# One', '# Two', '# Three'].map((source) => renderInWorker(source)));
     expect(results.map((result) => /<h1[^>]*>(.*?)<\/h1>/.exec(result.html)?.[1])).toEqual(['One', 'Two', 'Three']);
 });
