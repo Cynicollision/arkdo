@@ -188,7 +188,13 @@ function cleanStylesheet(css: string): string {
     // Parsing loads nothing until the sheet is used, and a constructed sheet ignores `@import`.
     sheet.replaceSync(css);
     cleanRules(sheet);
-    return [...sheet.cssRules].map((rule) => rule.cssText).join('\n');
+    // The browser writes a string's escapes out resolved, so `\3c /style\3e ` would come back as `</style>`, which
+    // would end the `<style>` when the drawing is put in the page and let what follows in unclean. No `<` is left
+    // as one: in CSS it only ever stands in a string or an escape, where `\3c ` reads the same.
+    return [...sheet.cssRules]
+        .map((rule) => rule.cssText)
+        .join('\n')
+        .replace(/</g, '\\3c ');
 }
 
 interface RuleOwner {

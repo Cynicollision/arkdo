@@ -136,6 +136,24 @@ test('DIAG-1.7 APP-5.3 a drawing loses every element that loads, runs or navigat
     expect(svg.querySelector('svg')?.textContent).toContain('Animated');
 });
 
+test('DIAG-1.7 a stylesheet can’t write its own end and let elements in after it', () => {
+    const escaped = '\\3c /style\\3e \\3c img src=https://example.com/a.png\\3e ';
+    const svg =
+        '<svg><style>.a { fill: red; } .b::after { content: "' +
+        escaped +
+        '"; }</style>' +
+        '<foreignObject><div xmlns="http://www.w3.org/1999/xhtml"><style>a::after { content: "' +
+        escaped +
+        '"; }</style><span>Label</span></div></foreignObject></svg>';
+    const once = withoutWebAddresses(svg);
+    // Put in the page as the document view puts it, the cleaned drawing is read again.
+    const again = cleaned(once);
+    expect(again.querySelector('img')).toBeNull();
+    expect(again.querySelectorAll('style')).toHaveLength(2);
+    expect(again.querySelector('span')?.textContent).toBe('Label');
+    for (const style of again.querySelectorAll('style')) expect(style.textContent).not.toContain('<');
+});
+
 test('APP-5.5 a drawing’s xlink:href link becomes a plain href, which the document view follows', () => {
     const svg = cleaned(
         '<svg xmlns:xlink="http://www.w3.org/1999/xlink">' +
