@@ -85,6 +85,8 @@ let menuState: MenuState = { ...noMenuState };
 let emptyFolders = new Set<string>();
 let unreadableFolders = new Set<string>();
 let unwatchable = new Set<string>();
+/** The drives or shares that can't be reached, by their root. */
+let offline = new Set<string>();
 let pickedFolder: string | undefined;
 let confirmAnswer = true;
 let folderQuestions: { path: string; current: string | null }[] = [];
@@ -125,6 +127,8 @@ export interface FakeCoreOptions {
     folders?: string[];
     /** Folders that are there but can't be read, so opening one fails. */
     unreadableFolders?: string[];
+    /** Drives or shares that can't be reached, by their root, as when a share is offline. */
+    offline?: string[];
     /** Documents the core can't watch, so watching one fails. */
     unwatchable?: string[];
     /** What the folder dialog answers (FILE-2.2). */
@@ -169,6 +173,7 @@ export function installFakeCore(options: FakeCoreOptions = {}): void {
     emptyFolders = new Set([...(options.folders ?? []), ...(options.unreadableFolders ?? [])]);
     unreadableFolders = new Set(options.unreadableFolders ?? []);
     unwatchable = new Set(options.unwatchable ?? []);
+    offline = new Set(options.offline ?? []);
     pickedFolder = options.pickFolder;
     confirmAnswer = options.confirmFolder ?? true;
     folderQuestions = [];
@@ -355,6 +360,17 @@ export function setFakeDelay(command: string, ms: number): void {
     delays.set(command, ms);
 }
 
+/** A drive or share goes offline, or comes back. */
+export function setFakeOffline(root: string, isOffline: boolean): void {
+    if (isOffline) offline.add(root);
+    else offline.delete(root);
+}
+
+/** Whether a path is on a drive or share that can't be reached. */
+function unreachable(path: string): boolean {
+    return [...offline].some((root) => path.toLowerCase().startsWith(root.toLowerCase()));
+}
+
 /** The documents the front end is watching. */
 export function fakeWatched(): ReadonlySet<string> {
     return watched;
@@ -414,7 +430,8 @@ function walkFolder(path: string, id: number): void {
                     end: 'complete',
                 } satisfies FolderScan);
             }
-        })();
+            // A test that ends before the walk does has taken the fake core away.
+        })().catch(() => undefined);
     }, 0);
 }
 
@@ -423,6 +440,7 @@ function isMarkdown(path: string): boolean {
 }
 
 function kindOf(path: string): PathKind {
+    if (unreachable(path)) return 'unavailable';
     if (files.has(path)) return isMarkdown(path) ? 'document' : 'other';
     if (path.endsWith('\\')) return kindOf(path.slice(0, -1));
     if (emptyFolders.has(path)) return 'folder';
@@ -515,6 +533,7 @@ function answer(command: string, args: unknown): unknown {
             newestOpening = id;
             if (path === undefined || kindOf(path) !== 'folder') throw 'The folder was not found';
             if (unreadableFolders.has(path)) throw 'Access is denied.';
+            if (unreachable(path)) throw 'The network path was not found.';
             openFolder = { path, id };
             folderOpenings++;
             if (!folderSessions.has(folderKey(path))) folderSessions.set(folderKey(path), null);
@@ -544,6 +563,12 @@ function answer(command: string, args: unknown): unknown {
         case 'read_document': {
             const file = path === undefined ? undefined : files.get(path);
             if (path === undefined || !isMarkdown(path)) throw { kind: 'notMarkdown' } satisfies ReadError;
+            if (unreachable(path)) {
+                throw {
+                    kind: 'unreadable',
+                    message: "The drive or share it's on can't be reached.",
+                } satisfies ReadError;
+            }
             if (!file) throw { kind: 'notFound' } satisfies ReadError;
             const reason = unreadable.get(path);
             if (reason !== undefined) throw { kind: 'unreadable', message: reason } satisfies ReadError;
@@ -557,6 +582,7 @@ function answer(command: string, args: unknown): unknown {
         }
         case 'watch_document':
             if (path !== undefined && unwatchable.has(path)) throw 'The system refused to watch it.';
+            if (path !== undefined && unreachable(path)) throw 'The network path was not found.';
             if (path !== undefined) watched.add(path);
             return null;
         case 'unwatch_document':

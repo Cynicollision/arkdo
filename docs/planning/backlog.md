@@ -18,6 +18,7 @@ An item is one bullet: a bold title, what's wrong or wanted, and where (file and
 ## Inbox
 
 - **On Windows, an open document or folder stops the folders above it being moved or renamed.** Windows refuses to move a folder while a folder inside it is watched, and says it's in use, so renaming a project's parent folder in File Explorer fails while one of its documents is open in Arkdo. Every watcher holds its folder open: a document's (`watch_chain` in `watch.rs`) and the open folder's (`watch_with` in `folder.rs`). Watching from higher up, or letting go of the folders a rename needs, are the ways round it; FILE's known gaps say so meanwhile. (noticed in T10b2)
+- **Home shows a recent on an offline share as gone.** `get_recents` in `lib.rs` reports `exists` from `is_dir` and `is_file`, so a recent whose share is offline shows **Not found**, though a session's tabs and folder there now come back (HOME-3.2). `paths::is_missing` could tell the two apart, with a way to show a recent that can't be reached now (HOME-1.3). (noticed in T10d)
 
 ---
 

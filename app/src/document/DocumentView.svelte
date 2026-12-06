@@ -26,6 +26,7 @@
         onheading,
         onwebimages,
         onreveal,
+        onretry,
         zoom,
         width,
         theme,
@@ -59,6 +60,8 @@
         onwebimages: (value: WebImages) => void;
         /** **Reveal in File Explorer** (**Reveal in Finder** on the Mac), for a file too large to show (VIEW-7.6). */
         onreveal: () => void;
+        /** **Retry** after the file couldn't be read (VIEW-7.5). Without it, the document is read again here. */
+        onretry?: () => void;
     } = $props();
 
     let scroller = $state<HTMLElement>();
@@ -267,7 +270,7 @@
         <Bar
             kind="danger"
             message={`This file can't be read: ${open.readError}`}
-            actions={[{ label: 'Retry', run: () => void open.load(false) }]}
+            actions={[{ label: 'Retry', run: () => (onretry ? onretry() : void open.load(false)) }]}
         />
     {/if}
     {#if open.notUtf8}

@@ -14,6 +14,7 @@ const pairs: [text: string, background: string][] = [
     ['--ui-muted', '--ui-sidebar'],
     ['--ui-muted', '--ui-hover'],
     ['--ui-muted', '--ui-selected'],
+    // Home's recents, a gone one's name included, on Home and on a row's hover.
     ['--ui-muted', '--doc-bg'],
     // The active tab's name, which joins the document below it.
     ['--ui-fg', '--doc-bg'],

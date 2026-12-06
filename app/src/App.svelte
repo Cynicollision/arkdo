@@ -425,7 +425,8 @@
     /**
      * Starts the window: the settings first, then the last session, brought back if **Reopen last session at startup**
      * is on, or always after **Reload Window** (HOME-3.2, APP-4.4), unless it was emptied before Arkdo quit. Then what
-     * the app was started with opens, a folder replacing the session's without asking (HOME-3.3). From then on the
+     * the app was started with opens, a folder replacing the session's without asking (HOME-3.3), and after it what
+     * a second Arkdo or **Open Recent** sent meanwhile, so nothing sent can lose to the session. From then on the
      * session is saved as it changes.
      */
     async function begin(): Promise<void> {
@@ -445,9 +446,31 @@
         try {
             await windowState.open(paths, 'replace');
         } finally {
-            // Only now can Home show, so it doesn't flash before what the app was started with opens.
-            started = true;
+            try {
+                await openHeld();
+            } finally {
+                // Only now can Home show, so it doesn't flash before what the app was started with opens.
+                started = true;
+            }
         }
+    }
+
+    /**
+     * Paths a second Arkdo or **Open Recent** sent before the window started, in the order they came, or nothing once
+     * it has (FILE-1.2).
+     */
+    let held: string[][] | undefined = [];
+
+    /** Opens paths sent from outside the window, replacing the folder without asking (FILE-1.2, FILE-3.3). */
+    function openSent(paths: string[]): void {
+        if (held) held.push(paths);
+        else void windowState.open(paths, 'replace');
+    }
+
+    /** Opens what was sent while the window started, including what's sent while it does. */
+    async function openHeld(): Promise<void> {
+        for (let next = held?.shift(); next; next = held?.shift()) await windowState.open(next, 'replace');
+        held = undefined;
     }
 
     /** An unexpected error outside the interface's own drawing, until it's dismissed (APP-4.4). */
@@ -488,9 +511,8 @@
             }),
             onFolderScan((scan) => windowState.scanned(scan)),
             onFolderChanged((change) => windowState.folderChanged(change)),
-            // Open Recent's items and a second Arkdo's paths open here, replacing the folder without asking (FILE-1.2,
-            // FILE-3.3).
-            onOpenPaths((paths) => void windowState.open(paths, 'replace')),
+            // Open Recent's items and a second Arkdo's paths, held until the window has started.
+            onOpenPaths(openSent),
             onRecentsChanged(() => {
                 if (homeShown) void loadHome();
             }),
@@ -639,6 +661,7 @@
                                 onheading={(id) => windowState.goToHeading(id)}
                                 onwebimages={(value) => void windowState.setWebImages(value)}
                                 onreveal={() => void windowState.reveal()}
+                                onretry={() => void windowState.retry()}
                                 zoom={windowState.settings.zoom}
                                 width={windowState.settings.width}
                                 theme={shownTheme}

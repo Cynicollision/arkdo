@@ -2,9 +2,13 @@ import { clearMocks } from '@tauri-apps/api/mocks';
 import { afterEach, expect, test, vi } from 'vitest';
 import {
     deleteFakeFile,
+    fakeFolderSession,
     fakeOpenedLinks,
+    fakeOpenFolder,
     fakeRevealed,
+    fakeSession,
     fakeSettings,
+    fakeWatched,
     installFakeCore,
     setFakeDelay,
     setFakeFile,
@@ -242,6 +246,78 @@ test('HOME-3.1 the session keeps the tabs in order with their pins and places, a
     expect(state.folderSession()).toBeNull();
 });
 
+test('HOME-3.2 a file or link on a share that can’t be reached says so, rather than that it isn’t found', async () => {
+    const shared = '\\\\nas\\notes\\a.md';
+    installFakeCore({ files: { [path]: '# Notes', [shared]: '# A' }, offline: ['\\\\nas\\notes'] });
+    const state = new WindowState();
+    await state.open([shared]);
+    expect(state.notice).toBe(`Can't be reached right now: ${shared}`);
+    expect(state.tabs).toEqual([]);
+    await state.openDocument(path);
+    state.notice = undefined;
+    await state.follow({ kind: 'local', path: shared, heading: undefined });
+    expect(state.notice).toBe(`Can't be reached right now: ${shared}`);
+    expect(state.tabs.map((tab) => tab.document.path)).toEqual([path]);
+});
+
+test('TAB-4.4 a folder replaced takes its tabs, its closed tabs and its history steps with it', async () => {
+    const [repo, other] = ['C:\\repo', 'C:\\other'];
+    const [readme, guide, loose, index] = [`${repo}\\README.md`, `${repo}\\guide.md`, 'C:\\loose.md', `${other}\\i.md`];
+    installFakeCore({ files: { [readme]: '# R', [guide]: '# G', [loose]: '# L', [index]: '# I' } });
+    const state = new WindowState();
+    const paths = () => state.tabs.map((tab) => tab.document.path);
+    await state.openFolder(repo, { how: 'replace' });
+    await state.open([guide]);
+    state.closeTab();
+    await state.open([readme]);
+    await state.open([loose]);
+    expect(state.closed.map((record) => record.path)).toEqual([guide]);
+    expect(state.canGoBack).toBe(true);
+
+    await state.openFolder(other, { how: 'replace' });
+    expect(paths()).toEqual([loose]);
+    expect(state.closed).toEqual([]);
+    expect(state.canGoBack).toBe(false);
+    await state.reopenClosed();
+    expect(paths()).toEqual([loose]);
+
+    // Opening the folder again is what brings its tabs back (HOME-3.4).
+    await state.openFolder(repo, { how: 'replace' });
+    expect(paths()).toEqual([loose, readme]);
+});
+
+test('TAB-4.4 Close Folder keeps the history around the steps it drops', async () => {
+    const repo = 'C:\\repo';
+    const [readme, a, b] = [`${repo}\\README.md`, 'C:\\a.md', 'C:\\b.md'];
+    installFakeCore({ files: { [readme]: '# R', [a]: '# A', [b]: '# B' } });
+    const state = new WindowState();
+    await state.openFolder(repo, { how: 'replace' });
+    await state.open([a]);
+    await state.open([readme]);
+    await state.open([a]);
+    await state.open([b]);
+    await state.closeFolder();
+    // a, README, a, b becomes a, b: Back goes to a, and no further.
+    await state.goBy(-1);
+    expect(state.active?.document.path).toBe(a);
+    expect(state.canGoBack).toBe(false);
+    expect(state.canGoForward).toBe(true);
+});
+
+test('TAB-5.3 Back to a tab whose step has no place keeps the tab’s place', async () => {
+    const [a, b] = ['C:\\docs\\a.md', 'C:\\docs\\b.md'];
+    installFakeCore({ files: { [a]: '# A', [b]: '# B' } });
+    const state = new WindowState();
+    // Opened at once, a is left before its view takes over, so its step has no place.
+    await state.open([a, b]);
+    const place = { line: 3, tag: 'p', text: 'Hello', offset: -2, height: 20 };
+    const first = state.tabOf(a);
+    if (first) first.place = place;
+    await state.goBy(-1);
+    expect(state.active).toBe(first);
+    expect(first?.place).toEqual(place);
+});
+
 test('HOME-3.2 a session brought back returns each tab to its place, and ignores a place it can’t read', async () => {
     const [a, b] = ['C:\\docs\\a.md', 'C:\\docs\\b.md'];
     installFakeCore({ files: { [a]: '# A', [b]: '# B' } });
@@ -264,4 +340,97 @@ test('HOME-3.2 a session brought back returns each tab to its place, and ignores
     // Only the tab shown is read now; the other is read when it's shown (VIEW-5.4).
     await expect.poll(() => state.active?.document.shown?.kind).toBe('rendered');
     expect(state.tabs[0]?.document.shown).toBeUndefined();
+});
+
+const repo = 'C:\\repo';
+const other = 'C:\\other';
+const readme = `${repo}\\README.md`;
+const folders = { [readme]: '# Readme', [`${other}\\index.md`]: '# Other' };
+
+test('FILE-5.1 FILE-6.2 the core’s events about an older opening of the folder are ignored', async () => {
+    installFakeCore({ files: folders });
+    const state = new WindowState();
+    await state.openFolder(repo, { how: 'replace' });
+    const older = state.folder?.id ?? 0;
+    await state.rescan();
+    const newer = state.folder?.id ?? 0;
+    expect(newer).toBeGreaterThan(older);
+    // The window state is told the core's events here, as App does.
+    state.scanned({ id: newer, found: [{ path: readme, parts: ['README.md'] }], documents: 1, end: 'complete' });
+    const found = [{ path: `${repo}\\late.md`, parts: ['late.md'] }];
+    state.scanned({ id: older, found, documents: 2, end: null });
+    state.folderChanged({ id: older, added: found, removed: [], exists: false, rescan: false });
+    expect(state.folder?.rows.map((row) => row.name)).toEqual(['README.md']);
+    expect(state.folder?.gone).toBe(false);
+    state.folderChanged({ id: newer, added: found, removed: [], exists: null, rescan: false });
+    expect(state.folder?.rows.map((row) => row.name)).toEqual(['late.md', 'README.md']);
+});
+
+test('FILE-4.1 of two folder openings that overlap, the later wins', async () => {
+    installFakeCore({ files: folders });
+    const state = new WindowState();
+    setFakeDelay('folder_session', 100);
+    const first = state.openFolder(repo, { how: 'replace' });
+    setFakeDelay('folder_session', 0);
+    const second = state.openFolder(other, { how: 'replace' });
+    await Promise.all([first, second]);
+    expect(state.folder?.path).toBe(other);
+    expect(fakeOpenFolder()).toBe(other);
+});
+
+test('FILE-2.3 Close Folder while another folder is opening leaves none open', async () => {
+    installFakeCore({ files: folders });
+    const state = new WindowState();
+    await state.openFolder(repo, { how: 'replace' });
+    setFakeDelay('folder_session', 100);
+    const opening = state.openFolder(other, { how: 'replace' });
+    await state.closeFolder();
+    await opening;
+    expect(state.folder).toBeUndefined();
+    expect(fakeOpenFolder()).toBeUndefined();
+});
+
+test('HOME-3.4 a folder’s session isn’t saved while its tabs are coming back', async () => {
+    installFakeCore({
+        files: folders,
+        folderSessions: { [repo]: { folder: repo, tabs: [{ path: readme, pinned: true }], active: 0, expanded: [] } },
+    });
+    const state = new WindowState();
+    state.markSessionSaved();
+    setFakeDelay('inspect_paths', 100);
+    const opening = state.openFolder(repo, { how: 'replace' });
+    await expect.poll(() => state.folder?.path).toBe(repo);
+    await state.saveSession();
+    // Saved now, the folder's session would have lost its tabs.
+    expect(fakeSession().saves).toBe(0);
+    expect(fakeFolderSession(repo)?.tabs).toEqual([{ path: readme, pinned: true }]);
+    await opening;
+    await state.saveSession();
+    expect(fakeSession().saves).toBe(1);
+    expect(fakeFolderSession(repo)?.tabs).toEqual([{ path: readme, pinned: true }]);
+});
+
+test('FILE-6.1 a tab closed while its watching starts isn’t left watched', async () => {
+    installFakeCore({ files: { [path]: '# Notes' } });
+    const state = new WindowState();
+    setFakeDelay('watch_document', 100);
+    const opening = state.openDocument(path);
+    state.closeTab();
+    await opening;
+    expect(state.tabs).toEqual([]);
+    await expect.poll(() => fakeWatched().has(path)).toBe(false);
+});
+
+test('FILE-4.2 replacing a folder saves its session, then closes and unwatches its tabs', async () => {
+    installFakeCore({ files: folders });
+    const state = new WindowState();
+    await state.openFolder(repo, { how: 'replace' });
+    await state.open([readme]);
+    const [tab] = state.tabs;
+    if (tab) state.pin(tab);
+    expect(fakeWatched().has(readme)).toBe(true);
+    await state.openFolder(other, { how: 'replace' });
+    expect(state.tabs).toEqual([]);
+    expect(fakeWatched().has(readme)).toBe(false);
+    expect(fakeFolderSession(repo)?.tabs).toEqual([{ path: readme, pinned: true }]);
 });

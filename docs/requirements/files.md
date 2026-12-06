@@ -7,10 +7,10 @@ How documents and folders get into Arkdo: double-clicking, the command line, the
 | ID | Requirement | Status |
 |---|---|---|
 | FILE-1.1 | Opening a document from the file manager (double-click, **Open with**) shall open it in a tab, starting Arkdo if it isn't running. | Planned |
-| FILE-1.2 | Arkdo shall run once. Opening a document while it's running shall open a tab in the existing window and bring the window to the front. | Implemented |
+| FILE-1.2 | Arkdo shall run once. Opening a document while it's running shall open a tab in the existing window and bring the window to the front. What's opened while the window is starting opens once it has, after the last session comes back, so the session never takes its place. | Implemented |
 | FILE-1.3 | `arkdo <path> …` on the command line shall open each file as a tab and a folder as the open folder, by the same rules as dropping them (FILE-3). | Implemented |
 | FILE-1.4 | Opening a document that's already in a tab, from outside the app or by a link (TAB-5.1), shall switch to that tab rather than open a second one. Paths are compared case-insensitively on Windows. | Implemented |
-| FILE-1.5 | Arkdo opens files ending in `.md` or `.markdown`, in any case. Asked to open anything else, it shall say **Arkdo opens Markdown files (.md, .markdown)** and open nothing for that file. | Implemented |
+| FILE-1.5 | Arkdo opens files ending in `.md` or `.markdown`, in any case. Asked to open anything else, it shall say **Arkdo opens Markdown files (.md, .markdown)** and open nothing for that file. Something on a drive or share that can't be reached now, from outside the app or by a link, shall say **Can't be reached right now:** and the path. | Implemented |
 
 ## FILE-2 It opens files and folders from the app
 

@@ -43,6 +43,7 @@ The row of open documents across the top, the separate row of pinned tabs above 
 | TAB-4.1 | Ctrl+W shall close the active tab, pinned or not. | Implemented |
 | TAB-4.2 | Ctrl+Tab and Ctrl+Shift+Tab (and Ctrl+PageDown and Ctrl+PageUp) shall move to the next and previous tab, through the pinned row first and then the unpinned row, wrapping around. | Implemented |
 | TAB-4.3 | Ctrl+Shift+T shall reopen the most recently closed tab at its scroll place, as many times as there are closed tabs, up to the last 20. | Implemented |
+| TAB-4.4 | A folder's tabs shall leave with it when it's closed or replaced (FILE-2.3, FILE-4.2): they go back with its session (HOME-3.4) rather than onto **Reopen Closed Tab**, and the closed tabs and the history's steps (TAB-5) inside the folder are dropped, so only opening the folder again brings them back (owner, 2026-12-06). | Implemented |
 
 ## TAB-5 The window keeps a history
 

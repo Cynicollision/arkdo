@@ -3,6 +3,7 @@
 use crate::document::is_markdown;
 use serde::Serialize;
 use std::ffi::OsString;
+use std::io;
 use std::path::{Component, Path, PathBuf};
 
 /// What a path given to the app turned out to be.
@@ -17,6 +18,9 @@ pub enum PathKind {
     Other,
     /// Nothing is there.
     Missing,
+    /// The drive, share or volume it's on can't be reached now, as when a share is offline or a drive unplugged, so
+    /// whether it's there can't be told.
+    Unavailable,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -62,7 +66,8 @@ pub fn inspect(paths: &[PathBuf]) -> Vec<InspectedPath> {
         .iter()
         .map(|path| {
             let kind = match path.metadata() {
-                Err(_) => PathKind::Missing,
+                Err(error) if is_missing(path, &error) => PathKind::Missing,
+                Err(_) => PathKind::Unavailable,
                 Ok(meta) if meta.is_dir() => PathKind::Folder,
                 Ok(_) if is_markdown(path) => PathKind::Document,
                 Ok(_) => PathKind::Other,
@@ -75,8 +80,37 @@ pub fn inspect(paths: &[PathBuf]) -> Vec<InspectedPath> {
         .collect()
 }
 
+/// Whether `error`, from looking at `path`, means nothing is there: the file isn't found and the drive, share or
+/// volume it's on is there. Otherwise it's out of reach for now, which some systems also report as not found.
+pub fn is_missing(path: &Path, error: &io::Error) -> bool {
+    error.kind() == io::ErrorKind::NotFound && volume_root(path).is_none_or(|root| root.is_dir())
+}
+
+/// The root of the drive or share a path is on (`C:\`, `\\server\share\`), or of its volume on the Mac
+/// (`/Volumes/name`, or else `/`). Nothing for a relative path.
+fn volume_root(path: &Path) -> Option<PathBuf> {
+    if cfg!(windows) {
+        let root: PathBuf = path
+            .components()
+            .take_while(|part| matches!(part, Component::Prefix(_) | Component::RootDir))
+            .collect();
+        (!root.as_os_str().is_empty()).then_some(root)
+    } else {
+        let mut parts = path.components();
+        match (parts.next(), parts.next(), parts.next()) {
+            (Some(Component::RootDir), Some(Component::Normal(volumes)), Some(Component::Normal(name)))
+                if volumes == "Volumes" =>
+            {
+                Some(Path::new("/Volumes").join(name))
+            }
+            (Some(Component::RootDir), ..) => Some(PathBuf::from("/")),
+            _ => None,
+        }
+    }
+}
+
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use std::fs;
 
@@ -129,5 +163,47 @@ mod tests {
             kinds,
             [PathKind::Document, PathKind::Other, PathKind::Folder, PathKind::Missing]
         );
+    }
+
+    /// A path on a drive or volume that isn't there: a drive letter not in use, or a volume not mounted.
+    pub fn unreachable_path() -> PathBuf {
+        if cfg!(windows) {
+            let free = ('D'..='Z')
+                .rev()
+                .find(|letter| !Path::new(&format!("{letter}:\\")).exists())
+                .expect("a drive letter not in use");
+            PathBuf::from(format!(r"{free}:\notes\a.md"))
+        } else {
+            PathBuf::from("/Volumes/arkdo-test-not-mounted/notes/a.md")
+        }
+    }
+
+    #[test]
+    fn home_3_2_a_path_whose_drive_isnt_there_is_unavailable_not_missing() {
+        let path = unreachable_path();
+        let parent = path.parent().expect("a folder").to_path_buf();
+        let kinds: Vec<PathKind> = inspect(&[path, parent])
+            .into_iter()
+            .map(|inspected| inspected.kind)
+            .collect();
+        assert_eq!(kinds, [PathKind::Unavailable, PathKind::Unavailable]);
+    }
+
+    #[test]
+    fn home_3_2_tells_the_root_of_a_drive_share_or_volume() {
+        if cfg!(windows) {
+            assert_eq!(volume_root(Path::new(r"C:\a\b.md")), Some(PathBuf::from(r"C:\")));
+            assert_eq!(
+                volume_root(Path::new(r"\\server\share\a.md")),
+                Some(PathBuf::from(r"\\server\share\"))
+            );
+        } else {
+            assert_eq!(
+                volume_root(Path::new("/Volumes/USB/a.md")),
+                Some(PathBuf::from("/Volumes/USB"))
+            );
+            assert_eq!(volume_root(Path::new("/Users/a/b.md")), Some(PathBuf::from("/")));
+        }
+        assert_eq!(volume_root(Path::new("a.md")), None);
     }
 }

@@ -26,7 +26,7 @@ pub struct Document {
 pub enum ReadError {
     /// The path doesn't end in `.md` or `.markdown` (FILE-1.5).
     NotMarkdown,
-    /// Nothing is at the path, or it's a folder.
+    /// Nothing is at the path, or it's a folder. A path whose drive or share can't be reached is unreadable instead.
     NotFound,
     /// The file is there but couldn't be read, such as for want of permission or being locked (VIEW-7.5).
     Unreadable { message: String },
@@ -94,7 +94,10 @@ fn read_once(path: &Path) -> Result<Attempt, ReadError> {
         return Err(ReadError::NotFound);
     }
     let unreadable = |error: io::Error| match error.kind() {
-        io::ErrorKind::NotFound => ReadError::NotFound,
+        _ if crate::paths::is_missing(path, &error) => ReadError::NotFound,
+        io::ErrorKind::NotFound => ReadError::Unreadable {
+            message: "The drive or share it's on can't be reached.".to_owned(),
+        },
         _ => ReadError::Unreadable {
             message: error.to_string(),
         },
@@ -468,6 +471,17 @@ mod tests {
         let folder = dir.path().join("folder.md");
         fs::create_dir(&folder).expect("mkdir");
         assert_eq!(read_document(&folder, true), Err(ReadError::NotFound));
+    }
+
+    #[test]
+    fn home_3_2_a_file_whose_drive_isnt_there_is_unreadable_not_gone() {
+        let path = crate::paths::tests::unreachable_path();
+        assert_eq!(
+            read_document(&path, false),
+            Err(ReadError::Unreadable {
+                message: "The drive or share it's on can't be reached.".to_owned()
+            })
+        );
     }
 
     #[test]
