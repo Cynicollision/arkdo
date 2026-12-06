@@ -53,7 +53,7 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 |---|---|---|
 | VIEW-5.1 | A change saved to an open document shall be on screen within 500 ms. | Implemented |
 | VIEW-5.2 | A reload shall keep the reader's place. The text at the top of the window stays there, even when content above it grew or shrank. If that text was removed, the nearest remaining part of the document takes its place. | Implemented |
-| VIEW-5.3 | A reload shall redraw only what changed, with no flash of a blank or unstyled page. | Partial |
+| VIEW-5.3 | A reload shall redraw only what changed, with no flash of a blank or unstyled page. | Implemented |
 | VIEW-5.4 | A document whose tab isn't active shall be brought up to date when its tab is shown, at its place. | Implemented |
 | VIEW-5.5 | A file caught mid-save (briefly empty, locked, or changing while it's read) shall not replace what's on screen: the read is retried for up to a second before the result is shown. | Implemented |
 
@@ -84,10 +84,8 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 - **A link or image on another computer** (`//server/a.md`, `file://server/a.png`) goes nowhere, unless the document is on that same share, so a document can't make the app reach the network (APP-5.2).
 - **A drive letter mapped to a share** counts as this computer, so a document's link or image there is followed like any other. The share is already connected, so no other computer is reached for it (APP-5.2).
 - **Some front matter values differ from GitHub's**: `.inf` and `.nan` show as `null`, `1.0` as `1`, and keys that look like whole numbers come first, in numeric order (VIEW-1.6).
-- **A block added above a drawn diagram** makes the reload replace the diagram and everything after it, rather than only what changed (VIEW-5.3, DIAG-4.2).
 - **A save that pauses partway**, with nothing written for as long as the file takes to read, is shown half-written until the next change. A file that changes while it's read is read again (VIEW-5.5), but a pause can't be told from a finished save.
 - **Other encodings are guessed only so far** (VIEW-7.2). UTF-32 with a byte-order mark, and UTF-16 without one whose text is mostly ASCII, are decoded as such; anything else not UTF-8, such as Windows-1252, is decoded as UTF-8 with what isn't valid replaced. Each shows the bar.
-- **A bar moves the document down.** When a bar appears over a document, such as **This file was deleted or moved.**, the text being read moves down by the bar's height.
 - **Differences from GitHub, kept on purpose** (VIEW-1.9):
   - A heading has no link icon beside it on hover. GitHub's is for copying a link to the heading, which a viewer of local files has less use for.
   - An image isn't a link to itself. On GitHub, clicking one opens it in a new tab.

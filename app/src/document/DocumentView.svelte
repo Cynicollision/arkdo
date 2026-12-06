@@ -66,6 +66,29 @@
 
     let scroller = $state<HTMLElement>();
     let article = $state<HTMLElement>();
+    let bars = $state<HTMLElement>();
+
+    /**
+     * The bars' height as the view last set the reader's place, so a bar that comes or goes after it, such as **This
+     * file was deleted or moved.**, scrolls the document by its height and the text being read stays where it is.
+     */
+    let barsHeight = 0;
+    function noteBars(): void {
+        barsHeight = bars?.offsetHeight ?? 0;
+    }
+    $effect(() => {
+        if (!bars || !scroller) return;
+        const [above, area] = [bars, scroller];
+        noteBars();
+        const observer = new ResizeObserver(() => {
+            const change = above.offsetHeight - barsHeight;
+            noteBars();
+            // At the very top, a bar goes above the text, which is still read from its start.
+            if (change !== 0 && area.scrollTop > 0) area.scrollTop += change;
+        });
+        observer.observe(above);
+        return () => observer.disconnect();
+    });
 
     /** The place to return to the first time the document is shown, until then. */
     let returning = untrack(() => left);
@@ -95,6 +118,8 @@
             returned = true;
             patchDocument(target, shown.html);
             if (place) restorePlace(area, target, place);
+            // The bars shown with the document were there as its place was set.
+            noteBars();
         });
     });
 
@@ -178,6 +203,7 @@
             else if (request.place) restorePlace(area, target, request.place);
             else area.scrollTop = 0;
             open.scrollTo = undefined;
+            noteBars();
         });
     });
 
@@ -263,45 +289,51 @@
 </script>
 
 <div class="area">
-    {#if open.deleted}
-        <Bar kind="warn" message="This file was deleted or moved." actions={[{ label: 'Close Tab', run: onclose }]} />
-    {/if}
-    {#if open.readError !== undefined}
-        <Bar
-            kind="danger"
-            message={`This file can't be read: ${open.readError}`}
-            actions={[{ label: 'Retry', run: () => (onretry ? onretry() : void open.load(false)) }]}
-        />
-    {/if}
-    {#if open.notUtf8}
-        <Bar kind="warn" message="This file isn't UTF-8, so some characters may be wrong." />
-    {/if}
-    {#if open.shown?.kind === 'plain' && open.shown.reason === 'tooLarge'}
-        <Bar
-            kind="info"
-            message="This file is too large to render quickly, so it's shown as plain text."
-            actions={[{ label: 'Render Anyway', run: () => void open.showAnyway() }]}
-        />
-    {:else if open.shown?.kind === 'plain' && open.shown.reason === 'failed'}
-        <Bar kind="danger" message={`This document couldn't be rendered: ${open.shown.error}`} />
-    {:else if open.shown?.kind === 'tooLarge'}
-        <Bar
-            kind="info"
-            message={`This file is too large to show (${megabytes(open.shown.size)}).`}
-            actions={[{ label: isMac() ? 'Reveal in Finder' : 'Reveal in File Explorer', run: onreveal }]}
-        />
-    {/if}
-    {#if open.asksAboutWebImages}
-        <Bar
-            kind="info"
-            message="This document has images from the web."
-            actions={[
-                { label: 'Load Images', run: () => void open.showWebImages() },
-                { label: 'Always Load', run: () => onwebimages('always') },
-                { label: "Don't Ask Again", run: () => onwebimages('never') },
-            ]}
-        />
-    {/if}
+    <div class="bars" bind:this={bars}>
+        {#if open.deleted}
+            <Bar
+                kind="warn"
+                message="This file was deleted or moved."
+                actions={[{ label: 'Close Tab', run: onclose }]}
+            />
+        {/if}
+        {#if open.readError !== undefined}
+            <Bar
+                kind="danger"
+                message={`This file can't be read: ${open.readError}`}
+                actions={[{ label: 'Retry', run: () => (onretry ? onretry() : void open.load(false)) }]}
+            />
+        {/if}
+        {#if open.notUtf8}
+            <Bar kind="warn" message="This file isn't UTF-8, so some characters may be wrong." />
+        {/if}
+        {#if open.shown?.kind === 'plain' && open.shown.reason === 'tooLarge'}
+            <Bar
+                kind="info"
+                message="This file is too large to render quickly, so it's shown as plain text."
+                actions={[{ label: 'Render Anyway', run: () => void open.showAnyway() }]}
+            />
+        {:else if open.shown?.kind === 'plain' && open.shown.reason === 'failed'}
+            <Bar kind="danger" message={`This document couldn't be rendered: ${open.shown.error}`} />
+        {:else if open.shown?.kind === 'tooLarge'}
+            <Bar
+                kind="info"
+                message={`This file is too large to show (${megabytes(open.shown.size)}).`}
+                actions={[{ label: isMac() ? 'Reveal in Finder' : 'Reveal in File Explorer', run: onreveal }]}
+            />
+        {/if}
+        {#if open.asksAboutWebImages}
+            <Bar
+                kind="info"
+                message="This document has images from the web."
+                actions={[
+                    { label: 'Load Images', run: () => void open.showWebImages() },
+                    { label: 'Always Load', run: () => onwebimages('always') },
+                    { label: "Don't Ask Again", run: () => onwebimages('never') },
+                ]}
+            />
+        {/if}
+    </div>
 
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="scroller" bind:this={scroller} oncontextmenu={contextmenu}>
@@ -351,10 +383,19 @@
         min-height: 0;
     }
 
+    .bars {
+        flex: none;
+    }
+
+    /*
+     * The browser's scroll anchoring keeps the text being read still as an image above it loads and takes its size,
+     * in Chromium and WebKit alike, so it stays on.
+     */
     .scroller {
         flex: 1;
         min-height: 0;
         overflow: auto;
+        overflow-anchor: auto;
         background: var(--doc-bg);
     }
 
