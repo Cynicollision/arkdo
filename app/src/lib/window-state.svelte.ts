@@ -507,12 +507,22 @@ export class WindowState {
 
     /** What the open folder's walk found, or how it ended. */
     scanned(scan: FolderScan): void {
-        if (this.folder?.id === scan.id) this.folder.scanned(scan);
+        const folder = this.folder;
+        if (folder?.id !== scan.id) return;
+        folder.scanned(scan);
+        if (scan.end !== null && folder.missed) {
+            folder.missed = false;
+            if (scan.end === 'complete') void this.#walk(folder);
+        }
     }
 
     /**
      * Something changed in the open folder (FILE-6.2), or the folder itself was deleted or moved (FILE-6.5). A folder
      * that comes back is walked again, since its watching ended with it.
+     *
+     * A watcher that missed changes, in a burst such as a `git checkout` or when it failed, has the folder walked
+     * again, as **Rescan** does: at once if its walk was complete, or once a walk still going is complete. A walk that
+     * was stopped, or reached the limit, is left as it is (FILE-5.2, FILE-5.4).
      */
     folderChanged(change: FolderChanged): void {
         const folder = this.folder;
@@ -520,6 +530,10 @@ export class WindowState {
         folder.changed(change);
         if (change.exists === false) folder.gone = true;
         else if (change.exists === true && folder.gone) void this.#walk(folder);
+        else if (change.rescan && !folder.gone) {
+            if (folder.scan.state === 'scanning') folder.missed = true;
+            else if (folder.scan.state === 'complete') void this.#walk(folder);
+        }
     }
 
     /** The tab that has this file open, if one does (FILE-1.4). */
@@ -565,8 +579,17 @@ export class WindowState {
         this.tabs = tabs;
     }
 
+    /** Starts watching a document. One that can't be watched says so, since its tab won't reload (FILE-6.1). */
+    async #watch(document: OpenDocument): Promise<void> {
+        try {
+            await watchDocument(document.path);
+        } catch (error) {
+            this.notice = `${document.name} can't be watched, so it won't reload when it changes: ${String(error)}`;
+        }
+    }
+
     async #watchAndLoad(tab: Tab, opened: OpenDocument): Promise<void> {
-        await watchDocument(opened.path).catch(() => undefined);
+        await this.#watch(opened);
         // The tab may have closed while the watching started. Its close ran before this watch existed, so the watch is
         // stopped here, unless the file has been opened again meanwhile.
         if (!this.tabs.includes(tab)) {
@@ -921,7 +944,7 @@ export class WindowState {
         if (shown) this.activate(shown);
         await Promise.all(
             restored.map(async (tab) => {
-                await watchDocument(tab.document.path).catch(() => undefined);
+                await this.#watch(tab.document);
                 if (!this.tabs.includes(tab) && !this.tabOf(tab.document.path)) {
                     void unwatchDocument(tab.document.path).catch(() => undefined);
                 }

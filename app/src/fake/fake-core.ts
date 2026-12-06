@@ -79,6 +79,7 @@ const noMenuState: MenuState = {
 let menuState: MenuState = { ...noMenuState };
 let emptyFolders = new Set<string>();
 let unreadableFolders = new Set<string>();
+let unwatchable = new Set<string>();
 let pickedFolder: string | undefined;
 let confirmAnswer = true;
 let folderQuestions: { path: string; current: string | null }[] = [];
@@ -119,6 +120,8 @@ export interface FakeCoreOptions {
     folders?: string[];
     /** Folders that are there but can't be read, so opening one fails. */
     unreadableFolders?: string[];
+    /** Documents the core can't watch, so watching one fails. */
+    unwatchable?: string[];
     /** What the folder dialog answers (FILE-2.2). */
     pickFolder?: string;
     /** What the questions before opening a folder are answered (FILE-3.3, FILE-5.3). Yes by default. */
@@ -160,6 +163,7 @@ export function installFakeCore(options: FakeCoreOptions = {}): void {
     menuState = { ...noMenuState };
     emptyFolders = new Set([...(options.folders ?? []), ...(options.unreadableFolders ?? [])]);
     unreadableFolders = new Set(options.unreadableFolders ?? []);
+    unwatchable = new Set(options.unwatchable ?? []);
     pickedFolder = options.pickFolder;
     confirmAnswer = options.confirmFolder ?? true;
     folderQuestions = [];
@@ -310,6 +314,15 @@ export async function deleteFakeFolder(path: string): Promise<void> {
     if (parts) await emitChange({ added: [], removed: [parts], exists: null });
 }
 
+/**
+ * Writes files on the fake disk in a burst too big for the watcher to keep, as a `git checkout` can: the open folder's
+ * watcher reports only that it missed changes.
+ */
+export async function setFakeFilesUnreported(written: Record<string, string>): Promise<void> {
+    for (const [path, text] of Object.entries(written)) files.set(path, { text });
+    await emitChange({ added: [], removed: [], exists: null, rescan: true });
+}
+
 /** Writes a file on the fake disk, as an editor saving it would. */
 export async function setFakeFile(path: string, text: string | FakeFile): Promise<void> {
     files.set(path, typeof text === 'string' ? { text } : text);
@@ -350,8 +363,10 @@ async function changed(path: string): Promise<void> {
     else await emitChange({ added: [], removed: [parts], exists: null });
 }
 
-async function emitChange(change: Omit<FolderChanged, 'id'>): Promise<void> {
-    if (openFolder) await emit('folder-changed', { id: openFolder.id, ...change } satisfies FolderChanged);
+async function emitChange(change: Omit<FolderChanged, 'id' | 'rescan'> & { rescan?: boolean }): Promise<void> {
+    if (openFolder) {
+        await emit('folder-changed', { id: openFolder.id, rescan: false, ...change } satisfies FolderChanged);
+    }
 }
 
 /** The names from a folder down to a path inside it, or nothing for a path outside it. */
@@ -534,6 +549,7 @@ function answer(command: string, args: unknown): unknown {
             } satisfies DocumentText;
         }
         case 'watch_document':
+            if (path !== undefined && unwatchable.has(path)) throw 'The system refused to watch it.';
             if (path !== undefined) watched.add(path);
             return null;
         case 'unwatch_document':

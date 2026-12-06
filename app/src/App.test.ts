@@ -98,6 +98,14 @@ test('FILE-6.1 and VIEW-5.1 a saved change is shown', async () => {
     await expect.element(screen.getByRole('heading', { name: 'After' })).toBeVisible();
 });
 
+test('FILE-6.1 a document that can’t be watched is still shown, and says it won’t reload', async () => {
+    const screen = await start({ files: { [path]: '# Shown' }, startupPaths: [path], unwatchable: [path] });
+    await expect.element(screen.getByRole('heading', { name: 'Shown' })).toBeVisible();
+    await expect
+        .element(screen.getByText(/notes\.md can't be watched, so it won't reload when it changes/))
+        .toBeVisible();
+});
+
 test('FILE-6.3 a deleted document keeps its content under a banner, and comes back when the file does', async () => {
     const screen = await start({ files: { [path]: '# Kept' }, startupPaths: [path] });
     await expect.element(screen.getByRole('heading', { name: 'Kept' })).toBeVisible();

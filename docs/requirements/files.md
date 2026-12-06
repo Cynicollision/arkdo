@@ -46,7 +46,7 @@ How documents and folders get into Arkdo: double-clicking, the command line, the
 | FILE-5.2 | **Stop** shall keep what's been found, mark the tree as incomplete, and offer **Rescan** in the sidebar's header menu. | Implemented |
 | FILE-5.3 | Opening a drive's root (`C:\`) or the user's home folder shall ask first: **This folder may contain a very large number of files.** with **Open Anyway** and **Cancel**. | Implemented |
 | FILE-5.4 | A scan shall stop by itself after visiting 20,000 folders (owner, 2026-12-03, to be tuned on the owner's biggest folder in M02), keeping what it found and saying it stopped. | Implemented |
-| FILE-5.5 | Folders the user can't read shall be skipped without an error dialog. Symbolic links and junctions shall not be followed. | Partial |
+| FILE-5.5 | Folders the user can't read shall be skipped without an error dialog. Symbolic links and junctions shall not be followed. | Implemented |
 
 ## FILE-6 It watches for changes
 
@@ -54,10 +54,10 @@ How documents and folders get into Arkdo: double-clicking, the command line, the
 |---|---|---|
 | FILE-6.1 | Every open document shall be watched, and reloaded when it changes (VIEW-5). | Implemented |
 | FILE-6.2 | The open folder shall be watched. A new document, or a folder that gains its first document, shall appear in the tree within a second. One that's deleted, or a folder left with no documents, shall disappear. | Implemented |
-| FILE-6.3 | When an open document is deleted or moved, its tab shall keep the last content shown, mark the tab, and show **This file was deleted or moved.** with **Close Tab**. If a file appears at that path again, the tab reloads it and the banner goes. | Partial |
+| FILE-6.3 | When an open document is deleted or moved, its tab shall keep the last content shown, mark the tab, and show **This file was deleted or moved.** with **Close Tab**. If a file appears at that path again, the tab reloads it and the banner goes. | Implemented |
 | FILE-6.4 | A renamed document shall show in the tree as one file gone and one new, since renames can't be tracked reliably on every platform. An open tab of the old name acts as in FILE-6.3. | Implemented |
 | FILE-6.5 | If the open folder itself is deleted or moved, the sidebar shall say **This folder no longer exists** with **Close Folder**. | Implemented |
-| FILE-6.6 | Where the system can't report changes in a folder (some network shares), the app shall check for changes every 2 seconds instead (owner, 2026-12-03). | Implemented |
+| FILE-6.6 | Where the system can't report changes in a folder or to a document (some network shares), the app shall check for changes every 2 seconds instead (owner, 2026-12-03). | Implemented |
 
 ## FILE-7 It reveals a file in the file manager
 
@@ -68,8 +68,8 @@ How documents and folders get into Arkdo: double-clicking, the command line, the
 ## Known gaps
 
 - **A folder whose system takes the watch but never reports changes** (some network shares) isn't checked every 2 seconds, since only a watch the system refuses is noticed (FILE-6.6). **Rescan** brings its tree up to date (M01 T7b).
-- **An open document's folder moved, renamed or deleted** isn't noticed: the document is watched in its folder for its own name, so its tab doesn't say it was moved, and after the folder is deleted the tab doesn't reload when it comes back (FILE-6.3).
-- **A folder checked every 2 seconds** (FILE-6.6) follows symbolic links and junctions, so changes behind one are added to the tree, which the walk never does (FILE-5.5).
+- **On Windows, the folders above an open document or the open folder can't be moved or renamed** while it's open: Windows refuses to move a folder while a folder inside it is watched, and says it's in use. The document's own folder can be (FILE-6.3).
+- **A folder checked every 2 seconds** (FILE-6.6) is checked only once its walk has reached every folder: one whose walk was stopped (FILE-5.2), or that's past the 20,000-folder limit (FILE-5.4), shows no changes until a **Rescan**.
 
 ## Notes
 

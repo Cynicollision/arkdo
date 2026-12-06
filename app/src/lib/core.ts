@@ -42,7 +42,10 @@ export function isReadError(error: unknown): error is ReadError {
     return typeof error === 'object' && error !== null && 'kind' in error;
 }
 
-/** Starts watching a document, which then reports its changes through {@link onDocumentChanged}. */
+/**
+ * Starts watching a document, which then reports its changes through {@link onDocumentChanged}. Where the system can't
+ * watch it, the core checks it every 2 seconds instead (FILE-6.6).
+ */
 export function watchDocument(path: string): Promise<void> {
     return invoke('watch_document', { path });
 }
@@ -181,13 +184,15 @@ export interface FolderScan {
 
 /**
  * What changed in the open folder (FILE-6.2): documents added, and paths removed by their names from the folder down,
- * with whatever was under them; or whether the folder itself is there (FILE-6.5), when `exists` isn't null.
+ * with whatever was under them; or whether the folder itself is there (FILE-6.5), when `exists` isn't null. With
+ * `rescan`, the core's watcher missed changes (a burst of them, or an error), so the folder must be walked again.
  */
 export interface FolderChanged {
     id: number;
     added: Found[];
     removed: string[][];
     exists: boolean | null;
+    rescan: boolean;
 }
 
 /**

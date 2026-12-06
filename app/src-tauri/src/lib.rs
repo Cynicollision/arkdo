@@ -59,7 +59,7 @@ pub mod events {
 mod commands {
     use super::AppInfo;
     use crate::document::{self, Document, ReadError};
-    use crate::folder::{self, Changes, FolderWatcher, Found, ScanEnd};
+    use crate::folder::{self, Changes, FolderWatcher, Found, Report, ScanEnd};
     use crate::links::{self, ImageAccess};
     use crate::paths::{self, InspectedPath};
     use crate::session::{self, LastSession, RecentList, Session};
@@ -132,7 +132,7 @@ mod commands {
         stop: Arc<AtomicBool>,
         /// Set when the folder is closed or replaced, to stop the watcher walking a folder moved in.
         closed: Arc<AtomicBool>,
-        _watchers: Option<(Option<FolderWatcher>, Option<FileWatcher>)>,
+        _watchers: Option<(FolderWatcher, Option<FileWatcher>)>,
     }
 
     impl Opened {
@@ -152,7 +152,8 @@ mod commands {
         pub end: Option<ScanEnd>,
     }
 
-    /// What changed in the open folder (FILE-6.2), or whether the folder itself is there (FILE-6.5).
+    /// What changed in the open folder (FILE-6.2), whether the folder itself is there (FILE-6.5), or, with `rescan`,
+    /// that its watcher missed changes, so it's walked again.
     #[derive(Debug, Clone, Serialize)]
     #[serde(rename_all = "camelCase")]
     pub struct FolderChanged {
@@ -160,6 +161,7 @@ mod commands {
         #[serde(flatten)]
         pub changes: Changes,
         pub exists: Option<bool>,
+        pub rescan: bool,
     }
 
     #[derive(Debug, Clone, Serialize)]
@@ -591,17 +593,21 @@ mod commands {
             }
             let known = Arc::new(folder::Known::default());
             let emitter = app.clone();
-            let watcher = folder::watch_folder(&path, closed.clone(), known.clone(), move |changes| {
+            let watcher = folder::watch_folder(&path, closed.clone(), known.clone(), move |report| {
+                let (changes, rescan) = match report {
+                    Report::Changed(changes) => (changes, false),
+                    Report::Missed => (Changes::default(), true),
+                };
                 let _ = emitter.emit(
                     super::events::FOLDER_CHANGED,
                     FolderChanged {
                         id,
                         changes,
                         exists: None,
+                        rescan,
                     },
                 );
-            })
-            .ok();
+            });
             let emitter = app.clone();
             let itself = crate::watch::watch_folder_itself(&path, move |exists| {
                 let _ = emitter.emit(
@@ -610,11 +616,12 @@ mod commands {
                         id,
                         changes: Changes::default(),
                         exists: Some(exists),
+                        rescan: false,
                     },
                 );
             })
             .ok();
-            let polling = watcher.as_ref().is_some_and(|watcher| watcher.polling);
+            let polling = watcher.polling;
             let mut watchers = Some((watcher, itself));
             {
                 let mut folders = folder_lock(&app);
@@ -652,6 +659,7 @@ mod commands {
                 },
             );
         });
+        known.walked(end);
         let _ = app.emit(
             super::events::FOLDER_SCAN,
             FolderScan {
