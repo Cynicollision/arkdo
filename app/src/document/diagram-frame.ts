@@ -47,7 +47,7 @@ declare global {
 if (window.top !== window) {
     window.arkdoDraw = draw;
     window.parent.postMessage('arkdo-diagrams-ready', window.location.origin);
-} else if ('__TAURI_INTERNALS__' in window && getCurrentWebviewWindow().label === 'diagrams') {
+} else if ('__TAURI_INTERNALS__' in window && getCurrentWebviewWindow().label.startsWith('diagrams-')) {
     void answerTheCore();
 } else {
     // Should anything make the page another window, the app comes back in its place, with its session (APP-5.5).
@@ -59,9 +59,13 @@ if (window.top !== window) {
  * main window that started while this page was open.
  */
 async function answerTheCore(): Promise<void> {
-    await listen<{ id: number; source: string; theme: DiagramTheme }>('draw-diagram', async (event) => {
+    // One at a time, since Mermaid holds its settings globally.
+    let drawing = Promise.resolve();
+    await listen<{ id: number; source: string; theme: DiagramTheme }>('draw-diagram', (event) => {
         const { id, source, theme } = event.payload;
-        await invoke('diagram_drawn', { id, drawing: await draw(source, theme) });
+        drawing = drawing.then(async () => {
+            await invoke('diagram_drawn', { id, drawing: await draw(source, theme) }).catch(() => undefined);
+        });
     });
     await listen('say-diagrams-ready', () => void invoke('diagrams_ready'));
     await invoke('diagrams_ready');

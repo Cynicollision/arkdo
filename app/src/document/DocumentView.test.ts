@@ -702,11 +702,13 @@ test('DIAG-1.8 a diagram that never finishes drawing shows so, and a new page dr
     expect(fakeDiagramsOpened()).toBe(2);
 });
 
-test('DIAG-1.8 a diagram that a reload took away before its turn isn’t drawn', async () => {
+test('DIAG-1.8 a diagram that reloads took away before its turn isn’t drawn', async () => {
     DIAGRAM_TIME_LIMITS.draw = 2000;
     setFakeDiagrams({ hangs: (source) => source.includes('Hangs') });
     const { open, scroller } = await show(`${flowchart('Hangs')}\n\n${flowchart('Waiting')}`);
     await expect.poll(() => fakeDiagramsAsked().length).toBe(1);
+    // A reload's diagram waits behind the one hanging, and a second reload replaces it before its turn.
+    await reload(open, flowchart('Superseded'));
     await reload(open, flowchart('Replacing'));
     await expect
         .poll(() => diagrams(scroller)[0]?.querySelector('svg')?.textContent, { timeout: 30_000 })

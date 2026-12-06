@@ -12,7 +12,8 @@
  *   the limit, and the next pass tries again.
  * - Drawings are cached by theme and source, so a reload draws again only the diagrams whose source changed, and the
  *   rest are put back as they were (DIAG-3.1). Only Mermaid's own answers are kept: a drawing that ran out of time,
- *   or that the page couldn't give, is tried again the next time it's asked for.
+ *   or that the page couldn't give, is tried again the next time it's asked for. One that no pass still wants when
+ *   its turn comes isn't drawn.
  * - A drawing brought into the document has every address in its CSS and every image it links to removed, other
  *   than those within the drawing itself, so it can't load anything from the document's page either (DIAG-1.7).
  * - A placeholder once drawn keeps its drawing through every patch (`keepDrawn`), its source changing underneath it,
@@ -61,7 +62,13 @@ function newPage(): Page {
 
 let page: Promise<Page> | undefined;
 let livePage: Page | undefined;
-let nextId = 0;
+/**
+ * Drawings are numbered from when the page started, so a page the dev server reloaded never takes an answer the
+ * diagrams window owed the page before it.
+ */
+let nextId = Date.now();
+/** Closing the diagrams window, which a new one waits for, so the core never closes the one just opened. */
+let closing: Promise<void> = Promise.resolve();
 
 function openPage(): Promise<Page> {
     page ??= startPage();
@@ -82,7 +89,7 @@ async function startPage(): Promise<Page> {
             }),
         ]);
         await within(
-            Promise.race([openDiagrams().then(() => isReady), opened.gone]),
+            Promise.race([closing.then(openDiagrams).then(() => isReady), opened.gone]),
             DIAGRAM_TIME_LIMITS.load,
             () => new PageFailed("The diagrams' page didn't load."),
         );
@@ -100,7 +107,7 @@ function closePage(opened: Page): void {
     page = undefined;
     for (const stop of opened.stop) stop();
     opened.leave(new Unfinished('The diagrams window was closed.'));
-    void closeDiagrams().catch(() => undefined);
+    closing = closeDiagrams().catch(() => undefined);
 }
 
 /**
@@ -151,29 +158,43 @@ async function drawInPage(source: string, theme: DiagramTheme): Promise<Drawing>
 /** The page draws one diagram at a time, since Mermaid holds its settings globally. */
 let queue: Promise<unknown> = Promise.resolve();
 
-/** A drawing asked for, kept in the cache while it's Mermaid's own answer. */
+/**
+ * A drawing asked for, kept in the cache while it's Mermaid's own answer. Until its turn comes, `wanted` holds
+ * whether each that asked for it still wants it, so a drawing only passes a newer one replaced want isn't drawn.
+ */
 interface Entry {
-    drawing: Promise<Drawing>;
+    drawing: Promise<Drawing | undefined>;
+    wanted: (() => boolean)[] | undefined;
 }
 
 /** Drawings by theme and source, the most recently used last. */
 const cache = new Map<string, Entry>();
 const CACHE_SIZE = 200;
 
-/** The page that last failed to load: why, and the pass it failed for, whose other drawings fail with it. */
-let failedLoad: { pass: object; message: string } | undefined;
+/**
+ * The page that last failed to load: why, and the passes that wanted the drawing it failed. Their other drawings fail
+ * with it.
+ */
+let failedLoad: { passes: (() => boolean)[]; message: string } | undefined;
 
 /**
- * Draws a diagram, or gives its drawing from the cache. `pass` is what asked for it, such as one pass over a
- * document: once the page fails to load for one of its drawings, the rest fail at once.
+ * Draws a diagram, or gives its drawing from the cache. `wanted` is the pass over a document that asks for it, which
+ * says whether it's still the newest: a drawing that no pass still wants when its turn comes isn't drawn, and gives
+ * nothing. Once the page fails to load for a pass, the rest of its drawings fail at once.
  */
-export function drawDiagram(source: string, theme: DiagramTheme, pass?: object): Promise<Drawing> {
+export function drawDiagram(
+    source: string,
+    theme: DiagramTheme,
+    wanted: () => boolean = () => true,
+): Promise<Drawing | undefined> {
     const key = keyOf(source, theme);
     let entry = cache.get(key);
-    if (entry) cache.delete(key);
-    else {
-        const made: Entry = { drawing: Promise.resolve({ kind: 'error', message: '' }) };
-        made.drawing = queue.then(() => turn(key, made, source, theme, pass));
+    if (entry) {
+        cache.delete(key);
+        entry.wanted?.push(wanted);
+    } else {
+        const made: Entry = { drawing: Promise.resolve(undefined), wanted: [wanted] };
+        made.drawing = queue.then(() => turn(key, made, source, theme));
         queue = made.drawing;
         entry = made;
         if (cache.size >= CACHE_SIZE) cache.delete(cache.keys().next().value ?? '');
@@ -182,19 +203,20 @@ export function drawDiagram(source: string, theme: DiagramTheme, pass?: object):
     return entry.drawing;
 }
 
-async function turn(
-    key: string,
-    entry: Entry,
-    source: string,
-    theme: DiagramTheme,
-    pass: object | undefined,
-): Promise<Drawing> {
+async function turn(key: string, entry: Entry, source: string, theme: DiagramTheme): Promise<Drawing | undefined> {
+    const wanted = entry.wanted ?? [];
+    entry.wanted = undefined;
     const forget = (): void => {
         if (cache.get(key) === entry) cache.delete(key);
     };
-    if (pass && failedLoad?.pass === pass) {
+    if (!wanted.some((wants) => wants())) {
         forget();
-        return { kind: 'error', message: failedLoad.message };
+        return undefined;
+    }
+    const failed = failedLoad;
+    if (failed && wanted.every((wants) => failed.passes.includes(wants))) {
+        forget();
+        return { kind: 'error', message: failed.message };
     }
     try {
         const drawing = await drawInPage(source, theme);
@@ -203,7 +225,7 @@ async function turn(
             : { kind: 'error', message: drawing.message };
     } catch (error) {
         forget();
-        if (error instanceof PageFailed && pass) failedLoad = { pass, message: error.message };
+        if (error instanceof PageFailed) failedLoad = { passes: wanted, message: error.message };
         return { kind: 'error', message: message(error) };
     }
 }
@@ -402,8 +424,8 @@ export function keepDrawn(from: Element, to: Element): boolean {
 /**
  * Draws every diagram in `article` that doesn't show its source in `theme` yet, in document order, one at a time,
  * so the text is never held up (DIAG-1.6). `show` puts each drawing in its place, and is where the reader's place is
- * kept (DIAG-3.2). A pass stops once `current` says a newer one has started, so it asks for nothing after that; the
- * drawing it was waiting on ends within its time limit, and is cached for the newer pass if it's Mermaid's answer.
+ * kept (DIAG-3.2). A pass stops once `current` says a newer one has started, and a drawing it asked for that no
+ * newer pass wants isn't drawn; one already drawing ends within its time limit.
  */
 export async function drawDiagrams(
     article: HTMLElement,
@@ -418,7 +440,7 @@ export async function drawDiagrams(
         if (shown?.key === key && shown.kept) continue;
         const drawing = await drawDiagram(source, theme, current);
         if (!current()) return;
-        if (!diagram.isConnected || sourceOf(diagram) !== source) continue;
+        if (!drawing || !diagram.isConnected || sourceOf(diagram) !== source) continue;
         const kept = cache.has(key);
         show(() => {
             diagram.replaceChildren(drawingElement(drawing, source));

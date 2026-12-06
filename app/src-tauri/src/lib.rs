@@ -24,6 +24,10 @@ use std::sync::Mutex;
 use tauri::webview::NewWindowResponse;
 use tauri::{Manager, WebviewWindowBuilder};
 
+/// The main window's label. Every event but the diagrams window's own goes to it alone (`emit_to`), so the diagrams
+/// window hears nothing of the user's files (DIAG-1.8).
+pub const MAIN_WINDOW: &str = "main";
+
 /// The app's name and version, as this core was built with them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct AppInfo {
@@ -223,6 +227,9 @@ mod commands {
                     }
                     let watchers = std::mem::take(&mut *lock(&app));
                     drop(watchers);
+                    // The page before the reload may have left drawings unanswered, numbered as the new page will
+                    // number its own, so it draws in a new window.
+                    diagrams::close(&app);
                 })
                 .await;
                 Startup {
@@ -296,7 +303,8 @@ mod commands {
             let emitter = app.clone();
             let key = path.clone();
             let watcher = watch_file(&PathBuf::from(&path), move |exists| {
-                let _ = emitter.emit(
+                let _ = emitter.emit_to(
+                    crate::MAIN_WINDOW,
                     super::events::DOCUMENT_CHANGED,
                     DocumentChanged {
                         path: key.clone(),
@@ -538,7 +546,7 @@ mod commands {
             )
         };
         crate::menu::set_recents(app, &folders, &files);
-        let _ = app.emit(super::events::RECENTS_CHANGED, ());
+        let _ = app.emit_to(crate::MAIN_WINDOW, super::events::RECENTS_CHANGED, ());
     }
 
     /// The path of the recent **Open Recent** lists `index`th in `list`, if it's still there.
@@ -670,7 +678,8 @@ mod commands {
                     Report::Changed(changes) => (changes, false),
                     Report::Missed => (Changes::default(), true),
                 };
-                let _ = emitter.emit(
+                let _ = emitter.emit_to(
+                    crate::MAIN_WINDOW,
                     super::events::FOLDER_CHANGED,
                     FolderChanged {
                         id,
@@ -682,7 +691,8 @@ mod commands {
             });
             let emitter = app.clone();
             let itself = crate::watch::watch_folder_itself(&path, move |exists| {
-                let _ = emitter.emit(
+                let _ = emitter.emit_to(
+                    crate::MAIN_WINDOW,
                     super::events::FOLDER_CHANGED,
                     FolderChanged {
                         id,
@@ -721,7 +731,8 @@ mod commands {
     fn walk<R: Runtime>(app: &AppHandle<R>, id: u64, path: &Path, stop: &AtomicBool, known: &folder::Known) {
         let (end, documents) = folder::scan(path, stop, folder::FOLDER_LIMIT, |found, documents| {
             known.add(&found);
-            let _ = app.emit(
+            let _ = app.emit_to(
+                crate::MAIN_WINDOW,
                 super::events::FOLDER_SCAN,
                 FolderScan {
                     id,
@@ -732,7 +743,8 @@ mod commands {
             );
         });
         known.walked(end);
-        let _ = app.emit(
+        let _ = app.emit_to(
+            crate::MAIN_WINDOW,
             super::events::FOLDER_SCAN,
             FolderScan {
                 id,
@@ -874,12 +886,21 @@ mod commands {
         }
     }
 
+    /// Whether the window calling is the diagrams window open: one closing, whose drawing ran out of time, is refused.
+    fn only_from_diagrams<R: Runtime>(window: &WebviewWindow<R>) -> Result<(), String> {
+        if diagrams::open_label(window.app_handle()).as_deref() == Some(window.label()) {
+            Ok(())
+        } else {
+            Err("only the open diagrams window may call this".into())
+        }
+    }
+
     /// The main window opens the diagrams window, if it isn't open, the first time it has a diagram to draw, and
     /// again after closing it (DIAG-1.8). The diagrams window says when it's ready ([`diagrams_ready`]). It's
     /// asynchronous, since a window made in a synchronous command deadlocks on Windows.
     #[tauri::command]
     pub async fn open_diagrams<R: Runtime>(window: WebviewWindow<R>) -> Result<(), String> {
-        only_from(&window, diagrams::MAIN)?;
+        only_from(&window, crate::MAIN_WINDOW)?;
         diagrams::open(window.app_handle()).map_err(|error| error.to_string())
     }
 
@@ -891,10 +912,11 @@ mod commands {
         source: String,
         theme: diagrams::Theme,
     ) -> Result<(), String> {
-        only_from(&window, diagrams::MAIN)?;
+        only_from(&window, crate::MAIN_WINDOW)?;
+        let label = diagrams::open_label(window.app_handle()).ok_or("the diagrams window isn't open")?;
         window
             .emit_to(
-                diagrams::LABEL,
+                label.as_str(),
                 crate::events::DRAW_DIAGRAM,
                 diagrams::Draw { id, source, theme },
             )
@@ -904,7 +926,7 @@ mod commands {
     /// The main window closes the diagrams window, ending a drawing that took too long or a page that didn't load.
     #[tauri::command]
     pub async fn close_diagrams<R: Runtime>(window: WebviewWindow<R>) -> Result<(), String> {
-        only_from(&window, diagrams::MAIN)?;
+        only_from(&window, crate::MAIN_WINDOW)?;
         diagrams::close(window.app_handle());
         Ok(())
     }
@@ -912,9 +934,9 @@ mod commands {
     /// The diagrams window is ready to draw.
     #[tauri::command]
     pub fn diagrams_ready<R: Runtime>(window: WebviewWindow<R>) -> Result<(), String> {
-        only_from(&window, diagrams::LABEL)?;
+        only_from_diagrams(&window)?;
         window
-            .emit_to(diagrams::MAIN, crate::events::DIAGRAMS_READY, ())
+            .emit_to(crate::MAIN_WINDOW, crate::events::DIAGRAMS_READY, ())
             .map_err(|error| error.to_string())
     }
 
@@ -925,10 +947,10 @@ mod commands {
         id: u64,
         drawing: diagrams::Drawing,
     ) -> Result<(), String> {
-        only_from(&window, diagrams::LABEL)?;
+        only_from_diagrams(&window)?;
         window
             .emit_to(
-                diagrams::MAIN,
+                crate::MAIN_WINDOW,
                 crate::events::DIAGRAM_DRAWN,
                 diagrams::Drawn { id, drawing },
             )
@@ -959,8 +981,8 @@ pub fn run() {
                 api.prevent_close();
             }
             // The diagrams window is hidden, so it would keep the app running once the main window has closed.
-            tauri::WindowEvent::Destroyed if window.label() == diagrams::MAIN => {
-                diagrams::close(window.app_handle());
+            tauri::WindowEvent::Destroyed if window.label() == MAIN_WINDOW => {
+                diagrams::close_all(window.app_handle());
             }
             // What's dragged in is the user's to open, so its computer may be reached (APP-5.2): from the moment it
             // enters, since the drop overlay looks at it to say what a drop would do (FILE-3.5).
@@ -987,6 +1009,7 @@ fn with_commands<R: tauri::Runtime>(builder: tauri::Builder<R>, startup: Vec<std
         .manage(commands::Watchers::default())
         .manage(commands::OpenFolder::default())
         .manage(commands::Closing::default())
+        .manage(diagrams::Diagrams::default())
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
             commands::startup,
@@ -1053,7 +1076,7 @@ pub(crate) fn ask_to_close<R: tauri::Runtime>(app: &tauri::AppHandle<R>, quit: b
         }
         *closing = Some(quit);
     }
-    if app.emit(events::CLOSING, ()).is_err() {
+    if app.emit_to(MAIN_WINDOW, events::CLOSING, ()).is_err() {
         finish_closing(app);
         return true;
     }
@@ -1104,7 +1127,7 @@ fn forward_paths(app: &tauri::AppHandle, args: Vec<String>, current_dir: String)
         waiting.extend(paths);
         return;
     }
-    let _ = app.emit(events::OPEN_PATHS, paths);
+    let _ = app.emit_to(MAIN_WINDOW, events::OPEN_PATHS, paths);
 }
 
 /// Opens the main window from its configuration, which doesn't create it itself (`create: false`), so it can be
@@ -1219,7 +1242,7 @@ mod tests {
         }
         let capabilities: serde_json::Value =
             serde_json::from_str(include_str!("../capabilities/diagrams.json")).expect("diagrams.json is JSON");
-        assert_eq!(capabilities["windows"], serde_json::json!(["diagrams"]));
+        assert_eq!(capabilities["windows"], serde_json::json!(["diagrams-*"]));
         assert_eq!(
             capabilities["permissions"],
             serde_json::json!([
