@@ -15,6 +15,8 @@ A test is named after the requirement it checks, starting with the ID: `VIEW-5.2
 | The Rust core | `cargo test` | `#[cfg(test)]` modules beside the code in `app/src-tauri/src/` | Windows and the Mac in CI |
 | The built app, end to end | `tauri-driver` over WebDriver | Not written yet | Windows |
 
+Each project's time limits are wider than Vitest's defaults (30 seconds a test, 5 for `expect.poll` and `expect.element`), set in `vitest.config.ts`, since every project runs at once and a busy machine slows a first render or a click by several seconds. A test that waits on something heavy, such as rendering 1 MB, sets a wider limit of its own. A test that fails now and then is fixed, not retried: find what it waits on before widening a limit.
+
 Chromium is the engine behind WebView2 on Windows and WebKit is the one behind WKWebView on the Mac, so whatever the window does is tested in both. Playwright supplies both browsers, through Vitest's Playwright provider. `vitest.config.ts` defines the projects. Run one with `npx vitest run --project render-node`, or `--project "app (webkit)"`.
 
 ## The renderer

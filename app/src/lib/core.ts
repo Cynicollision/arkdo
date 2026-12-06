@@ -92,10 +92,14 @@ export function finishClosing(): Promise<void> {
     return invoke('finish_closing');
 }
 
-/** A recent folder or file, and whether it's still there (HOME-1.3). */
+/**
+ * A recent folder or file, and whether it's still there (HOME-1.3). `unavailable` when the drive or share it's on
+ * can't be reached now, so whether it's there can't be told, and `exists` is false.
+ */
 export interface Recent {
     path: string;
     exists: boolean;
+    unavailable: boolean;
 }
 
 /** The recent folders and files, the most recent first (HOME-2). */
