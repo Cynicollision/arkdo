@@ -5,7 +5,13 @@
  * is from the area's top. After the reload, the same block is found again by its tag and text, nearest its old line,
  * so text added or removed above it doesn't move it. If it's gone (its text was edited, say), the block nearest its
  * old line takes its place.
+ *
+ * A place is kept in the session (HOME-3.1), rewritten about every second while it changes, so it holds only the start
+ * of its block's text: enough to tell blocks apart, with the line settling the rest.
  */
+
+/** How much of a block's text a place keeps. */
+export const PLACE_TEXT = 200;
 
 export interface Place {
     line: number;
@@ -19,6 +25,30 @@ export interface Place {
 
 function blocks(article: HTMLElement): HTMLElement[] {
     return [...article.querySelectorAll<HTMLElement>('[data-line]')];
+}
+
+/**
+ * The start of a block's text, up to {@link PLACE_TEXT} characters, read only as far as that. A drawn diagram's
+ * `<style>` is left out, since its id changes each time it's drawn.
+ */
+export function placeText(block: HTMLElement): string {
+    const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT, {
+        acceptNode: (node) =>
+            node.parentElement?.closest('style') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+    });
+    let text = '';
+    while (text.length < PLACE_TEXT && walker.nextNode()) text += walker.currentNode.nodeValue ?? '';
+    return clip(text);
+}
+
+/**
+ * The first {@link PLACE_TEXT} UTF-16 units of `text`, one fewer if that would split a character in two: half of one
+ * can't be sent to the core, whose JSON refuses it, so the session couldn't be saved.
+ */
+function clip(text: string): string {
+    if (text.length <= PLACE_TEXT) return text;
+    const last = text.charCodeAt(PLACE_TEXT - 1);
+    return text.slice(0, last >= 0xd800 && last <= 0xdbff ? PLACE_TEXT - 1 : PLACE_TEXT);
 }
 
 function lineOf(block: HTMLElement): number {
@@ -47,7 +77,7 @@ export function capturePlace(scroller: HTMLElement, article: HTMLElement): Place
     return {
         line: lineOf(anchor.block),
         tag: anchor.block.tagName,
-        text: anchor.block.textContent,
+        text: placeText(anchor.block),
         offset: anchor.rect.top - top,
         height: anchor.rect.height,
     };
@@ -56,7 +86,9 @@ export function capturePlace(scroller: HTMLElement, article: HTMLElement): Place
 /** Scrolls `scroller` so the place's block is back where it was. */
 export function restorePlace(scroller: HTMLElement, article: HTMLElement, place: Place): void {
     const all = blocks(article);
-    const same = all.filter((block) => block.tagName === place.tag && block.textContent === place.text);
+    // A place saved before its text was cut short still matches by its start.
+    const text = clip(place.text);
+    const same = all.filter((block) => block.tagName === place.tag && placeText(block) === text);
     const block = nearest(same, place.line) ?? nearest(all, place.line);
     if (!block) return;
     const top = scroller.getBoundingClientRect().top;

@@ -292,6 +292,22 @@ pub fn set_recents<R: Runtime>(app: &AppHandle<R>, folders: &[PathBuf], files: &
     let _ = fill_recents(app, &menus.open_recent, folders, files);
 }
 
+/// **Open Recent**'s items as their ids and labels, separators left out. Not on the Mac, whose menus a test can't make.
+#[cfg(all(test, not(target_os = "macos")))]
+pub fn recent_items<R: Runtime>(app: &AppHandle<R>) -> Vec<(String, String)> {
+    let menus = app.state::<Menus<R>>();
+    menus
+        .open_recent
+        .items()
+        .expect("its items")
+        .iter()
+        .filter_map(|item| {
+            item.as_menuitem()
+                .map(|item| (item.id().0.clone(), item.text().expect("its label")))
+        })
+        .collect()
+}
+
 fn fill_recents<R: Runtime>(
     app: &AppHandle<R>,
     submenu: &Submenu<R>,
@@ -559,15 +575,21 @@ pub fn handle<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
                 }
             });
         }
+        // A check item checks itself when it's chosen. It's put back to the setting, which the front end changes in
+        // turn. The settings' lock is held while they're written, so this waits off the main thread, and the front
+        // end hears of it only once it's put back, so its change can't be undone by this.
+        id if id.starts_with("width-") || id.starts_with("theme-") || id == SHOW_SIDEBAR => {
+            let app = app.clone();
+            let id = id.to_owned();
+            tauri::async_runtime::spawn_blocking(move || {
+                if let Some(store) = app.try_state::<crate::commands::SettingsStore>() {
+                    let settings = store.0.lock().expect("the settings' lock isn't poisoned").settings();
+                    sync(&app, &settings);
+                }
+                let _ = app.emit(crate::events::MENU, id);
+            });
+        }
         id => {
-            // A check item checks itself when it's chosen. It's put back to the setting, which the front end
-            // changes in turn.
-            if (id.starts_with("width-") || id.starts_with("theme-") || id == SHOW_SIDEBAR)
-                && let Some(store) = app.try_state::<crate::commands::SettingsStore>()
-            {
-                let settings = store.0.lock().expect("the settings' lock isn't poisoned").settings();
-                sync(app, &settings);
-            }
             let _ = app.emit(crate::events::MENU, id);
         }
     }

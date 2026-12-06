@@ -109,6 +109,25 @@ mod tests {
         assert_eq!(image_file(&dir.path().join("gone.png")), Err(ImageAccess::Missing));
     }
 
+    /// A link can't be made on Windows without the right to make one, which CI's runner and a user's account don't
+    /// have, so this runs on the Mac.
+    #[cfg(unix)]
+    #[test]
+    fn view_3_6_a_link_named_as_an_image_counts_as_the_file_it_leads_to() {
+        let dir = tempfile::tempdir().expect("dir");
+        let secret = dir.path().join("secret.txt");
+        let image = dir.path().join("real.png");
+        fs::write(&secret, "").expect("write");
+        fs::write(&image, "").expect("write");
+        std::os::unix::fs::symlink(&secret, dir.path().join("a.png")).expect("link");
+        std::os::unix::fs::symlink(&image, dir.path().join("b.txt")).expect("link");
+        assert_eq!(image_file(&dir.path().join("a.png")), Err(ImageAccess::NotImage));
+        assert_eq!(
+            image_file(&dir.path().join("b.txt")),
+            Ok(image.canonicalize().expect("real path"))
+        );
+    }
+
     #[test]
     fn view_3_6_resolves_a_path_up_a_folder() {
         let dir = tempfile::tempdir().expect("dir");

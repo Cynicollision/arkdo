@@ -9,7 +9,7 @@ import { OpenDocument, type Reader } from '../lib/window-state.svelte.ts';
 import type { Target } from './addresses.ts';
 import { drawDiagram, type DiagramTheme } from './diagrams.ts';
 import DocumentView from './DocumentView.svelte';
-import { capturePlace } from './place.ts';
+import { capturePlace, PLACE_TEXT, placeText } from './place.ts';
 
 afterEach(() => {
     cleanup();
@@ -554,6 +554,51 @@ test('DIAG-3.2 a diagram growing above the reader’s place doesn’t move the t
     await reload(open, markdown(6));
     await expect.poll(height).toBeGreaterThan(small + 100);
     expect(offset()).toBeCloseTo(before, 0);
+});
+
+test('VIEW-5.2 a place in a long code block keeps only the start of its text, and still comes back', async () => {
+    const code = Array.from({ length: 200 }, (_, i) => `line ${i} ${'x'.repeat(40)}`).join('\n');
+    const markdown = `${paragraphs(1, 3)}\n\n\`\`\`\n${code}\n\`\`\`\n\n${paragraphs(4, 6)}`;
+    const { open, scroller } = await show(markdown);
+    const article = scroller.querySelector<HTMLElement>('article');
+    const offset = () =>
+        (scroller.querySelector('pre')?.getBoundingClientRect().top ?? 0) - scroller.getBoundingClientRect().top;
+    if (!article) throw new Error('no article');
+    scroller.scrollTop += offset() + 300;
+    const place = capturePlace(scroller, article);
+    expect(place?.text.length).toBe(PLACE_TEXT);
+    expect(place?.text.startsWith('line 0 ')).toBe(true);
+    const before = offset();
+    await reload(open, `${paragraphs(0, 0)}\n\n${markdown}`);
+    expectNear(offset(), before);
+});
+
+test('VIEW-5.2 a place’s text never ends in half a character, which the session couldn’t store', () => {
+    const block = document.createElement('p');
+    block.textContent = `${'a'.repeat(PLACE_TEXT - 1)}😀 and more`;
+    const text = placeText(block);
+    expect(text).toBe('a'.repeat(PLACE_TEXT - 1));
+    expect(JSON.stringify(text)).not.toContain('\\u');
+    block.textContent = `${'a'.repeat(PLACE_TEXT - 2)}😀 and more`;
+    expect(placeText(block)).toBe(`${'a'.repeat(PLACE_TEXT - 2)}😀`);
+});
+
+test('VIEW-5.2 a place in a diagram leaves out its style, whose id changes each time it’s drawn', async () => {
+    const markdown = `${paragraphs(1, 3)}
+
+${flowchart('Start')}
+
+${paragraphs(4, 12)}`;
+    const { scroller } = await show(markdown);
+    await drawn(scroller, 1);
+    const article = scroller.querySelector<HTMLElement>('article');
+    const diagram = diagrams(scroller)[0]?.closest<HTMLElement>('[data-line]');
+    if (!article || !diagram) throw new Error('no diagram');
+    expect(diagram.querySelector('style')).not.toBeNull();
+    scroller.scrollTop += diagram.getBoundingClientRect().top - scroller.getBoundingClientRect().top + 10;
+    const place = capturePlace(scroller, article);
+    expect(place?.text).toContain('Start');
+    expect(place?.text).not.toContain('{');
 });
 
 test('DIAG-4.1 the expand button opens the diagram filling the window, which zooms, fits and closes with Esc', async () => {

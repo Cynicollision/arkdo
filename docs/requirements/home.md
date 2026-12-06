@@ -30,7 +30,7 @@ The Home screen, the lists of recent folders and files, and how the window's ses
 | HOME-3.3 | Starting Arkdo to open a file or folder shall first bring back the last session if the setting is on, then open it. A folder opened this way replaces the session's folder without asking. | Implemented |
 | HOME-3.4 | Each recent folder shall remember its own session: its tabs in order, which are pinned, the active tab, their scroll places and the tree's expansion. Reopening the folder later, from Home, **Open Recent** or anywhere else, brings them back. | Implemented |
 | HOME-3.5 | Bringing back a session shall never hold up the window. The folder is scanned as any other (FILE-5), with **Stop** available. | Implemented |
-| HOME-3.6 | A session file that can't be read shall be set aside, and the app starts at Home as if there were no last session. It's never written over: one that can't be set aside at startup (it's locked, say) is set aside before the session is first saved, which waits until it can be (owner, 2026-12-04). | Implemented |
+| HOME-3.6 | A session file that can't be read shall be set aside, and the app starts at Home as if there were no last session. It's never written over: one that can't be set aside at startup (it's locked, say) is set aside before the session is first saved, which waits until it can be (owner, 2026-12-04). A file set aside earlier is kept beside it. | Implemented |
 
 ## Notes
 
