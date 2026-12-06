@@ -423,3 +423,35 @@ export async function onDrag({ enter, drop, leave }: DragHandlers): Promise<Unli
 export async function setWindowTitle(title: string): Promise<void> {
     await getCurrentWindow().setTitle(title);
 }
+
+/** A diagram's theme: Mermaid's `default` in light, `dark` in dark (DIAG-1.3). */
+export type DiagramTheme = 'light' | 'dark';
+
+/** A diagram as Mermaid drew it: its SVG, or why it couldn't (DIAG-2.1). */
+export type Drawing = { kind: 'svg'; svg: string } | { kind: 'error'; message: string };
+
+/**
+ * Opens the hidden window diagrams are drawn in, unless it's open (DIAG-1.8). It says when it's ready
+ * ({@link onDiagramsReady}).
+ */
+export function openDiagrams(): Promise<void> {
+    return invoke('open_diagrams');
+}
+
+/** Asks the diagrams window to draw a diagram, answered by {@link onDiagramDrawn} with the same `id`. */
+export function drawInDiagrams(id: number, source: string, theme: DiagramTheme): Promise<void> {
+    return invoke('draw_diagram', { id, source, theme });
+}
+
+/** Closes the diagrams window, ending whatever it's drawing. */
+export function closeDiagrams(): Promise<void> {
+    return invoke('close_diagrams');
+}
+
+export function onDiagramsReady(handler: () => void): Promise<UnlistenFn> {
+    return listen('diagrams-ready', () => handler());
+}
+
+export function onDiagramDrawn(handler: (drawn: { id: number; drawing: Drawing }) => void): Promise<UnlistenFn> {
+    return listen<{ id: number; drawing: Drawing }>('diagram-drawn', (event) => handler(event.payload));
+}

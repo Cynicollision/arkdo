@@ -37,7 +37,7 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 
 | ID | Requirement | Status |
 |---|---|---|
-| APP-4.1 | No file work (reading, scanning a folder, watching, searching) shall block the window. While it runs, the user can still scroll, switch tabs, use the menus and close the window. | Partial |
+| APP-4.1 | No file work (reading, scanning a folder, watching, searching) shall block the window, nor shall drawing diagrams (DIAG-1.8). While it runs, the user can still scroll, switch tabs, use the menus and close the window. | Partial |
 | APP-4.2 | A document that fails to render, or takes longer than 10 seconds to (2 minutes for **Render Anyway**, VIEW-7.4), shall show its source as plain text, with the error above it, never an empty page (owner, 2026-12-06). | Implemented |
 | APP-4.3 | A 1 MB document shall be on screen and scrollable within 1 second of opening it. | Implemented |
 | APP-4.4 | If the window's interface hits an unexpected error, it shall say so and offer **Reload Window**, which brings back the session as it was (HOME-3). | Implemented |

@@ -28,6 +28,11 @@ fn main() {
         "close_folder",
         "pick_folder",
         "confirm_open_folder",
+        "open_diagrams",
+        "draw_diagram",
+        "close_diagrams",
+        "diagrams_ready",
+        "diagram_drawn",
     ]);
     // tauri-build embeds `icons/icon.ico` in the exe but doesn't ask to run again when it changes, so a new icon
     // would otherwise stay out of the build until a clean one.
