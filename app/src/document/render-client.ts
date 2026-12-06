@@ -89,14 +89,23 @@ class Lane {
         if (this.#running) return;
         const job = this.#waiting.shift();
         if (!job) return;
-        this.#worker ??= this.#start();
+        try {
+            this.#worker ??= this.#start();
+            this.#worker.postMessage({ id: job.id, source: job.source });
+        } catch (error) {
+            // A worker that can't be made, or sent the render, fails it, and the next render tries a new one.
+            this.#worker?.terminate();
+            this.#worker = undefined;
+            job.reject(error instanceof Error ? error : new Error(String(error)));
+            this.#next();
+            return;
+        }
         const seconds = this.#limit / 1000;
         const timer = setTimeout(
             () => this.#stop(new Error(`Rendering took longer than ${seconds} seconds, so it was stopped.`)),
             this.#limit,
         );
         this.#running = { job, timer };
-        this.#worker.postMessage({ id: job.id, source: job.source });
     }
 
     #start(): RenderWorker {

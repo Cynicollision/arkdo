@@ -36,9 +36,12 @@ class FakeWorker implements RenderWorker {
     }
 }
 
-function setUp(limits = { ordinary: 1000, large: 5000 }) {
+/** `failing` says which workers, counting from 0, can't be made. */
+function setUp(limits = { ordinary: 1000, large: 5000 }, failing: number[] = []) {
     const workers: FakeWorker[] = [];
+    let made = 0;
     const renderer = createRenderer(() => {
+        if (failing.includes(made++)) throw new Error('No worker');
         const worker = new FakeWorker();
         workers.push(worker);
         return worker;
@@ -121,10 +124,25 @@ test('VIEW-7.4 Render Anyway renders in a worker of its own, with its own time l
 test('a newer render of a document replaces one waiting in the other worker too', async () => {
     const { renderer, workers } = setUp();
     const document = {};
-    void renderer.render('busy', { large: true });
+    const busy = renderer.render('busy', { large: true });
     const waiting = renderer.render('large', { document, large: true });
     const ordinary = renderer.render('ordinary', { document });
     await expect(waiting).rejects.toBeInstanceOf(RenderReplaced);
     workers[1]?.answer();
     await expect(html(ordinary)).resolves.toBe('ordinary');
+    // The render running in the other worker isn't dropped.
+    workers[0]?.answer();
+    await expect(html(busy)).resolves.toBe('busy');
+});
+
+test('APP-4.2 a worker that can’t be made fails the render, and the next render tries a new one', async () => {
+    const { renderer, workers } = setUp(undefined, [1]);
+    const [dying, failed, next] = [renderer.render('dying'), renderer.render('failed'), renderer.render('next')];
+    // The worker dies, and the one made for the next render can't be.
+    workers[0]?.die();
+    await expect(dying).rejects.toThrow('The worker died');
+    await expect(failed).rejects.toThrow('No worker');
+    expect(workers[1]?.requests.map((request) => request.source)).toEqual(['next']);
+    workers[1]?.answer();
+    await expect(html(next)).resolves.toBe('next');
 });
