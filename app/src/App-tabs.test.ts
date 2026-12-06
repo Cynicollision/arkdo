@@ -206,6 +206,26 @@ test('TAB-2.5 with none pinned, a dragged tab can drop on a pinned row shown und
     await expect.element(screen.getByRole('tablist', { name: 'Pinned tabs' })).toHaveTextContent('a.md');
 });
 
+test('TAB-1.5 TAB-4.1 a tab closed while it’s dragged stays closed, and the drag ends', async () => {
+    await started();
+    const dragged = tabElement('a.md');
+    const start = dragged.getBoundingClientRect();
+    const end = tabElement('c.md').getBoundingClientRect();
+    dragged.dispatchEvent(pointer('pointerdown', start.left + 10, start.top + 10));
+    await frame();
+    dragged.dispatchEvent(pointer('pointermove', start.left + 30, start.top + 10));
+    await expect.poll(() => document.querySelector('[role="tablist"][aria-label="Pinned tabs"]')).not.toBeNull();
+    press('w');
+    await expect.poll(() => tabNames()).toEqual(['b.md *', 'c.md']);
+    // The pointer is released over a tab still there, as the closed one's element is gone.
+    const over = tabElement('c.md');
+    over.dispatchEvent(pointer('pointermove', end.right - 5, end.top + 10));
+    over.dispatchEvent(pointer('pointerup', end.right - 5, end.top + 10));
+    await frame();
+    expect(tabNames()).toEqual(['b.md *', 'c.md']);
+    expect(document.querySelector('[role="tablist"][aria-label="Pinned tabs"]')).toBeNull();
+});
+
 test('TAB-1.8 ‹ and › show while the tabs don’t fit, and scroll the row', async () => {
     const screen = await started(Array.from({ length: 12 }, (_, index) => `C:\\docs\\a-rather-long-name-${index}.md`));
     screen.container.style.width = '600px';

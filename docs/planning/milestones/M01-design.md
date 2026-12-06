@@ -100,7 +100,7 @@ A bar sits between the tabs and the document, across the whole document area, wi
 - **At the top:** the icon at 40 px beside **Arkdo** in `--font-display` at 26 px semibold. Then **Open File…** (primary) and **Open Folder…**, both 32 px buttons with icons. Under them, a hint in `--ui-small` and `--ui-muted`: **Or drop files and folders anywhere in the window.**
 - Each group has a heading in 12 px semibold `--ui-muted`.
 - **The last session** is a card: `--ui-sidebar` with a `--ui-border` outline and `--radius-panel` corners. It shows the folder's name in semibold, the tab count below it in `--ui-muted` (**6 tabs, 2 of them pinned**), and **Reopen** at its right.
-- **A recent** is a 32 px row: an icon, the name in medium weight, and the folder it's in, in `--ui-small` and `--ui-muted`. **A recent that's gone** (HOME-1.3) has its name and folder in `--ui-faint` and a **Not found** label in `--ui-muted`, so the words that matter still meet AA.
+- **A recent** is a 32 px row: an icon, the name in medium weight, and the folder it's in, in `--ui-small` and `--ui-muted`. **A recent that's gone** (HOME-1.3) has its name in `--ui-muted` at normal weight, beside its folder and a **Not found** label, also in `--ui-muted`, so it's dimmed and still meets AA (APP-9.1).
 - The keyboard's place (HOME-1.6) shows as `--ui-hover` with the focus ring inset.
 - The **Reopen last session at startup** checkbox comes last.
 

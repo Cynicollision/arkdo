@@ -26,7 +26,7 @@ pub struct Document {
 pub enum ReadError {
     /// The path doesn't end in `.md` or `.markdown` (FILE-1.5).
     NotMarkdown,
-    /// Nothing is at the path, or it's a folder.
+    /// Nothing is at the path, or it's a folder. A path whose drive or share can't be reached is unreadable instead.
     NotFound,
     /// The file is there but couldn't be read, such as for want of permission or being locked (VIEW-7.5).
     Unreadable { message: String },
@@ -34,6 +34,9 @@ pub enum ReadError {
     /// read or as the system gives it.
     TooLarge { size: u64 },
 }
+
+/// Why a file whose drive or share can't be reached isn't read (HOME-3.2).
+const UNREACHABLE: &str = "The drive or share it's on can't be reached.";
 
 /// The largest file read, in bytes: anything larger could hold up the window or run out its memory (VIEW-7.6, owner,
 /// 2026-12-05).
@@ -71,7 +74,8 @@ pub fn read_document(path: &Path, reload: bool) -> Result<Document, ReadError> {
         let worth_retrying = changing
             || match &attempt {
                 Ok(document) => reload && document.size == 0,
-                Err(ReadError::Unreadable { .. }) => true,
+                // A drive or share out of reach won't be back within the second, as a file being saved would.
+                Err(ReadError::Unreadable { message }) => message != UNREACHABLE,
                 Err(_) => false,
             };
         if !worth_retrying || started.elapsed() >= RETRY_FOR {
@@ -94,7 +98,10 @@ fn read_once(path: &Path) -> Result<Attempt, ReadError> {
         return Err(ReadError::NotFound);
     }
     let unreadable = |error: io::Error| match error.kind() {
-        io::ErrorKind::NotFound => ReadError::NotFound,
+        _ if crate::paths::is_missing(path, &error) => ReadError::NotFound,
+        io::ErrorKind::NotFound => ReadError::Unreadable {
+            message: UNREACHABLE.to_owned(),
+        },
         _ => ReadError::Unreadable {
             message: error.to_string(),
         },
@@ -468,6 +475,20 @@ mod tests {
         let folder = dir.path().join("folder.md");
         fs::create_dir(&folder).expect("mkdir");
         assert_eq!(read_document(&folder, true), Err(ReadError::NotFound));
+    }
+
+    #[test]
+    fn home_3_2_a_file_whose_drive_isnt_there_is_unreadable_not_gone() {
+        let path = crate::paths::tests::unreachable_path();
+        let started = Instant::now();
+        assert_eq!(
+            read_document(&path, true),
+            Err(ReadError::Unreadable {
+                message: UNREACHABLE.to_owned()
+            })
+        );
+        // It isn't retried as a file being saved is.
+        assert!(started.elapsed() < RETRY_FOR);
     }
 
     #[test]

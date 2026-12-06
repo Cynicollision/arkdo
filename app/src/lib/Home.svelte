@@ -333,9 +333,10 @@
         white-space: nowrap;
     }
 
-    .gone .recent-name,
-    .gone .recent-folder {
-        color: var(--ui-faint);
+    /* Dimmed, but still read: --ui-muted meets AA on Home and on a row's hover (APP-9.1). */
+    .gone .recent-name {
+        font-weight: 400;
+        color: var(--ui-muted);
     }
 
     .not-found {

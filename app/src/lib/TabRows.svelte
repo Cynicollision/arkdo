@@ -202,6 +202,11 @@
         return () => observer.disconnect();
     });
 
+    // A tab closed while it's dragged, by Ctrl+W say, ends the drag, so it's neither moved back nor left floating.
+    $effect(() => {
+        if (drag && !tabs.includes(drag.tab)) drag = undefined;
+    });
+
     // The active tab is always in view (TAB-1.8), and the fade follows the row's tabs as they change.
     $effect(() => {
         void [active, unpinned, labels];

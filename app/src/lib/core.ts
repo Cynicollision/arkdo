@@ -162,7 +162,8 @@ export function folderSession(path: string): Promise<Session | null> {
     return invoke<Session | null>('folder_session', { path });
 }
 
-export type PathKind = 'document' | 'folder' | 'other' | 'missing';
+/** `unavailable`: the drive or share it's on can't be reached now, so whether it's there can't be told. */
+export type PathKind = 'document' | 'folder' | 'other' | 'missing' | 'unavailable';
 
 /** What each path is, so documents open and other files are refused (FILE-1.5). */
 export function inspectPaths(paths: string[]): Promise<{ path: string; kind: PathKind }[]> {

@@ -11,8 +11,11 @@ import {
     fakeOpenFolder,
     fakeSession,
     fakeStarted,
+    fakeWatched,
     installFakeCore,
     openFakePaths,
+    setFakeDelay,
+    setFakeOffline,
     type FakeCoreOptions,
 } from './fake/fake-core.ts';
 import type { Session } from './lib/core.ts';
@@ -187,4 +190,87 @@ test('HOME-3.4 a document opened with a folder stays in front of the folder’s 
     expect(tabNames()).toEqual(['index.md', 'loose.md']);
     // The walk is done before the fake core goes.
     await expect.poll(rows).toEqual(['index.md']);
+});
+
+test('HOME-3.2 a session on a share that can’t be reached comes back, and is read once the share is back', async () => {
+    const share = '\\\\nas\\notes';
+    const [readme, guide] = [`${share}\\README.md`, `${share}\\guide.md`];
+    const session: Session = {
+        folder: share,
+        tabs: [
+            { path: readme, pinned: false },
+            { path: guide, pinned: false },
+            { path: 'C:\\loose.md', pinned: false },
+        ],
+        active: 0,
+        expanded: [],
+    };
+    const screen = await started({
+        files: { ...files, [readme]: '# Shared readme', [guide]: '# Shared guide' },
+        session,
+        offline: [share],
+    });
+    await expect
+        .element(screen.getByText("This file can't be read: The drive or share it's on can't be reached."))
+        .toBeVisible();
+    expect(tabNames()).toEqual(['README.md', 'guide.md', 'loose.md']);
+    await expect.element(screen.getByRole('tree', { name: 'notes' })).toBeInTheDocument();
+    await expect
+        .element(screen.getByText("The folder couldn't be read: The network path was not found."))
+        .toBeVisible();
+    expect(fakeWatched().has(readme)).toBe(false);
+
+    setFakeOffline(share, false);
+    await screen.getByRole('button', { name: 'Retry' }).click();
+    await expect.element(screen.getByRole('heading', { name: 'Shared readme' })).toBeVisible();
+    await expect.poll(() => fakeWatched().has(readme)).toBe(true);
+    await screen.getByRole('tab', { name: 'guide.md' }).click();
+    await expect.element(screen.getByRole('heading', { name: 'Shared guide' })).toBeVisible();
+    await expect.poll(() => fakeWatched().has(guide)).toBe(true);
+    await chooseFakeMenuItem('rescan');
+    await expect.poll(rows).toEqual(['guide.md', 'README.md']);
+
+    await closeFakeWindow();
+    expect(fakeSession().session?.folder).toBe(share);
+    expect(fakeSession().session?.tabs.map(({ path }) => path)).toEqual([readme, guide, 'C:\\loose.md']);
+});
+
+test('HOME-3.2 a tab on a share still offline is read again each time it’s shown', async () => {
+    const share = '\\\\nas\\notes';
+    const readme = `${share}\\README.md`;
+    const screen = await started({
+        files: { ...files, [readme]: '# Shared readme' },
+        session: {
+            folder: null,
+            tabs: [
+                { path: readme, pinned: false },
+                { path: 'C:\\loose.md', pinned: false },
+            ],
+            active: 0,
+            expanded: [],
+        },
+        offline: [share],
+    });
+    await expect.element(screen.getByText(/This file can't be read/)).toBeVisible();
+    await screen.getByRole('tab', { name: 'loose.md' }).click();
+    await expect.element(screen.getByRole('heading', { name: 'Loose' })).toBeVisible();
+    setFakeOffline(share, false);
+    await screen.getByRole('tab', { name: 'README.md' }).click();
+    await expect.element(screen.getByRole('heading', { name: 'Shared readme' })).toBeVisible();
+    await expect.poll(() => fakeWatched().has(readme)).toBe(true);
+});
+
+test('FILE-1.2 HOME-3.3 what a second Arkdo sends while the last session comes back opens after it', async () => {
+    installFakeCore({ files, session: last });
+    // The session's files are looked at slowly, so what's sent arrives while they are.
+    setFakeDelay('inspect_paths', 150);
+    const screen = await render(App);
+    await expect.poll(fakeStarted).toBe(true);
+    await openFakePaths([other]);
+    await openFakePaths([`${other}\\index.md`]);
+    await expect.element(screen.getByRole('heading', { name: 'Other' })).toBeVisible();
+    await expect.poll(fakeOpenFolder).toBe(other);
+    expect(tabNames()).toEqual(['loose.md', 'index.md']);
+    expect(document.querySelector('[role="tab"][aria-selected="true"]')?.textContent.trim()).toBe('index.md');
+    expect(fakeFolderQuestions()).toEqual([]);
 });
