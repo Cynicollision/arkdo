@@ -22,7 +22,6 @@ In:
 
 - Requirements: SRCH; PREF-1 and PREF-2 except updates (PREF-2.6); VIEW-2.1's serif and VIEW-4.4's Preferences; APP-1.4 and APP-1.6; APP-3.1's **Find** menu and **Preferences…**; APP-4.1's searching.
 - What the owner finds missing for daily reading, within the vision's principles (T7).
-- Tuning the folder walk's limit (FILE-5.4) on the owner's biggest folder.
 
 Out (and where it goes instead):
 
@@ -57,7 +56,7 @@ From the planning session of 2026-12-05 (owner). Each is cheap to change before 
 - [ ] **T4 — Quick Open.** SRCH-3 and APP-3.1's **Quick Open…**. The box, its loose match on name and path, and the recents before anything is typed. *Done when:* Ctrl+P, part of a path and Enter opens the document without the mouse, and with no folder open it lists the open tabs and the recent files.
 - [ ] **T5 — The Preferences window.** PREF-1, PREF-2.1 to PREF-2.5, VIEW-2.1's serif, VIEW-4.4's Preferences and APP-3.1's **Preferences…**. One window over the settings `settings.rs` already stores, changes taking effect at once in the main window, and **Restore Defaults**. *Done when:* each setting changes from the window and shows at once in the document, is the same after a restart, and **Restore Defaults** asks and then sets them all back.
 - [ ] **T6 — The window's size, place and scale.** APP-1.4 and APP-1.6. The window reopens at its last size, place and maximized state, on a visible screen if that monitor is gone, and stays sharp at every scale. *Done when:* closing the window moved, resized or maximized brings it back the same; a window last on a monitor that's been unplugged opens on the one left; and text and icons are sharp at 100% and 150% and when the window is moved between monitors of the two.
-- [ ] **T7 — What's still missing.** The Question. From the start of the milestone the owner reads in the dev build and notes here what's missing, wrong or slow. Bugs are fixed as they're found (decision 5); missing pieces within the vision are built as their own PRs, after the owner agrees they're in scope, and the rest go to the backlog. FILE-5.4's limit is tuned on the owner's biggest folder. *Done when:* the owner says nothing in scope is missing for daily reading, and this task's list is empty.
+- [ ] **T7 — What's still missing.** The Question. From the start of the milestone the owner reads in the dev build and notes here what's missing, wrong or slow. Bugs are fixed as they're found (decision 5); missing pieces within the vision are built as their own PRs, after the owner agrees they're in scope, and the rest go to the backlog. *Done when:* the owner says nothing in scope is missing for daily reading, and this task's list is empty.
   - *Found so far:* nothing yet.
 
 ## Definition of done

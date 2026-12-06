@@ -146,6 +146,20 @@ test('VIEW-7.4 a file over 1 MB shows as plain text until Render Anyway', async 
     await expect.element(screen.getByRole('heading', { name: 'Big' })).toBeVisible();
 });
 
+test('VIEW-7.6 a file over 10 MB isn’t shown, and can be revealed', async () => {
+    const screen = await start({ files: { [path]: '# Small' }, startupPaths: [path] });
+    await expect.element(screen.getByRole('heading', { name: 'Small' })).toBeVisible();
+    await setFakeFile(path, { text: '# Huge', size: 12.5 * 1024 * 1024 });
+    await expect.element(screen.getByText('This file is too large to show (12.5 MB).')).toBeVisible();
+    await expect.element(screen.getByRole('heading', { name: 'Small' })).not.toBeInTheDocument();
+    await expect.element(screen.getByRole('heading', { name: 'Huge' })).not.toBeInTheDocument();
+    await screen.getByRole('button', { name: isMac() ? 'Reveal in Finder' : 'Reveal in File Explorer' }).click();
+    expect(fakeRevealed()).toEqual([path]);
+    await setFakeFile(path, '# Smaller');
+    await expect.element(screen.getByRole('heading', { name: 'Smaller' })).toBeVisible();
+    await expect.element(screen.getByText(/too large to show/)).not.toBeInTheDocument();
+});
+
 test('VIEW-7.5 a file that can’t be read says why and offers Retry', async () => {
     installFakeCore({ files: { [path]: '# Readable' }, startupPaths: [path] });
     setFakeUnreadable(path, 'locked');

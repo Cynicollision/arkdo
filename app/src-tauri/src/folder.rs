@@ -20,7 +20,7 @@ use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use notify_debouncer_full::{Config, DebounceEventResult, Debouncer, NoCache, new_debouncer_opt};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
@@ -168,8 +168,10 @@ fn scan_on(
     (end, documents)
 }
 
-/// `path` as found in the folder at `root`.
+/// `path` as found in the folder at `root`, or nothing if its path isn't valid Unicode, which the window can't be
+/// sent or name back. Such a document is left out of the tree.
 fn found(root: &Path, path: &Path) -> Option<Found> {
+    path.to_str()?;
     Some(Found {
         path: path.to_path_buf(),
         parts: parts(root, path)?,
@@ -218,6 +220,7 @@ impl Root {
     /// A document found at a path the system reported, with its path under the folder as given, so it's the path
     /// the window opens and compares its tabs with.
     fn found(&self, path: &Path) -> Option<Found> {
+        path.to_str()?;
         let parts = self.parts(path)?;
         Some(Found {
             path: parts.iter().fold(self.given.clone(), |path, name| path.join(name)),
@@ -288,40 +291,78 @@ impl Known {
         self.documents.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// Notes what changed, and adds to it the documents known to be directly in `touched`, the folders something
-    /// changed in, that are no longer there.
-    fn settle(&self, root: &Root, touched: &BTreeSet<Vec<String>>, changes: &mut Changes) {
+    /// Notes what changed, and adds to it what's known to be directly in `touched`, the folders something changed in,
+    /// and is no longer there: a document, or a folder with everything known under it, which a rename reported by its
+    /// new name alone leaves behind.
+    fn settle(&self, root: &Root, touched: &BTreeSet<Vec<String>>, changes: &mut Changes, listed: &mut Listed) {
         let mut known = self.lock();
         for removed in &changes.removed {
             known.retain(|parts| !parts.starts_with(removed));
         }
         known.extend(changes.added.iter().map(|found| found.parts.clone()));
-        let gone: Vec<Vec<String>> = touched
+        // Each document or folder directly in a touched folder that something known is in or under.
+        let inside: BTreeSet<Vec<String>> = touched
             .iter()
             .flat_map(|folder| {
                 known
                     .range(folder.clone()..)
                     .take_while(move |parts| parts.starts_with(folder))
-                    .filter(move |parts| parts.len() == folder.len() + 1)
+                    .filter(move |parts| parts.len() > folder.len())
+                    .map(move |parts| parts[..=folder.len()].to_vec())
             })
-            .filter(|parts| {
-                let path = parts.iter().fold(root.given.clone(), |path, name| path.join(name));
-                matches!(path.symlink_metadata(), Err(error) if error.kind() == std::io::ErrorKind::NotFound)
-            })
-            .cloned()
             .collect();
+        let mut gone: Vec<Vec<String>> = Vec::new();
+        for parts in inside {
+            // A folder already gone takes what's under it, which comes after it in order.
+            if gone.iter().any(|above| parts.starts_with(above)) {
+                continue;
+            }
+            let path = parts.iter().fold(root.given.clone(), |path, name| path.join(name));
+            if matches!(here(&path, parts.len(), listed), Err(error) if error.kind() == std::io::ErrorKind::NotFound) {
+                gone.push(parts);
+            }
+        }
         for parts in gone {
-            known.remove(&parts);
+            known.retain(|known| !known.starts_with(&parts));
             changes.removed.push(parts);
         }
     }
 }
 
+/// The names in each folder listed so far, for [`here`], so a burst of changes in one folder lists it once. `None`
+/// for a folder that couldn't be listed.
+type Listed = BTreeMap<PathBuf, Option<BTreeSet<OsString>>>;
+
+/// What's at a path the system reported, `depth` names below the open folder, which is there only if each of those
+/// names is there as written. Windows and the Mac find a name in any case, so after a rename that changes only case,
+/// the old name would still look as if it were there, and so would anything under a folder's old name (TREE-1.5).
+/// The open folder's own path isn't checked, so a folder opened in another case than the disk's still works.
+fn here(path: &Path, depth: usize, listed: &mut Listed) -> std::io::Result<std::fs::Metadata> {
+    let meta = path.symlink_metadata()?;
+    if cfg!(any(target_os = "windows", target_os = "macos")) {
+        for inside in path.ancestors().take(depth) {
+            let (Some(parent), Some(name)) = (inside.parent(), inside.file_name()) else {
+                continue;
+            };
+            let names = listed.entry(parent.to_path_buf()).or_insert_with(|| {
+                std::fs::read_dir(parent)
+                    .ok()
+                    .map(|entries| entries.filter_map(|entry| Some(entry.ok()?.file_name())).collect())
+            });
+            // A folder that can't be listed just now leaves the name as the system found it.
+            if names.as_ref().is_some_and(|names| !names.contains(name)) {
+                return Err(std::io::ErrorKind::NotFound.into());
+            }
+        }
+    }
+    Ok(meta)
+}
+
 /// What the changes to these paths in the folder amount to, by what's at each path now. Each path comes with whether
 /// its change can bring a folder there (created, moved or renamed in), which is walked for its documents; a folder
 /// whose contents merely changed isn't, since the change inside it is reported on its own. A folder inside one walked
-/// in the same batch isn't walked again. `closed` stops the walks, when the folder is closed or replaced. The
-/// documents `known` to be in a folder something changed in, and no longer there, are removed too.
+/// in the same batch isn't walked again. `closed` stops the walks, when the folder is closed or replaced. What's
+/// `known` to be directly in a folder something changed in, and is no longer there, is removed too.
 pub fn changes(
     root: &Root,
     paths: impl IntoIterator<Item = (PathBuf, bool)>,
@@ -345,6 +386,7 @@ pub fn changes(
         }
     }
     let mut walked: Vec<PathBuf> = Vec::new();
+    let mut listed = Listed::new();
     for (path, arrives) in arrived {
         if closed.load(Ordering::Relaxed) {
             break;
@@ -356,7 +398,7 @@ pub fn changes(
         if walked.iter().any(|folder| path.starts_with(folder)) {
             continue;
         }
-        match path.symlink_metadata() {
+        match here(&path, names.len(), &mut listed) {
             Ok(meta) if meta.is_dir() => {
                 if !arrives {
                     continue;
@@ -385,7 +427,7 @@ pub fn changes(
     }
     touched.retain(|folder| !folder.iter().any(|name| is_skipped(OsStr::new(name))));
     if !closed.load(Ordering::Relaxed) {
-        known.settle(root, &touched, &mut result);
+        known.settle(root, &touched, &mut result, &mut listed);
     }
     result
 }
@@ -703,6 +745,167 @@ mod tests {
             )
             .is_empty()
         );
+    }
+
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    #[test]
+    fn tree_1_5_a_rename_that_changes_only_case_keeps_only_the_new_name() {
+        let dir = tempfile::tempdir().expect("dir");
+        let root = dir.path();
+        write(root, "readme.md");
+        write(root, "Docs/a.md");
+        let known = Known::default();
+        known.add(&[
+            found(root, &root.join("readme.md")).expect("inside"),
+            found(root, &root.join("Docs/a.md")).expect("inside"),
+        ]);
+        fs::rename(root.join("readme.md"), root.join("README.md")).expect("rename");
+        fs::rename(root.join("Docs"), root.join("docs")).expect("rename");
+        let changed = changes(
+            &Root::new(root),
+            [
+                (root.join("readme.md"), true),
+                (root.join("README.md"), true),
+                (root.join("Docs"), true),
+                (root.join("docs"), true),
+            ],
+            &AtomicBool::new(false),
+            &known,
+        );
+        let added: Vec<String> = changed.added.iter().map(|found| found.parts.join("/")).collect();
+        assert_eq!(added, ["README.md", "docs/a.md"]);
+        let mut removed: Vec<String> = changed.removed.iter().map(|parts| parts.join("/")).collect();
+        removed.sort();
+        assert_eq!(removed, ["Docs", "readme.md"]);
+        // A system that reports only the new name has the old one found gone all the same.
+        fs::rename(root.join("README.md"), root.join("Readme.md")).expect("rename");
+        let changed = changes(
+            &Root::new(root),
+            [(root.join("Readme.md"), true)],
+            &AtomicBool::new(false),
+            &known,
+        );
+        assert_eq!(changed.removed, vec![vec!["README.md".to_string()]]);
+        // A change under a folder's old name, reported with its rename, isn't added under that name.
+        fs::rename(root.join("docs"), root.join("DOCS")).expect("rename");
+        let changed = changes(
+            &Root::new(root),
+            [
+                (root.join("docs"), true),
+                (root.join("DOCS"), true),
+                (root.join("docs/a.md"), false),
+            ],
+            &AtomicBool::new(false),
+            &known,
+        );
+        let added: Vec<String> = changed.added.iter().map(|found| found.parts.join("/")).collect();
+        assert_eq!(added, ["DOCS/a.md"]);
+        let removed: Vec<String> = changed.removed.iter().map(|parts| parts.join("/")).collect();
+        assert_eq!(removed, ["docs", "docs/a.md"]);
+        // A folder renamed and reported by its new name alone has its old name found gone, with what's under it.
+        fs::rename(root.join("DOCS"), root.join("Docs")).expect("rename");
+        let changed = changes(
+            &Root::new(root),
+            [(root.join("Docs"), true)],
+            &AtomicBool::new(false),
+            &known,
+        );
+        let added: Vec<String> = changed.added.iter().map(|found| found.parts.join("/")).collect();
+        assert_eq!(added, ["Docs/a.md"]);
+        assert_eq!(changed.removed, vec![vec!["DOCS".to_string()]]);
+    }
+
+    #[test]
+    fn file_6_4_a_folder_renamed_and_reported_by_its_new_name_alone_leaves_nothing_behind() {
+        let dir = tempfile::tempdir().expect("dir");
+        let root = dir.path();
+        write(root, "old/deep/a.md");
+        let known = Known::default();
+        known.add(&[found(root, &root.join("old/deep/a.md")).expect("inside")]);
+        fs::rename(root.join("old"), root.join("new")).expect("rename");
+        let changed = changes(
+            &Root::new(root),
+            [(root.join("new"), true)],
+            &AtomicBool::new(false),
+            &known,
+        );
+        let added: Vec<String> = changed.added.iter().map(|found| found.parts.join("/")).collect();
+        assert_eq!(added, ["new/deep/a.md"]);
+        assert_eq!(changed.removed, vec![vec!["old".to_string()]]);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_document_whose_name_isnt_valid_unicode_is_left_out() {
+        use std::os::windows::ffi::OsStringExt;
+        let dir = tempfile::tempdir().expect("dir");
+        write(dir.path(), "a.md");
+        // A lone surrogate, which NTFS allows in a name and Unicode doesn't.
+        let name: Vec<u16> = [0xD800].into_iter().chain("b.md".encode_utf16()).collect();
+        let odd = dir.path().join(OsString::from_wide(&name));
+        fs::write(&odd, "# x").expect("write");
+        assert_eq!(walked(dir.path(), FOLDER_LIMIT).1, vec!["a.md".to_string()]);
+        let changed = changes(
+            &Root::new(dir.path()),
+            [(odd, true)],
+            &AtomicBool::new(false),
+            &Known::default(),
+        );
+        assert!(changed.is_empty());
+    }
+
+    #[test]
+    fn file_5_5_a_folder_that_cant_be_read_is_skipped() {
+        let dir = tempfile::tempdir().expect("dir");
+        write(dir.path(), "a.md");
+        write(dir.path(), "private/b.md");
+        let private = dir.path().join("private");
+        let shut = Shut::new(&private);
+        assert!(fs::read_dir(&private).is_err(), "the folder can still be read");
+        assert_eq!(
+            walked(dir.path(), FOLDER_LIMIT),
+            (ScanEnd::Complete, vec!["a.md".to_string()])
+        );
+        drop(shut);
+    }
+
+    /// A folder that can't be read until this is dropped: on Windows by denying everyone the right to list it,
+    /// elsewhere by taking away every permission.
+    struct Shut(PathBuf);
+
+    impl Shut {
+        fn new(path: &Path) -> Shut {
+            #[cfg(windows)]
+            {
+                let denied = std::process::Command::new("icacls")
+                    .arg(path)
+                    .args(["/deny", "*S-1-1-0:(RD)"])
+                    .output()
+                    .expect("icacls runs");
+                assert!(denied.status.success(), "icacls /deny: {denied:?}");
+            }
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                fs::set_permissions(path, fs::Permissions::from_mode(0o000)).expect("take away permission");
+            }
+            Shut(path.to_path_buf())
+        }
+    }
+
+    impl Drop for Shut {
+        fn drop(&mut self) {
+            #[cfg(windows)]
+            let _ = std::process::Command::new("icacls")
+                .arg(&self.0)
+                .args(["/remove:d", "*S-1-1-0"])
+                .output();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = fs::set_permissions(&self.0, fs::Permissions::from_mode(0o755));
+            }
+        }
     }
 
     #[cfg(any(target_os = "windows", target_os = "macos"))]

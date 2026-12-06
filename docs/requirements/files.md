@@ -45,7 +45,7 @@ How documents and folders get into Arkdo: double-clicking, the command line, the
 | FILE-5.1 | A folder shall be scanned in the background, with the tree filling in as files are found and a **Scanning… 1,240 files** line in the sidebar with a **Stop** button. | Implemented |
 | FILE-5.2 | **Stop** shall keep what's been found, mark the tree as incomplete, and offer **Rescan** in the sidebar's header menu. | Implemented |
 | FILE-5.3 | Opening a drive's root (`C:\`) or the user's home folder shall ask first: **This folder may contain a very large number of files.** with **Open Anyway** and **Cancel**. | Implemented |
-| FILE-5.4 | A scan shall stop by itself after visiting 20,000 folders (owner, 2026-12-03, to be tuned on the owner's biggest folder in M02), keeping what it found and saying it stopped. | Implemented |
+| FILE-5.4 | A scan shall stop by itself after visiting 20,000 folders (owner, 2026-12-03, kept untuned 2026-12-05), keeping what it found and saying it stopped. | Implemented |
 | FILE-5.5 | Folders the user can't read shall be skipped without an error dialog. Symbolic links and junctions shall not be followed. | Implemented |
 
 ## FILE-6 It watches for changes
@@ -69,6 +69,7 @@ How documents and folders get into Arkdo: double-clicking, the command line, the
 
 - **A folder whose system takes the watch but never reports changes** (some network shares) isn't checked every 2 seconds, since only a watch the system refuses is noticed (FILE-6.6). **Rescan** brings its tree up to date (M01 T7b).
 - **On Windows, the folders above an open document or the open folder can't be moved or renamed** while it's open: Windows refuses to move a folder while a folder inside it is watched, and says it's in use. The document's own folder can be (FILE-6.3).
+- **A document or folder whose name isn't valid Unicode**, which Windows allows, isn't shown in the tree or opened from the command line or a dialog, since the window can't be sent its path.
 - **A folder checked every 2 seconds** (FILE-6.6) is checked only once its walk has reached every folder: one whose walk was stopped (FILE-5.2), or that's past the 20,000-folder limit (FILE-5.4), shows no changes until a **Rescan**.
 
 ## Notes

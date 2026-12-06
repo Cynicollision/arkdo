@@ -7,6 +7,7 @@
     import { untrack } from 'svelte';
     import Bar from '../lib/Bar.svelte';
     import type { WebImages, Width } from '../lib/core.ts';
+    import { isMac } from '../lib/shortcuts.ts';
     import type { OpenDocument, Reader } from '../lib/window-state.svelte.ts';
     import { ID_PREFIX, linkAddress, linkTarget, type Target } from './addresses.ts';
     import DiagramView from './DiagramView.svelte';
@@ -24,6 +25,7 @@
         onfollow,
         onheading,
         onwebimages,
+        onreveal,
         zoom,
         width,
         theme,
@@ -55,6 +57,8 @@
         onheading: (id: string | undefined) => void;
         /** **Always Load** or **Don't Ask Again** in the web images bar (VIEW-4.4). */
         onwebimages: (value: WebImages) => void;
+        /** **Reveal in File Explorer** (**Reveal in Finder** on the Mac), for a file too large to show (VIEW-7.6). */
+        onreveal: () => void;
     } = $props();
 
     let scroller = $state<HTMLElement>();
@@ -243,6 +247,11 @@
         });
     }
 
+    /** A size in bytes as megabytes, to one decimal place. */
+    function megabytes(size: number): string {
+        return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+    }
+
     function follow(href: string): void {
         const target = linkTarget(href, open.path);
         if (target.kind === 'heading') onheading(target.id);
@@ -272,6 +281,12 @@
         />
     {:else if open.shown?.kind === 'plain' && open.shown.reason === 'failed'}
         <Bar kind="danger" message={`This document couldn't be rendered: ${open.shown.error}`} />
+    {:else if open.shown?.kind === 'tooLarge'}
+        <Bar
+            kind="info"
+            message={`This file is too large to show (${megabytes(open.shown.size)}).`}
+            actions={[{ label: isMac() ? 'Reveal in Finder' : 'Reveal in File Explorer', run: onreveal }]}
+        />
     {/if}
     {#if open.asksAboutWebImages}
         <Bar

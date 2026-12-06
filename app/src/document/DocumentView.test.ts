@@ -58,6 +58,7 @@ async function show(
         // The window adds the heading to its history, then asks the document to scroll there (TAB-5.2).
         onheading: (id: string | undefined) => open.goToHeading(id),
         onwebimages: (value: WebImages) => chosen.push(value),
+        onreveal: () => undefined,
         onhover: (address: string | undefined) => hovered.push(address),
         oncontextmenu: (menu: Menu) => menus.push(menu),
     };
@@ -720,6 +721,7 @@ test('TAB-1.3 until the document is first shown, the view says the reader is at 
         onfollow: () => undefined,
         onheading: () => undefined,
         onwebimages: () => undefined,
+        onreveal: () => undefined,
         onhover: () => undefined,
         oncontextmenu: () => undefined,
     });

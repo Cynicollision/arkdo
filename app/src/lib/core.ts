@@ -23,12 +23,17 @@ export interface DocumentText {
     text: string;
     /** The file's size on disk, in bytes. */
     size: number;
-    /** The file isn't UTF-8 (or UTF-16 with a byte-order mark), so some characters were replaced (VIEW-7.2). */
+    /** The file isn't UTF-8 (or UTF-16 with a byte-order mark), so some characters may be wrong (VIEW-7.2). */
     notUtf8: boolean;
 }
 
 /** Why a document couldn't be read. */
-export type ReadError = { kind: 'notMarkdown' } | { kind: 'notFound' } | { kind: 'unreadable'; message: string };
+export type ReadError =
+    | { kind: 'notMarkdown' }
+    | { kind: 'notFound' }
+    | { kind: 'unreadable'; message: string }
+    /** The file is over 10 MB, so it wasn't read (VIEW-7.6). Its size is in bytes. */
+    | { kind: 'tooLarge'; size: number };
 
 /**
  * Reads a document. With `reload`, a file caught mid-save is read again for up to a second (VIEW-5.5).

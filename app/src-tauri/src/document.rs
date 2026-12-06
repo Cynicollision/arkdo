@@ -1,9 +1,9 @@
 //! Reading a document: its bytes from disk, decoded as text (VIEW-7.1, VIEW-7.2), retried while it's caught mid-save
-//! (VIEW-5.5). Nothing here writes (APP-5.4).
+//! (VIEW-5.5), and never more than [`READ_LIMIT`] of them (VIEW-7.6). Nothing here writes (APP-5.4).
 
 use serde::Serialize;
 use std::fs;
-use std::io;
+use std::io::{self, Read};
 use std::path::Path;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -30,7 +30,14 @@ pub enum ReadError {
     NotFound,
     /// The file is there but couldn't be read, such as for want of permission or being locked (VIEW-7.5).
     Unreadable { message: String },
+    /// The file is over [`READ_LIMIT`], so it isn't read (VIEW-7.6). `size` is its size in bytes, as far as it was
+    /// read or as the system gives it.
+    TooLarge { size: u64 },
 }
+
+/// The largest file read, in bytes: anything larger could hold up the window or run out its memory (VIEW-7.6, owner,
+/// 2026-12-05).
+pub const READ_LIMIT: u64 = 10 * 1024 * 1024;
 
 /// Whether a path names a document: a file ending in `.md` or `.markdown`, in any case (FILE-1.5).
 pub fn is_markdown(path: &Path) -> bool {
@@ -45,21 +52,28 @@ const RETRY_EVERY: Duration = Duration::from_millis(100);
 
 /// Reads and decodes a document.
 ///
-/// A read that fails for any reason but the file being gone is retried for up to a second, since an editor may hold
-/// it locked while saving. With `reload`, an empty file is retried too, since many editors empty a file before
-/// writing it (VIEW-5.5). On first opening a file, empty means empty (VIEW-7.3).
+/// A read is retried every [`RETRY_EVERY`] for up to [`RETRY_FOR`] while the file looks caught mid-save (VIEW-5.5):
+/// when it can't be read for any reason but its being gone, since an editor may hold it locked while saving; when it
+/// changed while it was read, so what was read may be half of it; and, with `reload`, when it's empty, since many
+/// editors empty a file before writing it. On first opening a file, empty means empty (VIEW-7.3). After that, the
+/// last attempt is what's shown.
 pub fn read_document(path: &Path, reload: bool) -> Result<Document, ReadError> {
     if !is_markdown(path) {
         return Err(ReadError::NotMarkdown);
     }
     let started = Instant::now();
     loop {
-        let attempt = read_once(path);
-        let worth_retrying = match &attempt {
-            Ok(document) => reload && document.size == 0,
-            Err(ReadError::Unreadable { .. }) => true,
-            Err(_) => false,
+        let (attempt, changing) = match read_once(path) {
+            Ok(Attempt::Settled(document)) => (Ok(document), false),
+            Ok(Attempt::Changing(document)) => (Ok(document), true),
+            Err(error) => (Err(error), false),
         };
+        let worth_retrying = changing
+            || match &attempt {
+                Ok(document) => reload && document.size == 0,
+                Err(ReadError::Unreadable { .. }) => true,
+                Err(_) => false,
+            };
         if !worth_retrying || started.elapsed() >= RETRY_FOR {
             return attempt;
         }
@@ -67,33 +81,99 @@ pub fn read_document(path: &Path, reload: bool) -> Result<Document, ReadError> {
     }
 }
 
-fn read_once(path: &Path) -> Result<Document, ReadError> {
+/// A file as read: unchanged while it was read, or changing, so what was read may be part of one version and part of
+/// another.
+enum Attempt {
+    Settled(Document),
+    Changing(Document),
+}
+
+fn read_once(path: &Path) -> Result<Attempt, ReadError> {
+    // On Windows a folder can't be opened as a file, which would look like a file that can't be read.
     if path.is_dir() {
         return Err(ReadError::NotFound);
     }
-    let bytes = fs::read(path).map_err(|error| match error.kind() {
+    let unreadable = |error: io::Error| match error.kind() {
         io::ErrorKind::NotFound => ReadError::NotFound,
         _ => ReadError::Unreadable {
             message: error.to_string(),
         },
-    })?;
+    };
+    let mut file = fs::File::open(path).map_err(unreadable)?;
+    let before = file.metadata().map_err(unreadable)?;
+    if before.len() > READ_LIMIT {
+        return Err(ReadError::TooLarge { size: before.len() });
+    }
+    // A file that grows past the limit while it's read stops being read there.
+    let mut bytes = Vec::with_capacity(usize::try_from(before.len()).unwrap_or(0));
+    file.by_ref()
+        .take(READ_LIMIT + 1)
+        .read_to_end(&mut bytes)
+        .map_err(unreadable)?;
     let size = bytes.len() as u64;
+    if size > READ_LIMIT {
+        let size = file.metadata().map_or(size, |after| after.len().max(size));
+        return Err(ReadError::TooLarge { size });
+    }
+    let settled = unchanged(&before, fs::metadata(path).ok().as_ref(), size);
     let (text, not_utf8) = decode(&bytes);
-    Ok(Document { text, size, not_utf8 })
+    let document = Document { text, size, not_utf8 };
+    Ok(if settled {
+        Attempt::Settled(document)
+    } else {
+        Attempt::Changing(document)
+    })
+}
+
+/// Whether a file was unchanged while `read` bytes of it were read: `after`, the file at its path once they were, is
+/// still there, with the size and time of change it had `before`, and all of it was read. A save that replaces the
+/// file, writes to it or empties it while it's read changes one of them.
+fn unchanged(before: &fs::Metadata, after: Option<&fs::Metadata>, read: u64) -> bool {
+    after.is_some_and(|after| {
+        read == before.len() && after.len() == before.len() && after.modified().ok() == before.modified().ok()
+    })
 }
 
 /// Decodes a file's bytes: UTF-8 with or without a byte-order mark, or UTF-16 with one (VIEW-7.1). Bytes that aren't
-/// valid in the encoding are replaced, and the result says so (VIEW-7.2). A file without a byte-order mark that isn't
-/// UTF-8 is read as UTF-8 that way.
+/// valid in the encoding are replaced, and the result says so (VIEW-7.2).
+///
+/// Anything else says it isn't UTF-8 too, decoded as well as can be told: UTF-32 with a byte-order mark as UTF-32;
+/// and a file with NULs in it, which text in UTF-8 never has, as UTF-16 without a byte-order mark when nearly all of
+/// them fall on one side of each pair of bytes, as ASCII's do, and there are enough of them, and otherwise as UTF-8. A file without a byte-order
+/// mark that isn't UTF-8 is read as UTF-8 that way.
 pub fn decode(bytes: &[u8]) -> (String, bool) {
     if let Some(rest) = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
         return decode_utf8(rest);
+    }
+    // UTF-32's little-endian mark starts like UTF-16's, so it's looked for first.
+    if let Some(rest) = bytes.strip_prefix(&[0xFF, 0xFE, 0x00, 0x00]) {
+        return (decode_utf32(rest, u32::from_le_bytes), true);
+    }
+    if let Some(rest) = bytes.strip_prefix(&[0x00, 0x00, 0xFE, 0xFF]) {
+        return (decode_utf32(rest, u32::from_be_bytes), true);
     }
     if let Some(rest) = bytes.strip_prefix(&[0xFF, 0xFE]) {
         return decode_utf16(rest, u16::from_le_bytes);
     }
     if let Some(rest) = bytes.strip_prefix(&[0xFE, 0xFF]) {
         return decode_utf16(rest, u16::from_be_bytes);
+    }
+    let nuls = bytes.iter().filter(|byte| **byte == 0).count();
+    if nuls > 0 {
+        // In UTF-16 little-endian, ASCII's NULs are the second byte of each pair; in big-endian, the first.
+        let second = bytes.iter().skip(1).step_by(2).filter(|byte| **byte == 0).count();
+        let first = nuls - second;
+        // Text in UTF-16 has an even number of bytes, and Markdown is mostly ASCII, so at least a quarter of its
+        // pairs have a NUL on that side; a stray NUL in UTF-8 has neither.
+        let utf16 = |side: usize| bytes.len().is_multiple_of(2) && side * 8 >= bytes.len() && side * 10 >= nuls * 9;
+        let text = if utf16(second) {
+            decode_utf16(bytes, u16::from_le_bytes).0
+        } else if utf16(first) {
+            decode_utf16(bytes, u16::from_be_bytes).0
+        } else {
+            decode_utf8(bytes).0
+        };
+        return (text, true);
     }
     decode_utf8(bytes)
 }
@@ -103,6 +183,18 @@ fn decode_utf8(bytes: &[u8]) -> (String, bool) {
         Ok(text) => (text.to_owned(), false),
         Err(_) => (String::from_utf8_lossy(bytes).into_owned(), true),
     }
+}
+
+fn decode_utf32(bytes: &[u8], unit: fn([u8; 4]) -> u32) -> String {
+    let (units, odd) = bytes.as_chunks::<4>();
+    let mut text: String = units
+        .iter()
+        .map(|four| char::from_u32(unit(*four)).unwrap_or(char::REPLACEMENT_CHARACTER))
+        .collect();
+    if !odd.is_empty() {
+        text.push(char::REPLACEMENT_CHARACTER);
+    }
+    text
 }
 
 fn decode_utf16(bytes: &[u8], unit: fn([u8; 2]) -> u16) -> (String, bool) {
@@ -184,6 +276,148 @@ mod tests {
             ("\u{FFFD}A".to_owned(), true)
         );
         assert_eq!(decode(&[0xFF, 0xFE, 0x41, 0x00, 0x42]), ("A\u{FFFD}".to_owned(), true));
+    }
+
+    #[test]
+    fn view_7_2_says_so_for_utf16_without_a_bom() {
+        let text = "# Café\r\nnaïve";
+        let le: Vec<u8> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        let be: Vec<u8> = text.encode_utf16().flat_map(u16::to_be_bytes).collect();
+        assert_eq!(decode(&le), (text.to_owned(), true));
+        assert_eq!(decode(&be), (text.to_owned(), true));
+    }
+
+    #[test]
+    fn view_7_2_says_so_for_utf32_with_a_bom() {
+        let text = "# Café 😀";
+        let le: Vec<u8> = [0xFF, 0xFE, 0, 0]
+            .into_iter()
+            .chain(text.chars().flat_map(|c| u32::from(c).to_le_bytes()))
+            .collect();
+        let be: Vec<u8> = [0, 0, 0xFE, 0xFF]
+            .into_iter()
+            .chain(text.chars().flat_map(|c| u32::from(c).to_be_bytes()))
+            .collect();
+        assert_eq!(decode(&le), (text.to_owned(), true));
+        assert_eq!(decode(&be), (text.to_owned(), true));
+        // A value past what a character can be, then a stray byte at the end.
+        assert_eq!(
+            decode(&[0xFF, 0xFE, 0, 0, 0, 0, 0x11, 0, 0x41]),
+            ("\u{FFFD}\u{FFFD}".to_owned(), true)
+        );
+    }
+
+    #[test]
+    fn view_7_2_says_so_for_utf8_with_nuls_in_it() {
+        assert_eq!(decode(b"a\0b\0\0c"), ("a\0b\0\0c".to_owned(), true));
+        // One stray NUL, on either side of a pair of bytes, in a file of even length.
+        assert_eq!(decode(b"# Hello\0 world"), ("# Hello\0 world".to_owned(), true));
+        assert_eq!(decode(b"# Hi\0 world!"), ("# Hi\0 world!".to_owned(), true));
+    }
+
+    #[test]
+    fn view_7_6_a_file_over_the_limit_isnt_read() {
+        let dir = temp_dir();
+        let path = dir.path().join("huge.md");
+        let file = fs::File::create(&path).expect("create");
+        file.set_len(READ_LIMIT + 1).expect("set the size");
+        drop(file);
+        let started = Instant::now();
+        assert_eq!(
+            read_document(&path, true),
+            Err(ReadError::TooLarge { size: READ_LIMIT + 1 })
+        );
+        assert!(started.elapsed() < RETRY_FOR);
+    }
+
+    #[test]
+    fn view_7_6_a_file_at_the_limit_is_read() {
+        let dir = temp_dir();
+        let path = dir.path().join("large.md");
+        fs::write(&path, "a".repeat(usize::try_from(READ_LIMIT).expect("fits"))).expect("write");
+        assert_eq!(read_document(&path, false).expect("read").size, READ_LIMIT);
+    }
+
+    #[test]
+    fn view_5_5_a_file_that_changed_while_it_was_read_is_read_again() {
+        let dir = temp_dir();
+        let path = dir.path().join("saving.md");
+        fs::write(&path, "# Half").expect("write");
+        let before = fs::metadata(&path).expect("metadata");
+        assert!(unchanged(&before, Some(&before), 6));
+        // Part of it read; then written to; then the same size but changed since; then gone.
+        assert!(!unchanged(&before, Some(&before), 3));
+        fs::write(&path, "# Half saved").expect("write");
+        assert!(!unchanged(&before, Some(&fs::metadata(&path).expect("metadata")), 6));
+        fs::write(&path, "# Done").expect("write");
+        let file = fs::File::options().write(true).open(&path).expect("open");
+        file.set_modified(before.modified().expect("a time") + Duration::from_secs(5))
+            .expect("set the time");
+        assert!(!unchanged(&before, Some(&file.metadata().expect("metadata")), 6));
+        assert!(!unchanged(&before, None, 6));
+    }
+
+    #[test]
+    fn view_5_5_view_7_5_a_file_that_stays_unreadable_is_retried_then_reported() {
+        let dir = temp_dir();
+        let path = dir.path().join("locked.md");
+        fs::write(&path, "# Locked").expect("write");
+        let locked = lock(&path);
+        let started = Instant::now();
+        assert!(matches!(read_document(&path, true), Err(ReadError::Unreadable { .. })));
+        assert!(started.elapsed() >= RETRY_FOR);
+        drop(locked);
+    }
+
+    #[test]
+    fn view_5_5_a_file_readable_again_within_a_second_is_read() {
+        let dir = temp_dir();
+        let path = dir.path().join("locked.md");
+        fs::write(&path, "# Saved").expect("write");
+        let locked = lock(&path);
+        let unlocker = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(250));
+            drop(locked);
+        });
+        let document = read_document(&path, true).expect("read");
+        unlocker.join().expect("unlocker");
+        assert_eq!(document.text, "# Saved");
+    }
+
+    /// Makes a file unreadable until what's returned is dropped: on Windows by holding it open with no sharing, as an
+    /// editor saving it may; elsewhere by taking away permission to read it.
+    fn lock(path: &Path) -> Locked {
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            Locked(
+                fs::File::options()
+                    .read(true)
+                    .share_mode(0)
+                    .open(path)
+                    .expect("open with no sharing"),
+            )
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(path, fs::Permissions::from_mode(0o000)).expect("take away permission");
+            Locked(path.to_path_buf())
+        }
+    }
+
+    #[cfg(windows)]
+    struct Locked(#[allow(dead_code, reason = "held only to keep the file locked")] fs::File);
+
+    #[cfg(unix)]
+    struct Locked(std::path::PathBuf);
+
+    #[cfg(unix)]
+    impl Drop for Locked {
+        fn drop(&mut self) {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = fs::set_permissions(&self.0, fs::Permissions::from_mode(0o644));
+        }
     }
 
     #[test]
