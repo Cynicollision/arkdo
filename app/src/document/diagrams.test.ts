@@ -90,6 +90,70 @@ test('DIAG-1.7 an address can’t hide in a shorthand that uses var(), whose par
     expect(svg.querySelector('rect')?.getAttribute('style') ?? '').not.toMatch(/example\.com|\\/);
 });
 
+test('DIAG-1.7 APP-5.3 a drawing loses every element that loads, runs or navigates, and keeps its labels', () => {
+    const svg = cleaned(
+        '<svg>' +
+            '<script>window.ran = true</script>' +
+            '<a href="#x"><set attributeName="href" to="https://example.com/"/><text>Set</text></a>' +
+            '<a href="#y"><animate attributeName="href" values="https://example.com/"/><text>Animated</text></a>' +
+            '<rect><animateTransform attributeName="transform"/><animateMotion dur="1s"/><discard/></rect>' +
+            '<foreignObject><div xmlns="http://www.w3.org/1999/xhtml"><span>Label</span>' +
+            '<meta http-equiv="refresh" content="0; url=https://example.com/">' +
+            '<iframe srcdoc="&lt;script&gt;parent.ran = true&lt;/script&gt;"></iframe>' +
+            '<object data="https://example.com/a.svg"></object><embed src="https://example.com/b.svg">' +
+            '<link rel="stylesheet" href="https://example.com/c.css"><base href="https://example.com/">' +
+            '<form action="https://example.com/"><input name="a"><button>Go</button></form>' +
+            '<video poster="https://example.com/d.png"><source src="https://example.com/e.mp4"></video>' +
+            '</div></foreignObject>' +
+            '</svg>',
+    );
+    for (const name of [
+        'meta',
+        'script',
+        'set',
+        'animate',
+        'animateTransform',
+        'animateMotion',
+        'discard',
+        'iframe',
+        'object',
+        'embed',
+        'link',
+        'base',
+        'form',
+        'input',
+        'button',
+        'video',
+        'source',
+    ]) {
+        expect(
+            [...svg.querySelectorAll('*')].filter((element) => element.localName === name),
+            name,
+        ).toEqual([]);
+    }
+    expect(svg.querySelector('span')?.textContent).toBe('Label');
+    expect([...svg.querySelectorAll('a')].map((link) => link.getAttribute('href'))).toEqual(['#x', '#y']);
+    expect(svg.querySelector('svg')?.textContent).toContain('Animated');
+});
+
+test('DIAG-1.7 a stylesheet can’t write its own end and let elements in after it', () => {
+    const escaped = '\\3c /style\\3e \\3c img src=https://example.com/a.png\\3e ';
+    const svg =
+        '<svg><style>.a { fill: red; } .b::after { content: "' +
+        escaped +
+        '"; }</style>' +
+        '<foreignObject><div xmlns="http://www.w3.org/1999/xhtml"><style>a::after { content: "' +
+        escaped +
+        '"; }</style><span>Label</span></div></foreignObject></svg>';
+    const once = withoutWebAddresses(svg);
+    // Put in the page as the document view puts it, the cleaned drawing is read again.
+    const again = cleaned(once);
+    expect(again.querySelector('img')).toBeNull();
+    expect(again.querySelectorAll('style')).toHaveLength(2);
+    expect(again.querySelector('span')?.textContent).toBe('Label');
+    for (const style of again.querySelectorAll('style')) expect(style.textContent).not.toContain('<');
+});
+
 test('APP-5.5 a drawing’s xlink:href link becomes a plain href, which the document view follows', () => {
     const svg = cleaned(
         '<svg xmlns:xlink="http://www.w3.org/1999/xlink">' +

@@ -10,6 +10,7 @@ mod menu;
 mod paths;
 mod session;
 mod settings;
+mod shares;
 mod storage;
 mod watch;
 
@@ -17,6 +18,7 @@ mod watch;
 mod command_tests;
 
 use serde::Serialize;
+use std::path::PathBuf;
 use std::sync::Mutex;
 use tauri::webview::NewWindowResponse;
 use tauri::{Manager, WebviewWindowBuilder};
@@ -65,6 +67,7 @@ mod commands {
     use crate::paths::{self, InspectedPath};
     use crate::session::{self, LastSession, RecentList, Session};
     use crate::settings::{self, Settings, SettingsChange};
+    use crate::shares::{self, Shares};
     use crate::watch::{FileWatcher, watch_file};
     use serde::Serialize;
     use std::collections::HashMap;
@@ -219,16 +222,48 @@ mod commands {
         }
     }
 
+    /// Says what each path is. One on a computer the user opened nothing from is missing, unreached (APP-5.2).
     #[tauri::command]
-    pub async fn inspect_paths(paths: Vec<PathBuf>) -> Vec<InspectedPath> {
-        tauri::async_runtime::spawn_blocking(move || paths::inspect(&paths))
-            .await
-            .unwrap_or_default()
+    pub async fn inspect_paths<R: Runtime>(app: AppHandle<R>, paths: Vec<PathBuf>) -> Vec<InspectedPath> {
+        tauri::async_runtime::spawn_blocking(move || {
+            let shares = app.state::<Shares>();
+            paths
+                .into_iter()
+                .map(|path| {
+                    if shares.allows(&path) {
+                        paths::inspect(std::slice::from_ref(&path)).remove(0)
+                    } else {
+                        InspectedPath {
+                            path,
+                            kind: paths::PathKind::Missing,
+                        }
+                    }
+                })
+                .collect()
+        })
+        .await
+        .unwrap_or_default()
+    }
+
+    /// Fails for a path on a computer the user opened nothing from, so it isn't reached (APP-5.2).
+    fn allowed<R: Runtime>(app: &AppHandle<R>, path: &Path) -> Result<(), String> {
+        if app.state::<Shares>().allows(path) {
+            Ok(())
+        } else {
+            Err(shares::REFUSED.into())
+        }
     }
 
     /// Reads off the main thread, so a slow disk never holds up the window (APP-4.1).
     #[tauri::command]
-    pub async fn read_document(path: PathBuf, reload: bool) -> Result<Document, ReadError> {
+    pub async fn read_document<R: Runtime>(
+        app: AppHandle<R>,
+        path: PathBuf,
+        reload: bool,
+    ) -> Result<Document, ReadError> {
+        if let Err(message) = allowed(&app, &path) {
+            return Err(ReadError::Unreadable { message });
+        }
         tauri::async_runtime::spawn_blocking(move || document::read_document(&path, reload))
             .await
             .unwrap_or_else(|error| {
@@ -242,6 +277,7 @@ mod commands {
     /// share, say), so both happen off the main thread and outside the watchers' lock (APP-4.1).
     #[tauri::command]
     pub async fn watch_document<R: Runtime>(app: AppHandle<R>, path: String) -> Result<(), String> {
+        allowed(&app, Path::new(&path))?;
         tauri::async_runtime::spawn_blocking(move || {
             if lock(&app).contains_key(&path) {
                 return Ok(());
@@ -362,6 +398,15 @@ mod commands {
         window: Session,
         folder: Option<Session>,
     ) -> Result<(), String> {
+        // What's stored is trusted as opened by the user at the next start (`shares`), so only paths the core may
+        // reach now are stored.
+        let paths = [&window]
+            .into_iter()
+            .chain(folder.as_ref())
+            .flat_map(|session| session.folder.iter().chain(session.tabs.iter().map(|tab| &tab.path)));
+        for path in paths {
+            allowed(&app, path)?;
+        }
         tauri::async_runtime::spawn_blocking(move || {
             session_lock(&app)
                 .save(window, folder)
@@ -404,11 +449,13 @@ mod commands {
                     store.recent_paths(RecentList::Files),
                 )
             };
+            // The session file's paths are allowed at startup, so this only holds back what couldn't be stored now.
+            let shares = app.state::<Shares>();
             let looked_at = |paths: Vec<PathBuf>, is: fn(&Path) -> bool| {
                 paths
                     .into_iter()
                     .map(|path| Recent {
-                        exists: is(&path),
+                        exists: shares.allows(&path) && is(&path),
                         path,
                     })
                     .collect()
@@ -428,6 +475,10 @@ mod commands {
     /// Documents opened from outside the app, **Open File…** or a drop go to the top of the recent files (HOME-2.1).
     #[tauri::command]
     pub async fn note_recent_files<R: Runtime>(app: AppHandle<R>, paths: Vec<PathBuf>) -> Result<(), String> {
+        // Like the session, the recents are trusted at the next start, so only paths the core may reach are noted.
+        for path in &paths {
+            allowed(&app, path)?;
+        }
         tauri::async_runtime::spawn_blocking(move || {
             let refs: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
             // The list changes in memory even when it can't be written, so Open Recent is made again unless nothing
@@ -521,7 +572,8 @@ mod commands {
 
     /// Shows a file or folder in the system's file manager, selected, rather than opening it (VIEW-3.4, FILE-7).
     #[tauri::command]
-    pub async fn reveal_path(path: PathBuf) -> Result<(), String> {
+    pub async fn reveal_path<R: Runtime>(app: AppHandle<R>, path: PathBuf) -> Result<(), String> {
+        allowed(&app, &path)?;
         tauri::async_runtime::spawn_blocking(move || tauri_plugin_opener::reveal_item_in_dir(&path))
             .await
             .map_err(|error| error.to_string())?
@@ -534,12 +586,15 @@ mod commands {
     pub async fn allow_images<R: Runtime>(app: AppHandle<R>, paths: Vec<PathBuf>) -> Vec<ImageAccess> {
         tauri::async_runtime::spawn_blocking(move || {
             let scope = app.asset_protocol_scope();
+            let shares = app.state::<Shares>();
             paths
                 .iter()
-                .map(|path| match links::image_file(path) {
-                    Ok(real) if scope.allow_file(&real).is_ok() => ImageAccess::Allowed,
-                    Ok(_) => ImageAccess::Missing,
-                    Err(access) => access,
+                .map(|path| match shares.allows(path).then(|| links::image_file(path)) {
+                    // Checked before it's looked at, since looking at it would reach the other computer (APP-5.2).
+                    None => ImageAccess::Missing,
+                    Some(Ok(real)) if scope.allow_file(&real).is_ok() => ImageAccess::Allowed,
+                    Some(Ok(_)) => ImageAccess::Missing,
+                    Some(Err(access)) => access,
                 })
                 .collect()
         })
@@ -554,6 +609,7 @@ mod commands {
     /// system can't watch the folder, so it's checked every 2 seconds instead (FILE-6.6).
     #[tauri::command]
     pub async fn open_folder<R: Runtime>(app: AppHandle<R>, path: PathBuf, id: u64) -> Result<bool, String> {
+        allowed(&app, &path)?;
         tauri::async_runtime::spawn_blocking(move || {
             let generation = {
                 let mut folders = folder_lock(&app);
@@ -727,6 +783,7 @@ mod commands {
             .flatten()
             .and_then(|path| path.into_path().ok())
             .filter(|path| path.to_str().is_some())
+            .inspect(|path| window.state::<Shares>().note([path.as_path()]))
     }
 
     /// Asks what opening a folder needs asked first, in the system's own dialogs: whether to replace the folder open
@@ -792,6 +849,7 @@ mod commands {
             .into_iter()
             .filter_map(|path| path.into_path().ok())
             .filter(|path| path.to_str().is_some())
+            .inspect(|path| window.state::<Shares>().note([path.as_path()]))
             .collect()
     }
 }
@@ -812,13 +870,22 @@ pub fn run() {
             Ok(())
         })
         .on_menu_event(menu::handle)
-        .on_window_event(|window, event| {
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event
-                && window.label() == "main"
-                && ask_to_close(window.app_handle(), false)
+        .on_window_event(|window, event| match event {
+            tauri::WindowEvent::CloseRequested { api, .. }
+                if window.label() == "main" && ask_to_close(window.app_handle(), false) =>
             {
                 api.prevent_close();
             }
+            // What's dragged in is the user's to open, so its computer may be reached (APP-5.2): from the moment it
+            // enters, since the drop overlay looks at it to say what a drop would do (FILE-3.5).
+            tauri::WindowEvent::DragDrop(
+                tauri::DragDropEvent::Enter { paths, .. } | tauri::DragDropEvent::Drop { paths, .. },
+            ) => {
+                window
+                    .state::<shares::Shares>()
+                    .note(paths.iter().map(PathBuf::as_path));
+            }
+            _ => {}
         })
         .run(tauri::generate_context!())
         .expect("failed to run Arkdo");
@@ -826,7 +893,10 @@ pub fn run() {
 
 /// The core's state and commands, on any runtime, so the commands can be tested as the window calls them.
 fn with_commands<R: tauri::Runtime>(builder: tauri::Builder<R>, startup: Vec<std::path::PathBuf>) -> tauri::Builder<R> {
+    let shares = shares::Shares::default();
+    shares.note(startup.iter().map(PathBuf::as_path));
     builder
+        .manage(shares)
         .manage(commands::StartupPaths(Mutex::new(Some(startup))))
         .manage(commands::Watchers::default())
         .manage(commands::OpenFolder::default())
@@ -866,9 +936,11 @@ fn manage_stores<R: tauri::Runtime>(app: &tauri::AppHandle<R>, config_dir: &std:
     let store = settings::Store::load(config_dir.join("settings.json"));
     let settings = store.settings();
     app.manage(commands::SettingsStore(Mutex::new(store)));
-    app.manage(commands::SessionStore(Mutex::new(session::Store::load(
-        config_dir.join("session.json"),
-    ))));
+    let session = session::Store::load(config_dir.join("session.json"));
+    // What the session holds was opened by the user, so its computers may be reached (APP-5.2).
+    app.state::<shares::Shares>()
+        .note(session.paths().iter().map(PathBuf::as_path));
+    app.manage(commands::SessionStore(Mutex::new(session)));
     settings
 }
 
@@ -921,6 +993,7 @@ fn finish_closing<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
 fn forward_paths(app: &tauri::AppHandle, args: Vec<String>, current_dir: String) {
     use tauri::Emitter;
     let paths = paths::command_line_paths(args.into_iter().map(Into::into), std::path::Path::new(&current_dir));
+    app.state::<shares::Shares>().note(paths.iter().map(PathBuf::as_path));
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
         let _ = window.show();
@@ -947,7 +1020,7 @@ fn forward_paths(app: &tauri::AppHandle, args: Vec<String>, current_dir: String)
 /// guarded: the window only ever shows the app's own pages, and a document can't open another window (APP-5.5).
 /// The document view handles every link itself, so this only catches what gets past it. It opens in the theme set,
 /// so it never flashes the other one (APP-1.3).
-fn open_main_window(app: &tauri::App, settings: &settings::Settings) -> tauri::Result<()> {
+fn open_main_window<R: tauri::Runtime>(app: &tauri::App<R>, settings: &settings::Settings) -> tauri::Result<()> {
     let config = app
         .config()
         .app
@@ -989,5 +1062,100 @@ mod tests {
         let package: serde_json::Value =
             serde_json::from_str(include_str!("../../package.json")).expect("app/package.json isn't JSON");
         assert_eq!(Some(app_info().version), package["version"].as_str());
+    }
+
+    /// One directive of a Content Security Policy written as one line, as its sources.
+    fn directive<'a>(policy: &'a str, name: &str) -> Vec<&'a str> {
+        policy
+            .split(';')
+            .map(str::trim)
+            .find_map(|part| part.strip_prefix(name).filter(|rest| rest.starts_with(' ')))
+            .map(|sources| sources.split_whitespace().collect())
+            .unwrap_or_default()
+    }
+
+    /// Pins what decides what a document may load or run, so loosening any of it fails here first (APP-5.2, APP-5.3,
+    /// VIEW-3.6, DIAG-1.7).
+    #[test]
+    fn app_5_2_app_5_3_the_security_configuration_is_pinned() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).expect("tauri.conf.json is JSON");
+        let security = &config["app"]["security"];
+        for key in ["csp", "devCsp"] {
+            let policy = &security[key];
+            let sources = |name: &str| -> Vec<&str> {
+                policy[name]
+                    .as_str()
+                    .unwrap_or_else(|| panic!("{key} has {name}"))
+                    .split_whitespace()
+                    .collect()
+            };
+            assert_eq!(sources("default-src"), ["'self'"], "{key}");
+            assert_eq!(
+                sources("script-src"),
+                ["'self'"],
+                "{key}: no inline or evaluated scripts"
+            );
+            assert_eq!(sources("object-src"), ["'none'"], "{key}");
+            assert_eq!(sources("frame-src"), ["'self'"], "{key}");
+            assert_eq!(sources("base-uri"), ["'none'"], "{key}");
+            assert_eq!(sources("form-action"), ["'none'"], "{key}");
+            let images = sources("img-src");
+            assert!(
+                !images.contains(&"http:") && !images.contains(&"*"),
+                "{key}: web images only over https"
+            );
+        }
+        assert_eq!(
+            security["assetProtocol"]["scope"],
+            serde_json::json!([]),
+            "images are let through one file at a time"
+        );
+        let capabilities: serde_json::Value =
+            serde_json::from_str(include_str!("../capabilities/main.json")).expect("main.json is JSON");
+        let granted = [
+            "core:event:allow-listen",
+            "core:event:allow-unlisten",
+            "core:window:allow-set-title",
+        ];
+        for permission in capabilities["permissions"].as_array().expect("a list") {
+            let permission = permission.as_str().expect("a name");
+            assert!(
+                granted.contains(&permission) || !permission.contains(':'),
+                "{permission}: the window calls only the core's own commands"
+            );
+        }
+        let diagrams = include_str!("../../diagram.html");
+        let policy = diagrams
+            .split("content=\"")
+            .nth(1)
+            .and_then(|rest| rest.split('"').next())
+            .expect("diagram.html has a policy");
+        assert_eq!(
+            directive(policy, "img-src"),
+            ["data:"],
+            "diagrams load no images from outside"
+        );
+        assert_eq!(directive(policy, "frame-src"), ["'none'"]);
+        assert_eq!(directive(policy, "object-src"), ["'none'"]);
+    }
+
+    /// The main window opens from its configuration, guarded. Tauri's mock runtime never navigates, so the guards'
+    /// rule is tested in `links::is_app_page`, and this checks the window they're put on opens.
+    #[test]
+    fn app_5_5_the_main_window_opens_from_its_configuration() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).expect("tauri.conf.json is JSON");
+        let windows: Vec<tauri::utils::config::WindowConfig> =
+            serde_json::from_value(config["app"]["windows"].clone()).expect("window configuration");
+        assert!(
+            windows.iter().any(|window| window.label == "main" && !window.create),
+            "the main window isn't made by Tauri, so it can be guarded"
+        );
+        let mut context = tauri::test::mock_context(tauri::test::noop_assets());
+        context.config_mut().app.windows = windows;
+        let app = tauri::test::mock_builder().build(context).expect("the app builds");
+        open_main_window(&app, &settings::Settings::default()).expect("the window opens");
+        assert!(app.get_webview_window("main").is_some());
     }
 }

@@ -50,17 +50,23 @@ fn is_image(path: &Path) -> bool {
         .is_some_and(|extension| IMAGE_EXTENSIONS.contains(&extension.to_ascii_lowercase().as_str()))
 }
 
+/// The app's own pages: its window's, and the hidden page diagrams are drawn in. The Mac's webview asks about a
+/// frame's page too, so `diagram.html` is among them; should it ever be the whole window, it puts the app back.
+/// `tauri://localhost` isn't a scheme the URL standard knows, so without a slash its path is empty rather than `/`.
+const APP_PAGES: [&str; 4] = ["", "/", "/index.html", "/diagram.html"];
+
 /// Whether the window may show this address: only the app's own pages, from its build or, in development, from the
-/// dev server (APP-5.5).
+/// dev server (APP-5.5). Any other path on the app's origin would serve `index.html` too, reloading the app.
 pub fn is_app_page(url: &Url, dev_server: Option<&Url>) -> bool {
     let host = url.host_str();
-    match url.scheme() {
+    let origin = match url.scheme() {
         // The Mac's webview, and Linux's, serve the app as tauri://localhost.
         "tauri" => host == Some("localhost"),
         // Windows' serves it as http://tauri.localhost, or https:// with `useHttpsScheme`.
         "http" | "https" if host == Some("tauri.localhost") => true,
         _ => dev_server.is_some_and(|dev| dev.origin() == url.origin()),
-    }
+    };
+    origin && APP_PAGES.contains(&url.path())
 }
 
 #[cfg(test)]
@@ -153,5 +159,30 @@ mod tests {
         assert!(!allowed("file:///C:/docs/a.md", None));
         assert!(!allowed("tauri://example.com/", None));
         assert!(!allowed("http://tauri.localhost.example.com/", None));
+    }
+
+    #[test]
+    fn app_5_5_allows_only_the_apps_own_pages_on_its_origin() {
+        let dev = Url::parse("http://localhost:5173").expect("url");
+        let allowed =
+            |address: &str, dev_server: Option<&Url>| is_app_page(&Url::parse(address).expect("url"), dev_server);
+        for page in ["/", "/index.html", "/diagram.html", "/index.html?a=1#top"] {
+            assert!(allowed(&format!("http://tauri.localhost{page}"), None), "{page}");
+            assert!(allowed(&format!("tauri://localhost{page}"), None), "{page}");
+            assert!(allowed(&format!("http://localhost:5173{page}"), Some(&dev)), "{page}");
+        }
+        assert!(allowed("tauri://localhost", None), "the root without a slash");
+        for page in [
+            "/other.md",
+            "/docs/a.md",
+            "/src/main.ts",
+            "/index.html/x",
+            "/DIAGRAM.HTML",
+            "/assets/a.js",
+        ] {
+            assert!(!allowed(&format!("http://tauri.localhost{page}"), None), "{page}");
+            assert!(!allowed(&format!("tauri://localhost{page}"), None), "{page}");
+            assert!(!allowed(&format!("http://localhost:5173{page}"), Some(&dev)), "{page}");
+        }
     }
 }

@@ -91,13 +91,54 @@ const LOADING = new Set(['href', 'src', 'srcset', 'poster', 'background', 'data'
 const LOADS = /url\(\s*(?!["']?\s*#)|image\(|image-set\(|cross-fade\(|element\(/i;
 
 /**
- * Removes from a drawing everything that could load from outside it (DIAG-1.7): images and other loading
- * attributes that aren't `#id` or `data:`, and CSS that names an address or an image, in its `<style>` elements,
- * `style` attributes and presentation attributes. The drawing's own references (`url(#arrowhead)`) stay.
+ * Elements that load, run or navigate whatever their attributes: scripts, frames and embeds, `<meta http-equiv>`,
+ * `<link>` and `<base>`, forms, media, and SMIL's animations, which can set an `href` once the drawing is shown.
+ * Mermaid's own sanitizing removes them today; this doesn't rely on it. `<foreignObject>` stays, since Mermaid draws
+ * labels in it, and what's inside it is cleaned like the rest.
+ */
+const REMOVED = new Set([
+    'script',
+    'noscript',
+    'iframe',
+    'frame',
+    'frameset',
+    'object',
+    'embed',
+    'applet',
+    'portal',
+    'meta',
+    'link',
+    'base',
+    'form',
+    'input',
+    'button',
+    'textarea',
+    'select',
+    'audio',
+    'video',
+    'source',
+    'track',
+    'set',
+    'animate',
+    'animatemotion',
+    'animatetransform',
+    'discard',
+    'handler',
+    'listener',
+]);
+
+/**
+ * Removes from a drawing everything that could load from outside it (DIAG-1.7): the elements in {@link REMOVED},
+ * images and other loading attributes that aren't `#id` or `data:`, and CSS that names an address or an image, in its
+ * `<style>` elements, `style` attributes and presentation attributes. The drawing's own references
+ * (`url(#arrowhead)`) stay.
  */
 export function withoutWebAddresses(svg: string): string {
     const template = document.createElement('template');
     template.innerHTML = svg;
+    for (const element of template.content.querySelectorAll('*')) {
+        if (REMOVED.has(element.localName.toLowerCase())) element.remove();
+    }
     for (const element of template.content.querySelectorAll('*')) {
         for (const attribute of [...element.attributes]) {
             const name = attribute.localName.toLowerCase();
@@ -147,7 +188,13 @@ function cleanStylesheet(css: string): string {
     // Parsing loads nothing until the sheet is used, and a constructed sheet ignores `@import`.
     sheet.replaceSync(css);
     cleanRules(sheet);
-    return [...sheet.cssRules].map((rule) => rule.cssText).join('\n');
+    // The browser writes a string's escapes out resolved, so `\3c /style\3e ` would come back as `</style>`, which
+    // would end the `<style>` when the drawing is put in the page and let what follows in unclean. No `<` is left
+    // as one: in CSS it only ever stands in a string or an escape, where `\3c ` reads the same.
+    return [...sheet.cssRules]
+        .map((rule) => rule.cssText)
+        .join('\n')
+        .replace(/</g, '\\3c ');
 }
 
 interface RuleOwner {

@@ -13,6 +13,10 @@ if (import.meta.env.MODE === 'test') {
     Object.assign(globalThis, { [runner]: (window.parent as unknown as Record<string, unknown>)[runner] });
 }
 
+// The page is only ever a frame inside the app's own. Should anything make it the whole window, the app comes back in
+// its place, with its session (APP-5.5).
+if (window.top === window) location.replace('/');
+
 let drawn = 0;
 
 async function draw(source: string, theme: DiagramTheme): Promise<Drawing> {
