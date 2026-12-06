@@ -1,17 +1,20 @@
 //! The app's settings, stored as `settings.json` in its config folder (PREF). The file carries a version number,
 //! and fields this version doesn't know are kept as they are, so a newer Arkdo's settings survive an older one
 //! (PREF-3.2). A file that can't be read never stops the app: it's set aside and the defaults are used (PREF-3.1).
+//! It's never written over: one that can't be set aside at startup is set aside before the first write, which fails
+//! until it can be, as the session's is (HOME-3.6).
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::fs;
 use std::io::ErrorKind;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 /// The version of the settings this Arkdo writes.
 pub const VERSION: u64 = 1;
 
-/// Where a settings file that couldn't be read is moved to, beside it.
+/// Where a settings file that couldn't be read is moved to, beside it, or `settings.unreadable-2.json` and on if
+/// that's taken (`storage::set_aside`).
 pub const SET_ASIDE: &str = "settings.unreadable.json";
 
 /// Whether a document's images from the web load (VIEW-4.1, PREF-2.5).
@@ -168,27 +171,64 @@ pub struct Store {
     stored: Map<String, Value>,
     /// What went wrong reading the file, said once (PREF-3.1).
     note: Option<String>,
+    /// The file there couldn't be read or set aside, so it's set aside before anything is written over it.
+    unread: bool,
 }
 
 impl Store {
-    /// Reads the settings at `path`. Nothing there is the defaults. A file that isn't a settings object is moved
-    /// to [`SET_ASIDE`], and one that can't be read is left alone; either way the defaults are used, with a note.
+    /// Reads the settings at `path`. Nothing there is the defaults. A file that can't be read, or isn't a settings
+    /// object, is moved to [`SET_ASIDE`] and the defaults are used, with a note. One that can't be moved yet (it's
+    /// locked, say) is moved before the first write.
     pub fn load(path: PathBuf) -> Store {
         // Read as bytes, so a file that isn't UTF-8 counts as one that isn't settings, and is set aside.
-        let (stored, note) = match fs::read(&path) {
-            Err(error) if error.kind() == ErrorKind::NotFound => (Map::new(), None),
-            Err(error) => (
-                Map::new(),
-                Some(format!(
-                    "Your settings couldn't be read ({error}), so the defaults are used."
-                )),
-            ),
+        let unreadable = match fs::read(&path) {
+            Err(error) if error.kind() == ErrorKind::NotFound => None,
+            Err(error) => Some(format!(" ({error})")),
             Ok(bytes) => match serde_json::from_slice::<Value>(&bytes) {
-                Ok(Value::Object(stored)) => (stored, None),
-                _ => (Map::new(), Some(set_aside(&path))),
+                Ok(Value::Object(stored)) => {
+                    return Store {
+                        path,
+                        stored,
+                        note: None,
+                        unread: false,
+                    };
+                }
+                _ => Some(String::new()),
             },
         };
-        Store { path, stored, note }
+        let mut store = Store {
+            path,
+            stored: Map::new(),
+            note: None,
+            unread: unreadable.is_some(),
+        };
+        if let Some(why) = unreadable {
+            store.note = Some(match store.set_aside() {
+                Ok(Some(name)) => {
+                    format!(
+                        "Your settings couldn't be read{why}, so they were set aside as {name} and the defaults are used."
+                    )
+                }
+                _ => format!(
+                    "Your settings couldn't be read{why}, so the defaults are used. They'll be set aside before a setting is changed."
+                ),
+            });
+        }
+        store
+    }
+
+    /// Moves a file that couldn't be read aside, if it hasn't been yet and is still there, and says its new name.
+    fn set_aside(&mut self) -> std::io::Result<Option<String>> {
+        if !self.unread {
+            return Ok(None);
+        }
+        let moved = match crate::storage::set_aside(&self.path, SET_ASIDE) {
+            Err(error) if error.kind() == ErrorKind::NotFound => None,
+            Err(error) => return Err(error),
+            Ok(name) => Some(name),
+        };
+        self.unread = false;
+        Ok(moved)
     }
 
     /// The note about a file that couldn't be read, the first time it's asked for.
@@ -227,8 +267,9 @@ impl Store {
         }
     }
 
-    /// Changes some settings and writes the file. The change holds even if the file can't be written, until the
-    /// app quits. A zoom that isn't one of VIEW-6.3's steps changes nothing.
+    /// Changes some settings and writes the file, setting aside first one that couldn't be read. The change holds
+    /// even if the file can't be written, until the app quits. A zoom that isn't one of VIEW-6.3's steps changes
+    /// nothing.
     pub fn update(&mut self, change: SettingsChange) -> Result<Settings, UpdateError> {
         if let Some(zoom) = change.zoom.filter(|&zoom| !is_zoom(zoom)) {
             return Err(UpdateError::NotAZoom(zoom));
@@ -263,7 +304,8 @@ impl Store {
             .unwrap_or(0)
             .max(VERSION);
         self.stored.insert("version".into(), version.into());
-        write(&self.path, &self.stored)?;
+        self.set_aside()?;
+        crate::storage::write(&self.path, &self.stored)?;
         Ok(self.settings())
     }
 
@@ -273,26 +315,6 @@ impl Store {
             .and_then(|value| T::deserialize(value).ok())
             .unwrap_or_default()
     }
-}
-
-fn set_aside(path: &Path) -> String {
-    match fs::rename(path, path.with_file_name(SET_ASIDE)) {
-        Ok(()) => {
-            format!("Your settings couldn't be read, so they were set aside as {SET_ASIDE} and the defaults are used.")
-        }
-        Err(_) => "Your settings couldn't be read, so the defaults are used.".into(),
-    }
-}
-
-/// Writes one of the app's own files (the settings, the session) to a file beside it first, then puts it in its
-/// place, so a crash mid-write never leaves half a file.
-pub(crate) fn write(path: &Path, stored: &Map<String, Value>) -> std::io::Result<()> {
-    if let Some(folder) = path.parent() {
-        fs::create_dir_all(folder)?;
-    }
-    let partial = path.with_extension("json.partial");
-    fs::write(&partial, serde_json::to_string_pretty(stored)?)?;
-    fs::rename(&partial, path)
 }
 
 #[cfg(test)]
@@ -392,6 +414,52 @@ mod tests {
             })
             .expect("written");
         assert_eq!(fs::read(dir.path().join(SET_ASIDE)).expect("still there"), bytes);
+    }
+
+    #[test]
+    fn pref_3_1_a_file_that_cant_be_read_is_set_aside_before_anything_is_written() {
+        let dir = tempfile::tempdir().expect("dir");
+        let kept = r#"{ "version": 1, "theme": "dark" }"#;
+        fs::write(file(&dir), kept).expect("write");
+        let locked = crate::storage::tests::Locked::new(&file(&dir));
+        let mut store = Store::load(file(&dir));
+        assert_eq!(store.settings(), Settings::default());
+        assert!(store.take_note().expect("a note").contains("set aside before"));
+        let change = SettingsChange {
+            zoom: Some(150),
+            ..Default::default()
+        };
+        assert!(matches!(store.update(change), Err(UpdateError::Io(_))));
+        assert_eq!(store.settings().zoom, 150, "the change holds until the app quits");
+        drop(locked);
+        assert_eq!(fs::read_to_string(file(&dir)).expect("not written over"), kept);
+        let change = SettingsChange {
+            width: Some(Width::Full),
+            ..Default::default()
+        };
+        let settings = store.update(change).expect("set aside, then written");
+        assert_eq!((settings.zoom, settings.width), (150, Width::Full));
+        assert_eq!(fs::read_to_string(dir.path().join(SET_ASIDE)).expect("set aside"), kept);
+        assert_eq!(Store::load(file(&dir)).settings().zoom, 150);
+    }
+
+    #[test]
+    fn pref_3_1_a_file_set_aside_earlier_is_kept() {
+        let dir = tempfile::tempdir().expect("dir");
+        fs::write(dir.path().join(SET_ASIDE), "earlier").expect("write");
+        fs::write(file(&dir), "{ not JSON").expect("write");
+        let mut store = Store::load(file(&dir));
+        assert!(
+            store
+                .take_note()
+                .expect("a note")
+                .contains("settings.unreadable-2.json")
+        );
+        assert_eq!(fs::read_to_string(dir.path().join(SET_ASIDE)).expect("kept"), "earlier");
+        assert_eq!(
+            fs::read_to_string(dir.path().join("settings.unreadable-2.json")).expect("set aside"),
+            "{ not JSON"
+        );
     }
 
     #[test]

@@ -10,6 +10,7 @@ mod menu;
 mod paths;
 mod session;
 mod settings;
+mod storage;
 mod watch;
 
 #[cfg(test)]
@@ -507,11 +508,15 @@ mod commands {
     }
 
     /// Opens a web or mail link in the system's default browser or mail app (VIEW-3.3). Any other kind of address
-    /// does nothing, so a document's link can never start a program.
+    /// does nothing, so a document's link can never start a program. The system may take a while to start the app,
+    /// so it's asked off the main thread (APP-4.1).
     #[tauri::command]
-    pub fn open_link(url: String) -> Result<(), String> {
+    pub async fn open_link(url: String) -> Result<(), String> {
         let url = links::web_link(&url).ok_or("Only web and mail links open outside Arkdo")?;
-        tauri_plugin_opener::open_url(url.as_str(), None::<&str>).map_err(|error| error.to_string())
+        tauri::async_runtime::spawn_blocking(move || tauri_plugin_opener::open_url(url.as_str(), None::<&str>))
+            .await
+            .map_err(|error| error.to_string())?
+            .map_err(|error| error.to_string())
     }
 
     /// Shows a file or folder in the system's file manager, selected, rather than opening it (VIEW-3.4, FILE-7).

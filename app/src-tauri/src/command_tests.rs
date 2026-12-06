@@ -360,3 +360,53 @@ fn file_6_1_file_6_3_a_watched_document_reports_its_saves_and_its_deletion_until
     core.ok::<()>("unwatch_document", json!({ "path": document }));
     assert!(!core.told_of_a_save(&document, Duration::from_secs(1)));
 }
+
+#[test]
+fn view_3_6_images_are_let_through_the_asset_protocol_one_image_file_at_a_time() {
+    use tauri::Manager;
+    let core = Core::new(Vec::new());
+    let folder = core.folder("docs", &["a.png", "secret.txt"]);
+    let (image, other, missing) = (folder.join("a.png"), folder.join("secret.txt"), folder.join("gone.png"));
+    let answers: Value = core.ok("allow_images", json!({ "paths": [image, other, missing, folder] }));
+    assert_eq!(answers, json!(["allowed", "notImage", "missing", "notImage"]));
+    let scope = core._app.asset_protocol_scope();
+    assert!(scope.is_allowed(image.canonicalize().expect("real path")));
+    assert!(!scope.is_allowed(other.canonicalize().expect("real path")));
+    assert!(!scope.is_allowed(folder.join("b.png")), "only the files asked for");
+}
+
+#[test]
+fn home_2_3_open_recents_items_open_their_paths() {
+    let core = Core::new(Vec::new());
+    crate::menu::install(core._app.handle(), &crate::settings::Settings::default()).expect("the menus");
+    let folder = core.folder("R&D", &["a.md", "b.md"]);
+    core.open_folder(&folder, 1);
+    let files = [folder.join("a.md"), folder.join("b.md")];
+    core.ok::<()>("note_recent_files", json!({ "paths": files }));
+    let items = crate::menu::recent_items(core._app.handle());
+    let label = |path: &Path| crate::menu::literal_label(&path.display().to_string());
+    assert_eq!(
+        items,
+        [
+            ("recent-folder-0".to_owned(), label(&folder)),
+            ("recent-file-0".to_owned(), label(&files[1])),
+            ("recent-file-1".to_owned(), label(&files[0])),
+            ("clear-recent".to_owned(), "&Clear Recently Opened".to_owned()),
+        ]
+    );
+    use crate::session::RecentList;
+    let handle = core._app.handle();
+    assert_eq!(
+        crate::commands::recent_path(handle, RecentList::Folders, 0),
+        Some(folder)
+    );
+    assert_eq!(
+        crate::commands::recent_path(handle, RecentList::Files, 0),
+        Some(files[1].clone())
+    );
+    assert_eq!(
+        crate::commands::recent_path(handle, RecentList::Files, 1),
+        Some(files[0].clone())
+    );
+    assert_eq!(crate::commands::recent_path(handle, RecentList::Files, 2), None);
+}

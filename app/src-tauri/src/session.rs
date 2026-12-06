@@ -16,7 +16,8 @@ use std::path::{Path, PathBuf};
 /// The version of the session file this Arkdo writes.
 pub const VERSION: u64 = 1;
 
-/// Where a session file that couldn't be read is moved to, beside it.
+/// Where a session file that couldn't be read is moved to, beside it, or `session.unreadable-2.json` and on if
+/// that's taken (`storage::set_aside`).
 pub const SET_ASIDE: &str = "session.unreadable.json";
 
 /// How many recent folders are kept, each with its session, and how many recent files (HOME-2.2, HOME-3.4).
@@ -47,16 +48,24 @@ impl RecentList {
     }
 }
 
+/// The most a reader's place may take, written out. One is about 300 bytes, its text at most 200 characters.
+pub const PLACE_LIMIT: usize = 4096;
+
 /// A tab as the session keeps it: its document, whether it's pinned, and the reader's place in it, which only the
-/// front end reads.
+/// front end reads. A place larger than [`PLACE_LIMIT`] is dropped, so the file stays small however it was sent.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SavedTab {
     pub path: PathBuf,
     #[serde(default)]
     pub pinned: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, deserialize_with = "small_place", skip_serializing_if = "Option::is_none")]
     pub place: Option<Value>,
+}
+
+fn small_place<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<Value>, D::Error> {
+    let place = Option::<Value>::deserialize(deserializer)?;
+    Ok(place.filter(|place| serde_json::to_vec(place).is_ok_and(|written| written.len() <= PLACE_LIMIT)))
 }
 
 /// What a window has open (HOME-3.1), or a folder's own session (HOME-3.4), whose tabs are the ones inside it: the
@@ -131,25 +140,26 @@ impl Store {
             unread: unreadable.is_some(),
         };
         if let Some(why) = unreadable {
-            store.note = Some(if store.set_aside().is_ok() {
-                format!("Your last session couldn't be read{why}, so it was set aside as {SET_ASIDE}.")
-            } else {
-                format!("Your last session couldn't be read{why}. It will be set aside as {SET_ASIDE}.")
+            store.note = Some(match store.set_aside() {
+                Ok(Some(name)) => format!("Your last session couldn't be read{why}, so it was set aside as {name}."),
+                _ => format!("Your last session couldn't be read{why}. It will be set aside before it's next saved."),
             });
         }
         store
     }
 
-    /// Moves a file that couldn't be read to [`SET_ASIDE`], if it hasn't been yet and is still there.
-    fn set_aside(&mut self) -> std::io::Result<()> {
+    /// Moves a file that couldn't be read aside, if it hasn't been yet and is still there, and says its new name.
+    fn set_aside(&mut self) -> std::io::Result<Option<String>> {
         if !self.unread {
-            return Ok(());
+            return Ok(None);
         }
-        match fs::rename(&self.path, self.path.with_file_name(SET_ASIDE)) {
-            Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
-            _ => self.unread = false,
-        }
-        Ok(())
+        let moved = match crate::storage::set_aside(&self.path, SET_ASIDE) {
+            Err(error) if error.kind() == ErrorKind::NotFound => None,
+            Err(error) => return Err(error),
+            Ok(name) => Some(name),
+        };
+        self.unread = false;
+        Ok(moved)
     }
 
     /// The note about a file that couldn't be read, the first time it's asked for.
@@ -292,7 +302,7 @@ impl Store {
         self.stored.insert("version".into(), version.into());
         let written = self
             .set_aside()
-            .and_then(|()| crate::settings::write(&self.path, &self.stored));
+            .and_then(|_| crate::storage::write(&self.path, &self.stored));
         self.unwritten = written.is_err();
         written
     }
@@ -367,6 +377,19 @@ mod tests {
         assert!(!last.ended_empty);
         let written: Value = serde_json::from_str(&fs::read_to_string(file(&dir)).expect("read")).expect("JSON");
         assert_eq!(written["version"], VERSION);
+    }
+
+    #[test]
+    fn home_3_1_a_place_too_large_is_dropped() {
+        let large = json!({ "line": 1, "tag": "PRE", "text": "x".repeat(PLACE_LIMIT), "offset": 0, "height": 10 });
+        let small = json!({ "line": 1, "tag": "P", "text": "Hello", "offset": 0, "height": 10 });
+        let tabs: Vec<SavedTab> = serde_json::from_value(json!([
+            { "path": "/a.md", "place": large },
+            { "path": "/b.md", "place": small },
+        ]))
+        .expect("tabs");
+        assert_eq!(tabs[0].place, None);
+        assert_eq!(tabs[1].place, Some(small));
     }
 
     #[test]
@@ -514,29 +537,36 @@ mod tests {
     #[test]
     fn home_3_6_a_file_that_cant_be_read_is_set_aside_before_anything_is_written() {
         let dir = tempfile::tempdir().expect("dir");
-        // A folder where the file should be can't be read as one.
-        fs::create_dir(file(&dir)).expect("a folder");
-        fs::write(file(&dir).join("kept.txt"), "kept").expect("write");
-        // A folder with something in it where it would be set aside stops it being moved.
-        fs::create_dir(dir.path().join(SET_ASIDE)).expect("a folder");
-        fs::write(dir.path().join(SET_ASIDE).join("blocking.txt"), "").expect("write");
+        fs::write(file(&dir), "kept").expect("write");
+        let locked = crate::storage::tests::Locked::new(&file(&dir));
         let mut store = Store::load(file(&dir));
         assert!(store.take_note().expect("a note").contains("will be set aside"));
         assert!(store.save(session(None, &["/a.md"]), None).is_err());
         assert!(store.note_folder(Path::new("/docs")).is_err());
-        assert_eq!(
-            fs::read_to_string(file(&dir).join("kept.txt")).expect("still there"),
-            "kept"
-        );
-        fs::remove_dir_all(dir.path().join(SET_ASIDE)).expect("unblocked");
+        drop(locked);
+        assert_eq!(fs::read_to_string(file(&dir)).expect("still there"), "kept");
         store
             .save(session(None, &["/a.md"]), None)
             .expect("set aside, then written");
         assert_eq!(
-            fs::read_to_string(dir.path().join(SET_ASIDE).join("kept.txt")).expect("set aside"),
+            fs::read_to_string(dir.path().join(SET_ASIDE)).expect("set aside"),
             "kept"
         );
         assert_eq!(Store::load(file(&dir)).last().session, Some(session(None, &["/a.md"])));
+    }
+
+    #[test]
+    fn home_3_6_a_file_set_aside_earlier_is_kept() {
+        let dir = tempfile::tempdir().expect("dir");
+        fs::write(dir.path().join(SET_ASIDE), "earlier").expect("write");
+        fs::write(file(&dir), "{ not JSON").expect("write");
+        let mut store = Store::load(file(&dir));
+        assert!(store.take_note().expect("a note").contains("session.unreadable-2.json"));
+        assert_eq!(fs::read_to_string(dir.path().join(SET_ASIDE)).expect("kept"), "earlier");
+        assert_eq!(
+            fs::read_to_string(dir.path().join("session.unreadable-2.json")).expect("set aside"),
+            "{ not JSON"
+        );
     }
 
     #[test]

@@ -25,12 +25,11 @@ The Preferences window and the settings it gathers. Each setting's behavior is s
 
 | ID | Requirement | Status |
 |---|---|---|
-| PREF-3.1 | A settings file that can't be read shall be set aside and the defaults used, with a one-line note saying so. The app always starts. | Partial |
+| PREF-3.1 | A settings file that can't be read shall be set aside and the defaults used, with a one-line note saying so. The app always starts. It's never written over: one that can't be set aside at startup (it's locked, say) is set aside before a setting is next stored, which waits until it can be, and a file set aside earlier is kept beside it. | Implemented |
 | PREF-3.2 | Settings shall be stored with a version number, so a newer Arkdo can read an older version's settings without losing any. | Implemented |
 
 ## Known gaps
 
-- **A settings file that can't be read for a reason other than its contents** (no permission, say), or can't be set aside, is left where it is, and the next change writes over it, losing the settings in it (PREF-3.1).
 - **The settings are changed only where they're used** until the Preferences window comes in M02 (PREF-1): width and theme in the View menu, web images on their bar, and reopening the last session on Home.
 
 ## Notes
