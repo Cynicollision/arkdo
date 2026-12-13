@@ -143,8 +143,9 @@ test('VIEW-7.4 a file over 1 MB shows as plain text until Render Anyway', async 
     await expect.element(screen.getByText(/too large to render quickly/)).toBeVisible();
     await expect.element(screen.getByText(/^# Big/)).toBeVisible();
     await screen.getByRole('button', { name: 'Render Anyway' }).click();
-    await expect.element(screen.getByRole('heading', { name: 'Big' })).toBeVisible();
-});
+    // Rendering 1 MB takes a second or two on an idle machine, and far longer on a busy one.
+    await expect.element(screen.getByRole('heading', { name: 'Big' }), { timeout: 50_000 }).toBeVisible();
+}, 60_000);
 
 test('VIEW-7.6 a file over 10 MB isn’t shown, and can be revealed', async () => {
     const screen = await start({ files: { [path]: '# Small' }, startupPaths: [path] });

@@ -12,6 +12,7 @@ import {
     fakeSettings,
     fakeStarted,
     installFakeCore,
+    setFakeOffline,
     type FakeCoreOptions,
 } from './fake/fake-core.ts';
 import type { Session } from './lib/core.ts';
@@ -99,6 +100,28 @@ test('HOME-1.3 recents show their name and folder, open when clicked, and one th
     expect(fakeOpenFolder()).toBeUndefined();
     await screen.getByRole('button', { name: /loose\.md/ }).click();
     await expect.element(screen.getByRole('heading', { name: 'Loose' })).toBeVisible();
+});
+
+test('HOME-1.3 a recent on a share that can’t be reached says so, and is tried when clicked', async () => {
+    const share = '\\\\server\\notes';
+    const screen = await started({
+        files: { ...files, [`${share}\\a.md`]: '# On the share' },
+        recentFolders: [share],
+        offline: [share],
+    });
+    const away = screen.getByRole('button', { name: /^notes/ });
+    await expect.element(away).toBeVisible();
+    expect([...away.element().querySelectorAll('span')].map((span) => span.textContent).at(-1)).toBe(
+        "Can't be reached",
+    );
+    await expect.element(away).not.toHaveAttribute('aria-disabled', 'true');
+    await away.click({ button: 'right' });
+    expect(fakeContextMenus().at(-1)).toEqual({ kind: 'recent', exists: false });
+    await away.click();
+    await expect.element(screen.getByText(`Can't be reached right now: ${share}`)).toBeVisible();
+    setFakeOffline(share, false);
+    await away.click();
+    await expect.poll(fakeOpenFolder).toBe(share);
 });
 
 test('HOME-1.3 a recent folder opens as the folder', async () => {

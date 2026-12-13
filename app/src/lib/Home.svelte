@@ -76,8 +76,13 @@
         event.preventDefault();
     }
 
+    /** A recent that can't be reached now is tried: opening it says so if it still can't (FILE-1.5). */
     function open(list: RecentList, recent: Recent): void {
-        if (recent.exists) onopenrecent(list, recent);
+        if (!gone(recent)) onopenrecent(list, recent);
+    }
+
+    function gone(recent: Recent): boolean {
+        return !recent.exists && !recent.unavailable;
     }
 </script>
 
@@ -87,10 +92,10 @@
         <button
             type="button"
             class="recent"
-            class:gone={!recent.exists}
+            class:gone={gone(recent)}
             data-home-item
             title={recent.path}
-            aria-disabled={!recent.exists}
+            aria-disabled={gone(recent)}
             onclick={() => open(list, recent)}
             oncontextmenu={(event) => {
                 event.preventDefault();
@@ -100,7 +105,9 @@
             <span class="recent-icon"><Icon name={list === 'folders' ? 'file-directory-open' : 'file'} /></span>
             <span class="recent-name">{name}</span>
             <span class="recent-folder">{folder}</span>
-            {#if !recent.exists}
+            {#if recent.unavailable}
+                <span class="not-found">Can't be reached</span>
+            {:else if !recent.exists}
                 <span class="not-found">Not found</span>
             {/if}
         </button>

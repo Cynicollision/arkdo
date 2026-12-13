@@ -352,6 +352,13 @@ export class WindowState {
      * still being asked about, and the core's events about an older one are told apart.
      */
     #folderOpening = 0;
+    /**
+     * Turns taken by `open`, `openFolder` and `closeFolder` as each is called, and the turn of the latest that asked
+     * for a folder, or to close it. `open` looks at its paths before it knows whether one is a folder, so a folder it
+     * finds opens only if no folder was asked for since it was called (FILE-4.1).
+     */
+    #turn = 0;
+    #folderTurn = 0;
 
     /**
      * What the window showed, oldest first, for **Back** and **Forward** (TAB-5). It lasts while the window is open
@@ -397,6 +404,7 @@ export class WindowState {
     async open(paths: string[], how: FolderOpening['how'] = 'ask'): Promise<void> {
         if (paths.length === 0) return;
         const opening = ++this.#opening;
+        const turn = ++this.#turn;
         const inspected = await inspectPaths(paths);
         const latest = opening === this.#opening;
         const folders = inspected.filter(({ kind }) => kind === 'folder');
@@ -413,7 +421,10 @@ export class WindowState {
         const [folder] = folders;
         // The folder first, so its own session's tabs (HOME-3.4) come before these, and the folder it replaces closes
         // its tabs before these open.
-        if (folder && folders.length === 1) await this.openFolder(folder.path, { how });
+        if (folder && folders.length === 1 && turn > this.#folderTurn) {
+            this.#folderTurn = turn;
+            await this.#openFolder(folder.path, { how });
+        }
         const activate = latest && opening === this.#opening;
         const documents = inspected.filter(({ kind }) => kind === 'document').map(({ path }) => path);
         // Each way into here is one HOME-2.1 counts: from outside the app, Open File… or a drop.
@@ -436,7 +447,12 @@ export class WindowState {
      * session is saved, then its tabs close, pinned ones too (FILE-4.2). The new one brings back its own session, if
      * it has one (HOME-3.4), and is walked in the background (FILE-5.1).
      */
-    async openFolder(path: string, { how = 'ask', expanded = [] }: FolderOpening = {}): Promise<void> {
+    async openFolder(path: string, opening: FolderOpening = {}): Promise<void> {
+        this.#folderTurn = ++this.#turn;
+        await this.#openFolder(path, opening);
+    }
+
+    async #openFolder(path: string, { how = 'ask', expanded = [] }: FolderOpening = {}): Promise<void> {
         if (this.folder && pathKey(this.folder.path).replace(/[\\/]+$/, '') === pathKey(path).replace(/[\\/]+$/, '')) {
             return;
         }
@@ -529,7 +545,8 @@ export class WindowState {
      */
     async closeFolder(): Promise<void> {
         if (!this.folder) return;
-        // A folder still being asked about doesn't open after this.
+        // A folder still being asked about, or looked at by `open`, doesn't open after this.
+        this.#folderTurn = ++this.#turn;
         const opening = ++this.#folderOpening;
         if (!(await this.#leaveFolder(opening))) return;
         this.folder = undefined;

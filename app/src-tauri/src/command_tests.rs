@@ -287,9 +287,9 @@ fn home_2_1_home_1_3_recent_files_are_noted_looked_at_and_removed() {
     assert_eq!(
         recents["files"],
         json!([
-            { "path": b, "exists": true },
-            { "path": gone, "exists": false },
-            { "path": a, "exists": true },
+            { "path": b, "exists": true, "unavailable": false },
+            { "path": gone, "exists": false, "unavailable": false },
+            { "path": a, "exists": true, "unavailable": false },
         ])
     );
     core.ok::<()>("remove_recent", json!({ "list": "files", "path": gone }));
