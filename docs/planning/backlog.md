@@ -5,7 +5,7 @@ Work outside the milestone being built. The milestones in order are in the [road
 Each section says what happens to its items next:
 
 - **Inbox**: found but not sorted yet. Follow-up work noticed during other work, and anything a review turns up, lands here. Only the owner moves an item out.
-- **A milestone not planned yet** (M03 ...): what's known so far about it, until a planning session writes its file.
+- **A milestone not planned yet** (M04 ...): what's known so far about it, until a planning session writes its file.
 - **Anytime**: self-contained work with a clear end that needs no decision first, small enough for a PR of its own between milestone tasks.
 - **Parked**: waiting on something. Each item says what, as **Revisit when**.
 - **Ideas**: not committed to.
@@ -23,28 +23,15 @@ An item is one bullet: a bold title, what's wrong or wanted, and where (file and
 
 ---
 
-## M03 Version one
+## M04 Version one
 
-- **The installer and default viewer.** APP-1.1, APP-7.1 to APP-7.3, APP-7.5, APP-8.1 and FILE-1.1: the Windows installer with file associations, bundling turned on and the release workflow on a version tag, `06-releasing.md`, and a README section on installing. Done when a pre-release tag puts an installer on GitHub Releases, it installs without admin rights, the owner sets Arkdo as the default for `.md`, and double-clicking a document shows it within a second. (M01 replanning, 2026-12-05)
-- **The keyboard and screen-reader pass.** APP-3.2, APP-9.2 and APP-9.3, at 100%, 150% and with Windows' text size raised. M01's tasks left checks for it: the diagrams' expanded view, the tabs (moving one without a mouse), Back and Forward, the tree and the sidebar's edge, and Home; M02 adds the find bar, the search panel, Quick Open and the Preferences window. (M01 replanning, 2026-12-05)
+- **The installer and default viewer.** APP-1.1, APP-7.1 to APP-7.3, APP-7.5, APP-8.1 and FILE-1.1: the Windows installer with file associations, added to the release workflow and `06-releasing.md` that M02 writes for the Mac's app, and a README section on installing. Done when a pre-release tag puts an installer on GitHub Releases, it installs without admin rights, the owner sets Arkdo as the default for `.md`, and double-clicking a document shows it within a second. (M01 replanning, 2026-12-05)
+- **The keyboard and screen-reader pass.** APP-3.2, APP-9.2 and APP-9.3, at 100%, 150% and with Windows' text size raised, and on the Mac with VoiceOver and Full Keyboard Access. M01's tasks left checks for it: the diagrams' expanded view, the tabs (moving one without a mouse), Back and Forward, the tree and the sidebar's edge, and Home; M03 adds the find bar, the search panel, Quick Open and the Preferences window. (M01 replanning, 2026-12-05)
 - **About and credits.** APP-6, generated from `CREDITS.md` and the npm and Rust dependencies at build time, and the **Help** menu (APP-3.1). (planning, 2026-11-29)
 - **Updates.** APP-7.4 and its setting in Preferences (PREF-2.6): the updater plugin, its signing key kept as a repository secret, and the release workflow publishing its manifest. (planning, 2026-11-29)
-- **A hardening pass** before the public release. What it covers is decided when M03 is planned; candidates are fresh-eyes reviews of the areas changed since M01's, tests that drive the built app, and the native menus and dialogs checked throughout (APP-1.5). (owner, 2026-12-05)
-- **The public release.** A README written for strangers, with screenshots and install steps (including SmartScreen), release notes, and a project page linking to GitHub Releases. (planning, 2026-11-29)
-
----
-
-## M04 The Mac
-
-- **Make it right on a Mac.** APP-3.4 and APP-8.2: the app menu, ⌘ shortcuts, Back and Forward on ⌘[ and ⌘], files from Finder through `RunEvent::Opened`, staying open with no window, and Reveal in Finder. Check rendering in WKWebView against the fixtures by eye. (planning, 2026-11-29)
-- **Decide on signing for the Mac.** An unsigned Mac app has to be allowed in System Settings before it opens the first time. Notarizing it needs the Apple Developer Program ($99 a year). Decide before releasing the Mac build. (planning, 2026-11-29)
-- **Check copying from the native menus on the Mac.** The context menus' **Copy**, **Copy Link** and **Copy Path** write the clipboard from the webview when the menu's choice arrives as an event (`copySelection` in `app/src/document/selection.ts`, `copyText` in `app/src/App.svelte`). WebView2 allows that, but WKWebView may refuse a clipboard write without a user gesture. If it does on the Mac, a core command that writes plain text and HTML to the clipboard would make both platforms the same. (PR 8 review, gemini)
-- **On the Mac, a folder renamed and reported only by its new name leaves its old documents in the tree.** `Known::settle` in `folder.rs` checks only the documents directly inside a folder that changed. (review 2026-12-05, core reading)
-- **Check that the diagrams window has a process of its own on the Mac.** On Windows, a heavy diagram drawing in the hidden diagrams window leaves the main window drawing every frame (DIAG-1.8, `diagrams.rs`). WKWebView is expected to give it a process of its own too; check it as T10e2b did, with a busy loop in the diagrams window while the main window counts its frames, and that hidden, it isn't slowed after 5 minutes. (T10e2b)
-- **On the Mac, a volume's root opens without asking.** `is_large` in `paths.rs` counts drive roots, network shares' roots and the home folder, but not `/Volumes/X` (FILE-5.3). (review 2026-12-05, core reading)
-- **On the Mac, closing the window would quit the app a second later.** `ask_to_close` in `lib.rs` always starts its timer, whose `finish_closing` then finds no window and calls `app.exit(0)`. `Closing` is never reset either, so a window opened again wouldn't save its session when closed. Harmless on Windows, which quits anyway. (review 2026-12-05, core storage)
-- **On the Mac, a recent folder's case matters.** `same_folder` in `session.rs` ignores case only on Windows, so `~/Docs` and `~/docs` are two recents with a session each. (review 2026-12-05, core storage)
-- **Paths are split on backslashes on the Mac, and compared with case.** `OpenDocument`'s name, `Folder.partsOf` and `tabLabels` split on `\` as well as `/`, and a Mac file name may contain `\`. `pathKey` minds case off Windows, where the Mac's disks usually don't, so one file reached two ways opens two tabs (FILE-1.4 promises this only for Windows). (review 2026-12-05, window state)
+- **A hardening pass** before the public release. What it covers is decided when M04 is planned; candidates are fresh-eyes reviews of the areas changed since M01's, tests that drive the built app, and the native menus and dialogs checked throughout (APP-1.5). (owner, 2026-12-05)
+- **The public release.** A README written for strangers, with screenshots and install steps on both platforms (including SmartScreen, and Gatekeeper unless the Mac's app is notarized), release notes, and a project page linking to GitHub Releases. (planning, 2026-11-29)
+- **Decide on signing for the Mac.** An unsigned Mac app has to be allowed in System Settings before it opens the first time. Notarizing it needs the Apple Developer Program ($99 a year). M02 releases it unsigned for the owner; decide before the public release. (planning, 2026-11-29; replanning, 2026-12-12)
 
 ---
 
