@@ -95,16 +95,16 @@ function loadLanguage(shiki: HighlighterCore, name: string): Promise<string[]> {
  * Loads each language, and every language it may highlight code in (a fence inside a Markdown block, a
  * `<style lang="scss">` in Vue), and theirs in turn, and waits for them all, even those another render started.
  * Shiki highlights such code only in a language that's loaded, so without them a document would render
- * differently depending on what was rendered before it. Markdown brings about 60 languages, which takes under half
- * a second the first time. A language that fails to load is left out, and its code is plain.
+ * differently depending on what was rendered before it. Markdown brings about 60 languages, so each round of
+ * embedded languages loads at once rather than one after another. A language that fails to load is left out, and its
+ * code is plain.
  */
 async function loadLanguages(shiki: HighlighterCore, names: Iterable<string>): Promise<void> {
     const seen = new Set<string>();
-    const pending = [...names];
-    for (let name = pending.pop(); name !== undefined; name = pending.pop()) {
-        if (seen.has(name) || !Object.hasOwn(bundledLanguages, name)) continue;
-        seen.add(name);
-        pending.push(...(await loadLanguage(shiki, name)));
+    for (let round = [...names]; round.length > 0;) {
+        const fresh = [...new Set(round)].filter((name) => !seen.has(name) && Object.hasOwn(bundledLanguages, name));
+        for (const name of fresh) seen.add(name);
+        round = (await Promise.all(fresh.map((name) => loadLanguage(shiki, name)))).flat();
     }
 }
 

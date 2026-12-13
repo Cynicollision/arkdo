@@ -443,11 +443,13 @@ mod commands {
             .map_err(|error| error.to_string())
     }
 
-    /// A recent folder or file, and whether it's still there (HOME-1.3).
+    /// A recent folder or file, and whether it's still there (HOME-1.3). `unavailable` when the drive or share it's on
+    /// can't be reached now, so whether it's there can't be told, and `exists` is false.
     #[derive(Debug, Clone, Serialize)]
     pub struct Recent {
         pub path: PathBuf,
         pub exists: bool,
+        pub unavailable: bool,
     }
 
     /// The recent folders and files, the most recent first (HOME-2).
@@ -470,18 +472,15 @@ mod commands {
             };
             // The session file's paths are allowed at startup, so this only holds back what couldn't be stored now.
             let shares = app.state::<Shares>();
-            let looked_at = |paths: Vec<PathBuf>, is: fn(&Path) -> bool| {
+            let looked_at = |paths: Vec<PathBuf>, is: fn(&std::fs::Metadata) -> bool| {
                 paths
                     .into_iter()
-                    .map(|path| Recent {
-                        exists: shares.allows(&path) && is(&path),
-                        path,
-                    })
+                    .map(|path| look_at_recent(path, &shares, is))
                     .collect()
             };
             Recents {
-                folders: looked_at(folders, Path::is_dir),
-                files: looked_at(files, Path::is_file),
+                folders: looked_at(folders, std::fs::Metadata::is_dir),
+                files: looked_at(files, std::fs::Metadata::is_file),
             }
         })
         .await
@@ -489,6 +488,23 @@ mod commands {
             folders: Vec::new(),
             files: Vec::new(),
         })
+    }
+
+    /// Whether a recent is there as the kind `is` accepts, gone, or out of reach for now (HOME-1.3).
+    pub(crate) fn look_at_recent(path: PathBuf, shares: &Shares, is: fn(&std::fs::Metadata) -> bool) -> Recent {
+        let (exists, unavailable) = if !shares.allows(&path) {
+            (false, false)
+        } else {
+            match path.metadata() {
+                Ok(meta) => (is(&meta), false),
+                Err(error) => (false, !crate::paths::is_missing(&path, &error)),
+            }
+        };
+        Recent {
+            path,
+            exists,
+            unavailable,
+        }
     }
 
     /// Documents opened from outside the app, **Open File…** or a drop go to the top of the recent files (HOME-2.1).
@@ -1169,6 +1185,30 @@ mod tests {
     #[test]
     fn app_info_names_the_app() {
         assert_eq!(app_info().name, "Arkdo");
+    }
+
+    #[test]
+    fn home_1_3_a_recent_is_there_gone_or_out_of_reach() {
+        let shares = shares::Shares::default();
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let file = dir.path().join("a.md");
+        std::fs::write(&file, "# A").expect("the file is written");
+        let look = |path: PathBuf, is: fn(&std::fs::Metadata) -> bool| {
+            let recent = commands::look_at_recent(path, &shares, is);
+            (recent.exists, recent.unavailable)
+        };
+        assert_eq!(look(file.clone(), std::fs::Metadata::is_file), (true, false));
+        assert_eq!(
+            look(file, std::fs::Metadata::is_dir),
+            (false, false),
+            "a file isn't a recent folder"
+        );
+        assert_eq!(
+            look(dir.path().join("gone.md"), std::fs::Metadata::is_file),
+            (false, false)
+        );
+        let unreachable = paths::tests::unreachable_path();
+        assert_eq!(look(unreachable, std::fs::Metadata::is_file), (false, true));
     }
 
     #[test]

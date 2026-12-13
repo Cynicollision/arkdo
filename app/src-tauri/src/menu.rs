@@ -4,9 +4,9 @@
 //! Recent**'s items: a recent is sent to be opened as a second Arkdo's paths are ([`crate::events::OPEN_PATHS`]), and
 //! **Clear Recently Opened** is done here (HOME-2.3).
 //!
-//! On the Mac, **File**, **View** and **Go** are the system's menu bar. Elsewhere the window has no menu bar: their
-//! items are one menu, in groups split by lines, that the window's ☰ button opens ([`ContextMenu::AppMenu`]), which
-//! saves the menu bar's row and keeps the system's title bar (APP-3.5).
+//! On the Mac, **File**, **View** and **Go** are the system's menu bar, with an **Edit** menu for ⌘C. Elsewhere the
+//! window has no menu bar: their items are one menu, in groups split by lines, that the window's ☰ button opens
+//! ([`ContextMenu::AppMenu`]), which saves the menu bar's row and keeps the system's title bar (APP-3.5).
 //!
 //! The menus show the settings they change: **Width** and **Theme** check the one chosen, **Show Sidebar** is
 //! checked while the sidebar is shown, and the zoom's items are
@@ -196,11 +196,16 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
     ];
     let go: [&[&dyn IsMenuItem<R>]; 3] = [&[&back, &forward], &[&next_tab, &previous_tab], &[&reopen_tab]];
     let app_menu = if cfg!(target_os = "macos") {
-        // The Mac's menu bar: File, View and Go.
+        // The Mac's menu bar: File, Edit, View and Go. ⌘C reaches the webview only through Edit's Copy, the system's
+        // own item, since WKWebView copies when the menu bar sends it `copy:`; Windows' webview takes Ctrl+C itself.
+        // Select All is the app's, which selects the document alone (VIEW-6.2).
         let file = Submenu::with_items(app, "&File", true, &with_lines(app, &file)?.items())?;
+        let copy = PredefinedMenuItem::copy(app, None)?;
+        let select_all = MenuItem::with_id(app, SELECT_ALL, "Select All", true, Some("CmdOrCtrl+A"))?;
+        let edit = Submenu::with_items(app, "Edit", true, &[&copy, &select_all])?;
         let view = Submenu::with_items(app, "&View", true, &with_lines(app, &view)?.items())?;
         let go = Submenu::with_items(app, "&Go", true, &with_lines(app, &go)?.items())?;
-        let bar = Menu::with_items(app, &[&file, &view, &go])?;
+        let bar = Menu::with_items(app, &[&file, &edit, &view, &go])?;
         app.set_menu(bar.clone())?;
         bar
     } else {

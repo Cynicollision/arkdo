@@ -21,6 +21,7 @@ import type {
     MenuState,
     ReadError,
     RecentList,
+    Recent,
     Recents,
     Session,
     Settings,
@@ -526,6 +527,12 @@ function kindOf(path: string): PathKind {
     return 'missing';
 }
 
+/** A recent, as `get_recents` sees it: there as the kind it was, gone, or out of reach for now. */
+function recent(path: string, kind: 'folder' | 'document'): Recent {
+    const found = kindOf(path);
+    return { path, exists: found === kind, unavailable: found === 'unavailable' };
+}
+
 async function answerLater(command: string, args: unknown): Promise<unknown> {
     const delay = delays.get(command) ?? 0;
     if (delay > 0) {
@@ -570,8 +577,8 @@ function answer(command: string, args: unknown): unknown {
         }
         case 'get_recents':
             return {
-                folders: recentFolders.map((folder) => ({ path: folder, exists: kindOf(folder) === 'folder' })),
-                files: recentFiles.map((file) => ({ path: file, exists: kindOf(file) === 'document' })),
+                folders: recentFolders.map((folder) => recent(folder, 'folder')),
+                files: recentFiles.map((file) => recent(file, 'document')),
             } satisfies Recents;
         case 'note_recent_files':
             recentFiles = noteRecents(recentFiles, paths ?? []);

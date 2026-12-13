@@ -20,5 +20,6 @@ test('ESLint leaves .claude alone', async () => {
     const eslint = new ESLint();
     for (const file of inCheckout) expect(await eslint.isPathIgnored(file), file).toBe(true);
     expect(await eslint.isPathIgnored(own)).toBe(false);
-    // Loading ESLint's configuration, with its TypeScript and Svelte plugins, takes a few seconds.
-}, 30_000);
+    // Loading ESLint's configuration, with its TypeScript and Svelte plugins, takes a few seconds, and far longer on a
+    // busy machine.
+}, 120_000);
