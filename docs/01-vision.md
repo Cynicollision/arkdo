@@ -14,7 +14,7 @@ Someone who works with folders full of Markdown documents (specs, plans, READMEs
 2. **Always current.** A document on screen re-renders when its file is saved, diagrams included, without losing your place. A watched folder's tree shows new Markdown files as they appear.
 3. **A folder at a glance.** A tree of the folder's Markdown files, tabs for the documents being read, pinned tabs for the ones you keep coming back to, and search across the whole folder.
 4. **Renders like GitHub.** What GitHub shows for a document is what Arkdo shows, including Mermaid diagrams, alerts, math and tables.
-5. **Cross-platform.** Windows first, then the Mac, from one codebase.
+5. **Cross-platform.** Windows and the Mac, from one codebase.
 6. **Open source and properly credited.** An About window, the MIT licence, and the credits and licence text of everything that ships.
 
 ## Non-goals
@@ -34,14 +34,14 @@ Every requirement and design decision is checked against these. When two pull ag
 2. **Feels native.** It starts fast and uses the system's fonts, title bar, menus, light and dark mode and keyboard conventions (Ctrl on Windows, ⌘ on the Mac). It acts like the platform's own apps: dialogs, Open With, Reveal in Explorer or Finder.
 3. **GitHub is the reference.** When it's unclear how something should render, the answer is "as GitHub renders it". What GitHub can't render, Arkdo doesn't promise to either.
 4. **Private.** No telemetry, no analytics. The only network requests are the update check (which can be turned off) and web images the user allows. Nothing in a document can run code.
-5. **Built for the Mac from the start.** Windows comes first, but nothing in the design is Windows-only. Shortcuts, menus, paths and file-open events go through a cross-platform layer, and every PR's CI builds the Mac app.
+5. **Built for both from the start.** Windows came first and the owner now reads mostly on the Mac, but nothing in the design is Windows-only or Mac-only. Shortcuts, menus, paths and file-open events go through a cross-platform layer, and every PR's CI builds the Mac app.
 6. **Small and focused.** A feature belongs only if it helps with reading Markdown. Settings are few, and each one earns its place.
 
 ## What "version 1" means
 
-Everything in [requirements/](requirements/README.md) that's marked for v1: opening, watching, the tree, tabs and pinning, rendering with Mermaid, Home and recents, search across the folder, preferences, About and credits, and a Windows installer that updates itself. It's installed as the owner's default Markdown viewer on Windows and published on GitHub Releases.
+Everything in [requirements/](requirements/README.md) that's marked for v1: opening, watching, the tree, tabs and pinning, rendering with Mermaid, Home and recents, search across the folder, preferences, About and credits, and a Windows installer and a Mac app that update themselves. It's installed as the owner's default Markdown viewer on Windows and the Mac and published on GitHub Releases.
 
-It's built in three milestones, each one ending in a release: the foundation ([M01](planning/milestones/M01-foundation.md), v0.1.0), then search and preferences, used as the owner's daily viewer ([M02](planning/milestones/M02-daily-viewer.md), v0.2.0), then the installer, About, updates and the public release (M03, v1.0.0). Mac support follows (M04, v1.1.0).
+It's built in four milestones, each one ending in a release: the foundation ([M01](planning/milestones/M01-foundation.md), v0.1.0), then the Mac ([M02](planning/milestones/M02-the-mac.md), v0.2.0), then search and preferences, used as the owner's daily viewer ([M03](planning/milestones/M03-daily-viewer.md), v0.3.0), then the Windows installer, About, updates and the public release on both platforms (M04, v1.0.0).
 
 ## Later, not never
 

@@ -1,6 +1,6 @@
 # Arkdo
 
-A desktop Markdown viewer, and only a viewer: double-click a `.md` file and see it rendered as GitHub would, with Mermaid, live reload, tabs with pinning, and a tree of the open folder. It's a Tauri 2 app with a Rust core, a Svelte 5 front end, and a framework-free renderer package (`@arkdo/render`). Windows first, the Mac in M04. M01, the foundation, is closing: the window shows documents live in tabs, with a folder's tree, brings its session back, and has Home and the recents, and what the fresh-eyes reviews of each area found is being fixed (T10a to T10f) before M02 makes Arkdo the owner's daily viewer.
+A desktop Markdown viewer, and only a viewer: double-click a `.md` file and see it rendered as GitHub would, with Mermaid, live reload, tabs with pinning, and a tree of the open folder. It's a Tauri 2 app with a Rust core, a Svelte 5 front end, and a framework-free renderer package (`@arkdo/render`). Built on Windows first; the owner now reads mostly on the Mac, which M02 makes right. M01, the foundation, is closing: the window shows documents live in tabs, with a folder's tree, brings its session back, and has Home and the recents, and what the fresh-eyes reviews of each area found is being fixed (T10a to T10f) before M02 makes it right on the Mac and M03 makes it the owner's daily viewer.
 
 Read the doc that fits the task before starting. The top-level docs are numbered in reading order:
 
@@ -10,10 +10,10 @@ Read the doc that fits the task before starting. The top-level docs are numbered
 - [docs/04-development.md](docs/04-development.md): setup, running the app and the front end, the checks, and gotchas
 - [docs/05-testing.md](docs/05-testing.md): what's tested where, the fake core, and how tests are named
 - [docs/requirements/](docs/requirements/README.md): requirements by domain, with stable IDs and each domain's open questions
-- [docs/planning/](docs/planning/roadmap.md): the roadmap (one line per milestone), the backlog, and one file per milestone in `milestones/`. The current one is [M01](docs/planning/milestones/M01-foundation.md), and how its window looks is in [M01-design.md](docs/planning/milestones/M01-design.md). [M02](docs/planning/milestones/M02-daily-viewer.md) is next
+- [docs/planning/](docs/planning/roadmap.md): the roadmap (one line per milestone), the backlog, and one file per milestone in `milestones/`. The current one is [M01](docs/planning/milestones/M01-foundation.md), and how its window looks is in [M01-design.md](docs/planning/milestones/M01-design.md). [M02](docs/planning/milestones/M02-the-mac.md), the Mac, is next, then [M03](docs/planning/milestones/M03-daily-viewer.md), the daily viewer
 - [CREDITS.md](CREDITS.md): everything third-party that ships, with its licence notices
 
-M03 adds `06-releasing.md` with the installer. Link it here when it's written.
+M02 adds `06-releasing.md` with the Mac's release. Link it here when it's written.
 
 ## Workflow
 
@@ -24,7 +24,7 @@ Where the workflow's pieces live:
 - **Specs**: [docs/requirements/](docs/requirements/README.md), with each domain's open questions, checked against [docs/01-vision.md](docs/01-vision.md)'s principles
 - **Checks**: `npm run check` from the root, which runs every check in [04-development.md](docs/04-development.md), Checks: format, lint, type check, tests in Node, Chromium and WebKit, `cargo fmt`, `clippy` and `cargo test`. CI runs the same and builds the app on Windows and the Mac
 - **Upkeep**: none yet
-- **Try it**: [04-development.md](docs/04-development.md), Try it: `npm run dev` for the app's dev build on Windows, and `npm run dev:web` for the front end in a browser against the fake core
+- **Try it**: [04-development.md](docs/04-development.md), Try it: `npm run dev` for the app's dev build on Windows or the Mac, and `npm run dev:web` for the front end in a browser against the fake core
 - **Second review**: anything that decides what a document may load or run (the renderer's sanitizing, the Content Security Policy, the asset protocol's scope, link handling, Mermaid's security level, the diagrams' page and the cleaning of its drawings); the Rust core's file reading, folder walk and watcher; anything that stores or migrates settings, recents or sessions; the updater and its signing; and `.github/workflows/`
 
 Rules for every change:

@@ -15,7 +15,14 @@ You need:
   winget install Microsoft.VisualStudio.2022.BuildTools --override "--quiet --wait --norestart --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
   ```
 
-- **Mac:** the Xcode Command Line Tools (`xcode-select --install`).
+- **Mac:** the Xcode Command Line Tools (`xcode-select --install`); the full Xcode isn't needed. For example:
+
+  ```sh
+  xcode-select --install
+  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+  ```
+
+  A Node version manager such as fnm or nvm picks Node 24 from `.nvmrc`.
 
 Then:
 
@@ -32,7 +39,7 @@ The second line downloads the browsers the tests run in.
 |---|---|
 | `npm run dev` | The app's dev build: Vite serves the front end with hot reload, and Tauri builds the core and opens the window. Changes to the core rebuild and restart it. |
 | `npm run dev:web` | The front end alone at http://localhost:5173, in any browser, with the fake core (`app/src/fake/fake-core.ts`) answering the core's commands. The quickest way to look at the interface. |
-| `npm run build` | The release build of the app. Installers come with M03. Until then use `npm run build -w app -- --no-bundle`, which leaves the app at `target/release/arkdo.exe` (`target/release/arkdo` on the Mac). |
+| `npm run build` | The release build of the app. The Mac's bundle comes with M02 and the Windows installer with M04. Until then use `npm run build -w app -- --no-bundle`, which leaves the app at `target/release/arkdo.exe` (`target/release/arkdo` on the Mac). |
 
 Both dev commands use port 5173, so only one runs at a time.
 
@@ -40,7 +47,7 @@ Both dev commands use port 5173, so only one runs at a time.
 
 To see a change working:
 
-- **In the app:** `npm run dev`, on Windows. This is the real thing, with the real core and webview. To open a document as if from the command line, put its absolute path after three `--`: `npm run dev -- -- -- C:\docs\notes.md`. The built app takes one plainly: `target\release\arkdo.exe notes.md`.
+- **In the app:** `npm run dev`, on Windows or the Mac. This is the real thing, with the real core and webview. To open a document as if from the command line, put its absolute path after three `--`: `npm run dev -- -- -- C:\docs\notes.md`. The built app takes one plainly: `target\release\arkdo.exe notes.md`.
 - **In a browser:** `npm run dev:web`, for the interface against the fake core. The fake core has to answer any command the change uses. Its files live in memory (`app/src/fake/web-files.ts`): a welcome document and the renderer's fixtures, which it links to, in `C:\fake`, which starts open as the folder with the welcome document in a tab (the fake core keeps no session, so each page load starts the same), and whose fixtures folder is what **Open Folder…** answers, to compare the document view's rendering with GitHub's. `.md` files dropped on the page open too, each in a tab. In the browser's console `fakeCore.setFile(path, text)` and `fakeCore.deleteFile(path)` change its files as an editor would, to see a live reload or the tree change, `fakeCore.deleteFolder(path)` deletes a folder, and `fakeCore.open([path, …])` opens files already on the fake disk as a drop would (`fakeCore.open(['C:\\fake\\fixtures\\alerts.md'])`), and `fakeCore.drag([path, …])` drags them over the window, showing the drop overlay, until `fakeCore.drag()`. Images on disk don't load here, since the fake core has no asset protocol, and links to the web, to other files and to folders are only recorded. The fake core shows no menus: pressing ☰, ▾ or the sidebar's ⋯, or right-clicking the document, a tab, a row of the tree or the status bar's path, does nothing there. `fakeCore.menu(id)` in the console chooses an item instead, by its id in `menu.rs` (`fakeCore.menu('theme-dark')`, `fakeCore.menu('open-folder')`, or `fakeCore.menu('tab-pin')` after right-clicking a tab).
 
 ## Checks

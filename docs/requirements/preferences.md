@@ -30,7 +30,7 @@ The Preferences window and the settings it gathers. Each setting's behavior is s
 
 ## Known gaps
 
-- **The settings are changed only where they're used** until the Preferences window comes in M02 (PREF-1): width and theme in the View menu, web images on their bar, and reopening the last session on Home.
+- **The settings are changed only where they're used** until the Preferences window comes in M03 (PREF-1): width and theme in the View menu, web images on their bar, and reopening the last session on Home.
 
 ## Notes
 

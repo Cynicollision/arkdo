@@ -1,0 +1,74 @@
+# M02 — The Mac
+
+Status: planned. Release: v0.2.0, a tag with a release note and the Mac's app, unsigned, for the owner (decision 2).
+
+# Plan
+
+## Question
+
+Is Arkdo right on the Mac, enough for the owner to make it their Mac's Markdown viewer?
+
+"Yes" means all of the following hold, on the owner's Mac (Apple silicon, the current macOS):
+
+- Double-clicking a `.md` file in Finder opens it in Arkdo, whether Arkdo is running or not, and Arkdo can be the default for `.md`.
+- The menus, shortcuts and window act as a Mac app's do: the app menu, ⌘ keys, staying open with no window, and Reveal in Finder.
+- What M01 built works in the built app on the owner's own folders, without freezing, crashing, showing a blank page or losing the reader's place.
+- Each Mac finding from M01's reviews is fixed, and everything the owner finds off on the Mac in this milestone is fixed or in the backlog with the owner's agreement.
+- A version tag puts the Mac's app on GitHub Releases, and `06-releasing.md` says how.
+
+## Scope
+
+In:
+
+- Requirements: APP-3.4 and APP-8.2; FILE-1.1 and APP-8.1 on the Mac; APP-1.1 and APP-7.1 to APP-7.3 as far as they're the Mac's bundle; and the Mac's side of every requirement M01 built, with FILE-1.4's one tab per file and the known gaps that name the Mac.
+- The backlog's Mac findings from M01's reviews (T2), moved here from the backlog's M04 The Mac section, which this file replaced.
+- Bundling on for the Mac, the release workflow for its app, and `06-releasing.md` (T4).
+- What the owner finds off on the Mac (T5).
+
+Out (and where it goes instead):
+
+- Search, Quick Open, the Preferences window and the window's size, place and scales: M03 Daily viewer. **Settings…** in the app menu comes with the Preferences window, and **About Arkdo** with About in M04.
+- The Windows installer and file association, updates, signing and notarizing the Mac's app, the keyboard and screen-reader pass, About and credits, a hardening pass and the public release: M04 Version one, which releases v1.0.0 on both platforms. The backlog's M04 section has what's known.
+- Intel Macs and macOS older than the previous release (APP-8.2).
+- Everything in the vision's non-goals, and everything in the backlog's Parked and Ideas.
+
+## Decisions taken in this plan
+
+From the replanning session of 2026-12-12 (owner). Each is cheap to change before its task starts.
+
+1. **The Mac comes before the daily viewer.** The owner reads mostly on the Mac, so the Mac is made right first, and the daily viewer's features (M03) are built and checked on the Mac from their first PR, with Windows kept green by CI and checked for what's platform-specific. M01 decision 18 records the new order.
+2. **Unsigned, for the owner.** v0.2.0's Mac app isn't signed or notarized, so it has to be allowed in System Settings the first time it opens. `06-releasing.md` says how. Whether to join the Apple Developer Program ($99 a year) and notarize is decided before the public release, in M04.
+3. **The Mac's bundle and file association come here,** not with the Windows installer: they're `tauri.conf.json`'s bundle settings and `CFBundleDocumentTypes`, and they let the owner use Arkdo from Finder now. The release workflow starts here with the Mac's app; M04 adds the Windows installer and the updater's manifest to it.
+4. **Apple silicon, the current and the previous macOS** (APP-8.2).
+5. **Bugs before features** (M01 decision 17, `CLAUDE.md`).
+
+## How to work on a task
+
+1. Read `CLAUDE.md`, this file, `02-architecture.md` and the task's requirements.
+2. Branch `claude/<short-kebab-summary>` from a freshly fetched `origin/main`. One PR per task. Split a task (T2a, T2b) before its first PR if it's more than one session.
+3. Name tests after their requirement IDs.
+4. Try what the task changed in the running app on the Mac (`04-development.md`, Try it), and on Windows where it touches code both share.
+5. In the PR: tick the task, add a *Changed while doing it* note under it, update requirement statuses, credit anything third-party in `CREDITS.md`, and correct `02-architecture.md` where the code proved it wrong.
+6. Let the owner review and merge before starting the next task.
+
+## Tasks
+
+- [ ] **T1 — Menus and keys.** APP-3.4 and the Mac's side of APP-3.1, APP-3.3 and FILE-7.1. The app menu (Arkdo's name, Hide, Hide Others, Show All and Quit, with **Settings…** and **About Arkdo** left for M03 and M04), **File**, **Edit** (Copy and Select All, already there), **View**, **Go** and the Window menu; ⌘ shortcuts throughout, with ⌘[ and ⌘] for Back and Forward; the Mac's own keys for **Next Tab** and **Previous Tab**, since ⌘Tab is the system's (TAB's known gaps); **Reveal in Finder**. *Done when:* every menu item and shortcut in APP-3.1 works on the Mac from the menu bar and the keyboard, none clashes with the system's, and no Windows-only label (Exit, File Explorer) shows.
+- [ ] **T2 — The Mac's findings.** From M01's reviews and T10e2b. A folder renamed and reported only by its new name leaving its old documents in the tree (`Known::settle` in `folder.rs`); a volume's root under `/Volumes` opening without asking (`is_large` in `paths.rs`, FILE-5.3); a recent folder's case mattering (`same_folder` in `session.rs`); paths split on `\` and compared with case (`OpenDocument`'s name, `Folder.partsOf`, `tabLabels` and `pathKey`, FILE-1.4); and checking that the diagrams window has a process of its own (DIAG-1.8), as T10e2b did on Windows. *Done when:* each is fixed with a test where one can catch it, DIAG-1.8's known gap no longer names the Mac, and CI passes.
+- [ ] **T3 — The app's life.** APP-8.2's conventions. Arkdo stays running with no window open, as Mac apps do; clicking it in the Dock, or opening a file, brings a window back with the session; closing the window no longer quits a second later, and a window opened again saves its session when closed (`ask_to_close` and `finish_closing` in `lib.rs`, from M01's review). *Done when:* closing the window leaves Arkdo in the Dock, clicking it brings the window back as it was, ⌘Q saves the session and quits, and Windows still quits when its window closes.
+- [ ] **T4 — Finder, the bundle and the release.** FILE-1.1 and APP-8.1 on the Mac, APP-1.1 and APP-7.1 to APP-7.3 as far as the Mac's bundle goes, and decisions 2 and 3. Bundling on for the Mac (the `.app` and a `.dmg`), `.md` and `.markdown` as document types, files from Finder through `RunEvent::Opened` at launch and while running, the release workflow building the unsigned app on a version tag and attaching it to a GitHub Release, and `06-releasing.md`, linked from `CLAUDE.md`. *Done when:* a pre-release tag puts the `.dmg` on GitHub Releases; the owner installs it, allows it once, sets Arkdo as the default for `.md` in Finder; and double-clicking a document opens it within a second, with Arkdo closed and with it running.
+- [ ] **T5 — What's still off on the Mac.** The Question. From the start of the milestone the owner reads on the Mac, in the dev build and then the built app, and notes here what's wrong or un-Mac-like, and the renderer's fixtures are looked over by eye in the app against GitHub's rendering. Bugs are fixed as they're found (decision 5); the rest goes to M03's plan or the backlog, with the owner's agreement. *Done when:* the owner says nothing in scope is off on the Mac, and this task's list is empty.
+  - *Found so far:* ⌘C didn't copy, since the menu bar had no Edit menu (fixed in PR 36). On the Mac a right-click selects the word under it, as Safari does, which VIEW-6.4's test didn't expect (fixed in PR 35).
+
+## Definition of done
+
+- [ ] Every sub-requirement in scope is `Implemented`, or `Retired` or moved to a later milestone or the backlog, with the reason in its row and in Changes to the plan.
+- [ ] T5's list is empty: each item fixed, or moved with the owner's agreement.
+- [ ] Every bug found during the milestone is fixed, or deferred by the owner with a backlog item.
+- [ ] CI passes on `main`, Windows included, and no test is known to fail now and then.
+- [ ] `02-architecture.md`, `03-conventions.md`, `04-development.md` and `05-testing.md` describe the app as built, on both platforms, and `06-releasing.md` describes the release.
+- [ ] v0.2.0 is tagged with its Mac app on GitHub Releases, the Outcome is filled in, the roadmap says released, and M03's file is up to date.
+
+# Outcome
+
+Written when the milestone closes.

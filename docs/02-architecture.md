@@ -106,7 +106,7 @@ The front end keeps the window's state (folder, tabs, tree) in one Svelte store 
 
 ## Platforms
 
-| | Windows | Mac (M04) |
+| | Windows | Mac (M02) |
 |---|---|---|
 | File opened from Explorer or Finder | Path arrives as a command-line argument. A second launch is caught by `tauri-plugin-single-instance`, which hands its arguments to the running app: the core brings the window to the front and sends the paths as an `open-paths` event (`forward_paths`). The window's first `startup` call gets the paths the app started with; a later one, after **Reload Window**, gets none and says it's a reload (APP-4.4). `open-paths` events that arrive while the window starts wait until the session is back and the startup paths have opened (`openSent` in `App.svelte`). | Path arrives as an Apple Event, Tauri's `RunEvent::Opened`, both at launch and while running. |
 | File associations | `bundle.fileAssociations`. The installer registers Arkdo for Open With. Windows itself asks the user to choose a default. | The same config becomes `CFBundleDocumentTypes` in `Info.plist`. |
@@ -125,4 +125,4 @@ The front end keeps the window's state (folder, tabs, tree) in one Svelte store 
 
 ## Builds and releases
 
-GitHub Actions (`.github/workflows/ci.yml`) runs the checks on each PR and builds the app on Windows and the Mac (M01, decision 8). Until the installer task turns bundling on, the build is the app alone, without an installer. Pushing a version tag builds the Windows installer and attaches it to a GitHub Release. The Mac's build is attached only from M03. From M02 the release also publishes the updater's manifest, signed with the updater's own key. That key is free and isn't code signing (APP-7). How to cut a release will be in `06-releasing.md`, written in M01's installer task.
+GitHub Actions (`.github/workflows/ci.yml`) runs the checks on each PR and builds the app on Windows and the Mac (M01, decision 8). Until the installer task turns bundling on, the build is the app alone, without an installer. Pushing a version tag builds the Windows installer and attaches it to a GitHub Release. From M02 the Mac's app is attached too, unsigned. From M04 the release also publishes the updater's manifest, signed with the updater's own key. That key is free and isn't code signing (APP-7). How to cut a release will be in `06-releasing.md`, written in M02 with the Mac's release.

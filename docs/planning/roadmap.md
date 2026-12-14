@@ -1,15 +1,15 @@
 # Roadmap
 
-The milestones, one line each. Each milestone ends in a release (M01 is v0.1.0), and version 1 is the release that finishes M03. Releases before version 1 are a tag and a GitHub Release note, with no installer.
+The milestones, one line each. Each milestone ends in a release (M01 is v0.1.0), and version 1 is the release that finishes M04. Releases before version 1 are a tag and a GitHub Release note; from M02 they carry the Mac's app, unsigned, and no Windows installer.
 
 | Milestone | Release | What it adds | Status |
 |---|---|---|---|
 | [M01 Foundation](milestones/M01-foundation.md) | v0.1.0 | The repository and CI; the renderer and Mermaid; one document, live; tabs and pinning; the folder and its tree; Home, recents and sessions; fresh-eyes reviews of every area and their fixes | In progress |
-| [M02 Daily viewer](milestones/M02-daily-viewer.md) | v0.2.0 | Find, folder search and Quick Open; the Preferences window; the window's size, place and scales; whatever else the owner needs to read in Arkdo daily | Planned |
-| M03 Version one | v1.0.0 | The Windows installer and file association; the keyboard and screen-reader pass; About and credits; updates; a hardening pass; the public release | Not planned yet |
-| M04 The Mac | v1.1.0 | The Mac's menus, shortcuts and file-open events, checked on a Mac, and the Mac build released | Not planned yet |
+| [M02 The Mac](milestones/M02-the-mac.md) | v0.2.0 | The Mac's menus, keys and life; opening from Finder; the Mac's findings from M01's reviews; the Mac's app bundled and released, unsigned, for the owner | Planned |
+| [M03 Daily viewer](milestones/M03-daily-viewer.md) | v0.3.0 | Find, folder search and Quick Open; the Preferences window; the window's size, place and scales; whatever else the owner needs to read in Arkdo daily, mostly on the Mac | Planned |
+| M04 Version one | v1.0.0 | The Windows installer and file association; signing the Mac's app or not; the keyboard and screen-reader pass; About and credits; updates; a hardening pass; the public release on both platforms | Not planned yet |
 
-Each milestone being built has a file in [milestones/](milestones/), numbered in order (`M02-daily-viewer.md`) and named by milestone, not version. It holds the plan, the tasks and what was learned building it. The next milestone's file is written in a planning session, at the latest when the one before it closes. Until then, anything known about it is a section in [backlog.md](backlog.md).
+Each milestone being built has a file in [milestones/](milestones/), numbered in order (`M02-the-mac.md`) and named by milestone, not version. It holds the plan, the tasks and what was learned building it. The next milestone's file is written in a planning session, at the latest when the one before it closes. Until then, anything known about it is a section in [backlog.md](backlog.md).
 
 ## How a milestone file works
 

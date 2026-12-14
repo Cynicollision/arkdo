@@ -8,10 +8,10 @@ Status: in progress. Release: v0.1.0, a tag with a release note and no installer
 
 Is Arkdo solid enough to finish version one on?
 
-M01 set out to be the owner's daily viewer, and was replanned as the foundation on 2026-12-05 (decision 14): the daily viewer is M02, and the installer is M03. "Yes" means all of the following hold:
+M01 set out to be the owner's daily viewer, and was replanned as the foundation on 2026-12-05 (decision 14): the daily viewer is M02, and the installer is M03 (since decision 18, the Mac is M02, the daily viewer M03 and the installer M04). "Yes" means all of the following hold:
 
 - What M01 built (one document, live; the renderer and Mermaid; tabs, pinning and history; the folder and its tree; sessions, Home and recents) works in the dev build on Windows on the owner's own folders, without freezing, crashing, showing a blank page or losing the reader's place.
-- Each area of the code has been reviewed with fresh eyes (T9), and every finding that's a bug or a shaky foundation is fixed (T10). The rest are in M02's plan or the backlog.
+- Each area of the code has been reviewed with fresh eyes (T9), and every finding that's a bug or a shaky foundation is fixed (T10). The rest are in a later milestone's plan or the backlog.
 - CI passes on `main`, the Mac build included, and no test is known to fail now and then.
 - The docs describe the code as built, and every requirement's status is true.
 
@@ -25,10 +25,10 @@ In:
 
 Out (and where it goes instead):
 
-- Find, folder search and Quick Open (SRCH); the Preferences window (PREF-1, PREF-2) and the serif font (PREF-2.4); the window's size, place and display scales (APP-1.4, APP-1.6): M02. Until then the menus leave those items out (APP-3.1).
-- The installer, file associations and opening from the file manager (APP-1.1, APP-7.1 to APP-7.3, APP-7.5, APP-8.1, FILE-1.1), the release workflow and `06-releasing.md`; the keyboard and screen-reader pass (APP-3.2, APP-9.2, APP-9.3); About and credits (APP-6); updates (APP-7.4, PREF-2.6); a hardening pass; the public release: M03, which releases v1.0.0.
+- Find, folder search and Quick Open (SRCH); the Preferences window (PREF-1, PREF-2) and the serif font (PREF-2.4); the window's size, place and display scales (APP-1.4, APP-1.6): M03. Until then the menus leave those items out (APP-3.1).
+- The installer, file associations and opening from the file manager (APP-1.1, APP-7.1 to APP-7.3, APP-7.5, APP-8.1, FILE-1.1), the release workflow and `06-releasing.md`; the keyboard and screen-reader pass (APP-3.2, APP-9.2, APP-9.3); About and credits (APP-6); updates (APP-7.4, PREF-2.6); a hardening pass; the public release: M04, which releases v1.0.0. The Mac's bundle, its file association and the release workflow come sooner, in M02.
 - The week's trial as the owner's default viewer: dropped (decision 16).
-- The Mac (APP-3.4, APP-8.2): M04. Until then CI builds it on every PR (decision 8), and nothing is released for it.
+- The Mac (APP-3.4, APP-8.2): M02 (decision 18). Until then CI builds it on every PR (decision 8), and nothing is released for it.
 - Everything in the vision's non-goals, and everything in the backlog's Parked and Ideas.
 
 ## Decisions taken in this plan
@@ -42,7 +42,7 @@ From the planning session of 2026-11-29. Each is cheap to change before its task
 5. **GitHub is the reference** for rendering (vision principle 3). The renderer's fixtures are checked against GitHub's rendering of the same files when they're written, but the tests don't depend on GitHub (VIEW-1.9, owner, 2026-11-29).
 6. **A viewer only.** No command in the Rust core writes, moves or deletes the user's files (APP-5.4).
 7. **Repository.** Public on GitHub, under the MIT licence. Every third-party library, font or image that ships is credited in `CREDITS.md` from the PR that brings it in, with any notice its licence asks for, ready for M02's **Credits and Licences** (APP-6.2).
-8. **The Mac is built from the start and released in M03** (owner, 2026-11-29). CI builds the Mac app on every PR and runs the renderer's browser tests in WebKit, the engine behind the Mac's webview. Shortcuts, menus, paths and file-open events go through cross-platform code from the first task. The Mac build isn't released until it has been tested on a Mac (M03). This costs nothing on a public repository, and it catches Windows-only assumptions while they're cheap to fix. *The Mac is M04 since decision 15.*
+8. **The Mac is built from the start and released in M03** (owner, 2026-11-29). CI builds the Mac app on every PR and runs the renderer's browser tests in WebKit, the engine behind the Mac's webview. Shortcuts, menus, paths and file-open events go through cross-platform code from the first task. The Mac build isn't released until it has been tested on a Mac (M03). This costs nothing on a public repository, and it catches Windows-only assumptions while they're cheap to fix. *The Mac is M04 since decision 15, and M02 since decision 18.*
 9. **Unsigned installers** until someone besides the owner uses them. The README explains the SmartScreen warning (APP-7.5). Signing is parked in the backlog.
 10. **One window, one folder** (FILE-4.1). Window state lives in a per-window store, so one window per folder (parked) stays a small step.
 11. **Tooling.** npm workspaces (`app/`, `packages/render/`) and a Rust crate in `app/src-tauri/`. Node 24. Prettier (4 spaces, 120 columns, single quotes), ESLint with the Svelte plugin, `rustfmt` and `clippy`. GitHub Actions runs every check on each PR.
@@ -52,9 +52,13 @@ From the planning session of 2026-11-29. Each is cheap to change before its task
 From the replanning session of 2026-12-05 (owner):
 
 14. **M01 is the foundation.** The app can't be the owner's daily viewer with search and Preferences unbuilt, and an installer is no use until it can. So M01 closes on what it has built, made solid: fresh-eyes reviews of every area, and fixes for what they find. Where an earlier task's note hands something to T9 or T10, it now goes where the backlog's M03 section or this file's T10 says.
-15. **Four milestones to the Mac.** M01 Foundation (v0.1.0); M02 Daily viewer (v0.2.0): search, the Preferences window and the window's size, place and scales, used daily in the dev build; M03 Version one (v1.0.0): the installer and default viewer, the keyboard and screen-reader pass, About and credits, updates, a hardening pass and the public release; M04 The Mac (v1.1.0). v0.1.0 and v0.2.0 are a tag and a GitHub Release note with no installer. The release workflow and installers start with v1.0.0.
-16. **No trial week.** The owner reads in the dev build through M02, and anything missing for daily reading is built before M02 closes, rather than found in a timed trial.
+15. **Four milestones to the Mac.** M01 Foundation (v0.1.0); M02 Daily viewer (v0.2.0): search, the Preferences window and the window's size, place and scales, used daily in the dev build; M03 Version one (v1.0.0): the installer and default viewer, the keyboard and screen-reader pass, About and credits, updates, a hardening pass and the public release; M04 The Mac (v1.1.0). v0.1.0 and v0.2.0 are a tag and a GitHub Release note with no installer. The release workflow and installers start with v1.0.0. *Replaced by decision 18.*
+16. **No trial week.** The owner reads in the dev build through M02, and anything missing for daily reading is built before M02 closes, rather than found in a timed trial. *The daily viewer is M03 since decision 18.*
 17. **Bugs before features**, from now on, in every milestone: a bug found in what's built is fixed before the next task starts, unless the owner defers it. `CLAUDE.md` states the rule.
+
+From the replanning session of 2026-12-12 (owner), when the owner's Mac came early:
+
+18. **The Mac before the daily viewer.** The owner reads mostly on the Mac now, so M02 is the Mac (v0.2.0): its menus, keys and life, opening from Finder, the Mac's findings from the reviews, and its app bundled and released on a tag, unsigned, for the owner. M03 is the daily viewer (v0.3.0), built for both and checked on the Mac first. M04 is version one (v1.0.0): the Windows installer, whether to sign the Mac's app, the keyboard and screen-reader pass, About and credits, updates, a hardening pass and the public release on both platforms. The release workflow starts in M02 with the Mac's app.
 
 ## How to work on a task
 
@@ -176,7 +180,7 @@ From the replanning session of 2026-12-05 (owner):
 
 - [ ] Every sub-requirement in scope is `Implemented`, or `Retired` or moved to a later milestone or the backlog, with the reason in its row and in Changes to the plan.
 - [ ] The renderer's fixtures pass in Node, Chromium and WebKit, and every difference from GitHub they show is fixed or listed under Known gaps (VIEW-1.9).
-- [ ] Every area has been reviewed (T9), and each finding is fixed (T10) or in M02's plan or the backlog.
+- [ ] Every area has been reviewed (T9), and each finding is fixed (T10) or in a later milestone's plan or the backlog.
 - [ ] CI passes on `main`, including the Mac build, and no test is known to fail now and then.
 - [ ] `02-architecture.md`, `03-conventions.md`, `04-development.md` and `05-testing.md` describe the app as built.
 - [ ] v0.1.0 is tagged with a GitHub Release note, the Outcome is filled in, and the roadmap says released.
