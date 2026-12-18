@@ -7,6 +7,7 @@
 import { emit } from '@tauri-apps/api/event';
 import { mockConvertFileSrc, mockIPC, mockWindows } from '@tauri-apps/api/mocks';
 import { forgetDiagramsPage } from '../document/diagrams.ts';
+import { assumeSystem } from '../lib/tabs.ts';
 import type {
     AppInfo,
     DiagramTheme,
@@ -166,6 +167,8 @@ export interface FakeCoreOptions {
 }
 
 export function installFakeCore(options: FakeCoreOptions = {}): void {
+    // Its paths are Windows', so the front end splits and compares them as on Windows, wherever it runs.
+    assumeSystem('windows');
     files = new Map(
         Object.entries(options.files ?? { [welcomePath]: welcome }).map(([path, file]) => [
             path,

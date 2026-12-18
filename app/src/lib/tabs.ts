@@ -2,13 +2,50 @@
  * Pure helpers for the tabs: comparing paths (FILE-1.4) and naming tabs whose files share a name (TAB-1.2).
  */
 
-export function isWindows(): boolean {
-    return /Win/.test(navigator.platform || navigator.userAgent);
+/** The system the app runs on, which decides how paths are split and compared. */
+export type System = 'windows' | 'mac' | 'linux';
+
+/** The system the fake core says its disk is on, whatever the browser runs on ({@link assumeSystem}). */
+let assumed: System | undefined;
+
+/** Has paths split and compared as on `system`: the fake core's disk is a Windows disk, wherever it runs. */
+export function assumeSystem(system: System | undefined): void {
+    assumed = system;
 }
 
-/** A path as tabs compare it: on Windows case-insensitively, and with `/` the same as `\` (FILE-1.4). */
-export function pathKey(path: string, windows = isWindows()): string {
-    return windows ? path.replaceAll('/', '\\').toLowerCase() : path;
+export function currentSystem(): System {
+    if (assumed) return assumed;
+    const platform = navigator.platform || navigator.userAgent;
+    return /Win/.test(platform) ? 'windows' : /Mac|iPhone|iPad/.test(platform) ? 'mac' : 'linux';
+}
+
+/** Whether the system's file names ignore case, as Windows' and the Mac's do by default (`watch::same_name`). */
+export function ignoresCase(system: System): boolean {
+    return system !== 'linux';
+}
+
+/** What separates a path's names: `\` or `/` on Windows, and only `/` elsewhere, where `\` can be in a name. */
+export function separators(system: System): RegExp {
+    return system === 'windows' ? /[\\/]/ : /\//;
+}
+
+/** A path's names, without empty ones. */
+export function namesOf(path: string, system = currentSystem()): string[] {
+    return path.split(separators(system)).filter((part) => part !== '');
+}
+
+/** A path with any separators at its end taken off. */
+export function withoutTrailing(path: string, system = currentSystem()): string {
+    return path.replace(system === 'windows' ? /[\\/]+$/ : /\/+$/, '');
+}
+
+/**
+ * A path as tabs compare it (FILE-1.4): without case on Windows and the Mac, as their file systems compare names, and
+ * on Windows with `/` the same as `\`.
+ */
+export function pathKey(path: string, system = currentSystem()): string {
+    const key = system === 'windows' ? path.replaceAll('/', '\\') : path;
+    return ignoresCase(system) ? key.toLowerCase() : key;
 }
 
 /** A tab's label: the file's name, and the nearest folder that tells it apart from another tab's of the same name. */
@@ -17,21 +54,17 @@ export interface TabLabel {
     folder?: string;
 }
 
-function parts(path: string): string[] {
-    return path.split(/[\\/]/).filter((part) => part !== '');
-}
-
 /**
  * Labels for the tabs of these paths, in order (TAB-1.2). A tab whose file name no other tab has shows the name
  * alone. One that shares it shows the nearest folder above it whose name, at the same distance up, no other tab of
  * that name has.
  */
-export function tabLabels(paths: readonly string[], windows = isWindows()): TabLabel[] {
-    const split = paths.map((path) => parts(path));
+export function tabLabels(paths: readonly string[], system = currentSystem()): TabLabel[] {
+    const split = paths.map((path) => namesOf(path, system));
     const nameOf = (folders: string[]) => folders.at(-1) ?? '';
     return split.map((folders, index) => {
         const name = nameOf(folders);
-        const key = (value: string) => pathKey(value, windows);
+        const key = (value: string) => pathKey(value, system);
         const others = split.filter(
             (other, at) =>
                 at !== index && key(nameOf(other)) === key(name) && key(other.join('/')) !== key(folders.join('/')),
@@ -45,6 +78,7 @@ export function tabLabels(paths: readonly string[], windows = isWindows()): TabL
             }
         }
         // No single folder tells them apart, so the whole folder path does, written as the system writes it.
+        const windows = system === 'windows';
         const parent = folders.slice(0, -1).join(windows ? '\\' : '/');
         return { name, folder: windows ? parent : `/${parent}` };
     });

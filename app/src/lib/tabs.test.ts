@@ -42,29 +42,42 @@ function tab(state: WindowState, path: string) {
 }
 
 test('TAB-1.2 tabs of files with the same name add the nearest folder that tells them apart', () => {
-    expect(tabLabels(['C:\\repo\\README.md', 'C:\\repo\\docs\\README.md', 'C:\\repo\\notes.md'], true)).toEqual([
+    expect(tabLabels(['C:\\repo\\README.md', 'C:\\repo\\docs\\README.md', 'C:\\repo\\notes.md'], 'windows')).toEqual([
         { name: 'README.md', folder: 'repo' },
         { name: 'README.md', folder: 'docs' },
         { name: 'notes.md' },
     ]);
-    expect(tabLabels(['C:\\a\\docs\\README.md', 'C:\\b\\docs\\README.md'], true)).toEqual([
+    expect(tabLabels(['C:\\a\\docs\\README.md', 'C:\\b\\docs\\README.md'], 'windows')).toEqual([
         { name: 'README.md', folder: 'a' },
         { name: 'README.md', folder: 'b' },
     ]);
 });
 
 test('TAB-1.2 when no one folder tells them apart, the whole folder path does, as the system writes it', () => {
-    expect(tabLabels(['/a/docs/README.md', '/b/docs/README.md', '/b/notes/README.md'], false)[1]).toEqual({
+    expect(tabLabels(['/a/docs/README.md', '/b/docs/README.md', '/b/notes/README.md'], 'linux')[1]).toEqual({
         name: 'README.md',
         folder: '/b/docs',
     });
-    expect(tabLabels(['/README.md', '/docs/README.md'], false)[0]).toEqual({ name: 'README.md', folder: '/' });
+    expect(tabLabels(['/README.md', '/docs/README.md'], 'linux')[0]).toEqual({ name: 'README.md', folder: '/' });
 });
 
-test('FILE-1.4 paths are compared case-insensitively on Windows only, where / and \\ are the same', () => {
-    expect(pathKey('C:\\Docs\\A.md', true)).toBe(pathKey('c:\\docs\\a.md', true));
-    expect(pathKey('C:\\repo\\docs/notes.md', true)).toBe(pathKey('C:\\repo\\docs\\notes.md', true));
-    expect(pathKey('/Docs/A.md', false)).not.toBe(pathKey('/docs/a.md', false));
+test('FILE-1.4 paths are compared without case on Windows and the Mac, and / and \\ are the same on Windows only', () => {
+    expect(pathKey('C:\\Docs\\A.md', 'windows')).toBe(pathKey('c:\\docs\\a.md', 'windows'));
+    expect(pathKey('C:\\repo\\docs/notes.md', 'windows')).toBe(pathKey('C:\\repo\\docs\\notes.md', 'windows'));
+    expect(pathKey('/Docs/A.md', 'mac')).toBe(pathKey('/docs/a.md', 'mac'));
+    expect(pathKey('/docs/a\\b.md', 'mac')).not.toBe(pathKey('/docs/a/b.md', 'mac'));
+    expect(pathKey('/Docs/A.md', 'linux')).not.toBe(pathKey('/docs/a.md', 'linux'));
+});
+
+test('TAB-1.2 on the Mac, \\ is part of a name, and names differing only in case are the same file', () => {
+    expect(tabLabels(['/a/x\\README.md', '/b/README.md'], 'mac')).toEqual([
+        { name: 'x\\README.md' },
+        { name: 'README.md' },
+    ]);
+    expect(tabLabels(['/Users/me/Docs/README.md', '/Users/me/notes/readme.md'], 'mac')).toEqual([
+        { name: 'README.md', folder: 'Docs' },
+        { name: 'readme.md', folder: 'notes' },
+    ]);
 });
 
 test('TAB-1.4 a new tab opens to the right of the active one and becomes active', async () => {

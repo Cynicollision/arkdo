@@ -8,6 +8,7 @@
     import type { Recent, RecentList, Recents, Session } from './core.ts';
     import Icon from './Icon.svelte';
     import MenuButton from './MenuButton.svelte';
+    import { currentSystem } from './tabs.ts';
 
     let {
         last,
@@ -37,8 +38,10 @@
 
     /** A path's last name, and the folder it's in. A drive's root is its own name, in no folder. */
     function split(path: string): { name: string; folder: string } {
-        const trimmed = path.replace(/(?<=[^\\/:])[\\/]+$/, '');
-        const at = Math.max(trimmed.lastIndexOf('\\'), trimmed.lastIndexOf('/'));
+        // Only Windows separates names with `\` too: elsewhere it can be part of a name.
+        const windows = currentSystem() === 'windows';
+        const trimmed = windows ? path.replace(/(?<=[^\\/:])[\\/]+$/, '') : path.replace(/(?<=[^/])\/+$/, '');
+        const at = windows ? Math.max(trimmed.lastIndexOf('\\'), trimmed.lastIndexOf('/')) : trimmed.lastIndexOf('/');
         if (at < 0 || at === trimmed.length - 1) return { name: trimmed, folder: '' };
         // The folder keeps its separator when it's a drive's root (`C:\`) or the root (`/`).
         const folder = trimmed.slice(0, at);

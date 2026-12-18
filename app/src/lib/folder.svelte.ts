@@ -4,7 +4,7 @@
  */
 import { SvelteSet } from 'svelte/reactivity';
 import type { FolderChanged, FolderScan, Found, ScanEnd } from './core.ts';
-import { isWindows, pathKey } from './tabs.ts';
+import { currentSystem, namesOf, pathKey, separators, withoutTrailing, type System } from './tabs.ts';
 import { folderKeys, makeTree, noDocuments, partsKey, treeRows, withAdded, withRemoved } from './tree.ts';
 
 /** How the walk is going: running, with how many documents found so far, or how it ended (FILE-5). */
@@ -32,21 +32,17 @@ export class Folder {
     readonly #goneWhileWalking = new SvelteSet<string>();
     /** The folders expanded, by key. Every one starts collapsed (TREE-1.6). */
     readonly expanded = new SvelteSet<string>();
-    readonly #windows: boolean;
+    readonly #system: System;
 
-    tree = $derived.by(() => makeTree(this.#documents.values(), this.#windows));
+    tree = $derived.by(() => makeTree(this.#documents.values(), this.#system));
     rows = $derived(treeRows(this.tree, this.expanded));
     /** Whether the folder has no documents that the walk, so far, has found. */
     empty = $derived(this.#documents.size === 0);
 
-    constructor(path: string, windows = isWindows()) {
+    constructor(path: string, system = currentSystem()) {
         this.path = path;
-        this.#windows = windows;
-        this.name =
-            path
-                .split(/[\\/]/)
-                .filter((part) => part !== '')
-                .at(-1) ?? path;
+        this.#system = system;
+        this.name = namesOf(path, system).at(-1) ?? path;
     }
 
     /** Starts again from nothing, as a new opening numbered `id`, for a walk from scratch (TREE-2.7). */
@@ -61,8 +57,8 @@ export class Folder {
 
     /** Takes in what the walk found, or how it ended. */
     scanned({ found, documents, end }: FolderScan): void {
-        const fresh = found.filter((document) => !this.#goneSince(partsKey(document.parts, this.#windows)));
-        if (fresh.length > 0) this.#documents = withAdded(this.#documents, fresh, this.#windows);
+        const fresh = found.filter((document) => !this.#goneSince(partsKey(document.parts, this.#system)));
+        if (fresh.length > 0) this.#documents = withAdded(this.#documents, fresh, this.#system);
         this.scan = { state: end ?? 'scanning', documents };
         if (end !== null) this.#goneWhileWalking.clear();
     }
@@ -77,20 +73,17 @@ export class Folder {
     changed({ added, removed }: Pick<FolderChanged, 'added' | 'removed'>): void {
         if (added.length === 0 && removed.length === 0) return;
         if (this.scan.state === 'scanning')
-            for (const parts of removed) this.#goneWhileWalking.add(partsKey(parts, this.#windows));
-        this.#documents = withAdded(withRemoved(this.#documents, removed, this.#windows), added, this.#windows);
+            for (const parts of removed) this.#goneWhileWalking.add(partsKey(parts, this.#system));
+        this.#documents = withAdded(withRemoved(this.#documents, removed, this.#system), added, this.#system);
     }
 
     /** The names from the folder down to a path inside it, or nothing for a path outside it. */
     partsOf(path: string): string[] | undefined {
-        const root = pathKey(this.path, this.#windows).replace(/[\\/]+$/, '');
-        const key = pathKey(path, this.#windows);
-        // Either separator may follow the folder's path, as the core and the tabs both take either.
-        if (!key.startsWith(root) || !/[\\/]/.test(key.charAt(root.length))) return undefined;
-        const parts = path
-            .slice(root.length + 1)
-            .split(/[\\/]/)
-            .filter((part) => part !== '');
+        const root = withoutTrailing(pathKey(this.path, this.#system), this.#system);
+        const key = pathKey(path, this.#system);
+        // On Windows either separator may follow the folder's path, as the core and the tabs both take either.
+        if (!key.startsWith(root) || !separators(this.#system).test(key.charAt(root.length))) return undefined;
+        const parts = namesOf(path.slice(root.length + 1), this.#system);
         return parts.length > 0 ? parts : undefined;
     }
 
@@ -102,13 +95,13 @@ export class Folder {
     /** Whether the tree has this document. */
     has(path: string): boolean {
         const parts = this.partsOf(path);
-        return parts !== undefined && this.#documents.has(partsKey(parts, this.#windows));
+        return parts !== undefined && this.#documents.has(partsKey(parts, this.#system));
     }
 
     /** The key of a document's row, if the tree has it. */
     keyOf(path: string): string | undefined {
         const parts = this.partsOf(path);
-        const key = parts && partsKey(parts, this.#windows);
+        const key = parts && partsKey(parts, this.#system);
         return key !== undefined && this.#documents.has(key) ? key : undefined;
     }
 
@@ -117,12 +110,20 @@ export class Folder {
         const parts = this.partsOf(path);
         if (!parts) return;
         for (let depth = 1; depth < parts.length; depth++)
-            this.expanded.add(partsKey(parts.slice(0, depth), this.#windows));
+            this.expanded.add(partsKey(parts.slice(0, depth), this.#system));
     }
 
     /** A path inside the folder relative to it, in forward slashes (TREE-2.5, TAB-3.1, APP-2.3), if it's inside. */
     relativePath(path: string): string | undefined {
         return this.partsOf(path)?.join('/');
+    }
+
+    /**
+     * Expands the folders a session saved, by key (HOME-3.4). A key is the folder's names joined with `/`, so it's
+     * keyed again here: a session saved before the Mac's keys ignored case has them as the disk writes them.
+     */
+    expandSaved(keys: readonly string[]): void {
+        for (const key of keys) this.expanded.add(partsKey(key.split('/'), this.#system));
     }
 
     /** **Expand All** (TREE-2.3). */

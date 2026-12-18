@@ -41,7 +41,7 @@ import {
 } from './core.ts';
 import { Folder } from './folder.svelte.ts';
 import { Settings } from './settings.svelte.ts';
-import { pathKey } from './tabs.ts';
+import { namesOf, pathKey, withoutTrailing } from './tabs.ts';
 import type { TreeRow } from './tree.ts';
 
 /** A file over this many bytes is shown as plain text until the reader asks for it rendered (VIEW-7.4). */
@@ -95,7 +95,7 @@ export class OpenDocument {
 
     constructor(path: string, settings: Settings = new Settings()) {
         this.path = path;
-        this.name = path.split(/[\\/]/).pop() ?? path;
+        this.name = namesOf(path).at(-1) ?? path;
         this.#settings = settings;
     }
 
@@ -453,7 +453,7 @@ export class WindowState {
     }
 
     async #openFolder(path: string, { how = 'ask', expanded = [] }: FolderOpening = {}): Promise<void> {
-        if (this.folder && pathKey(this.folder.path).replace(/[\\/]+$/, '') === pathKey(path).replace(/[\\/]+$/, '')) {
+        if (this.folder && withoutTrailing(pathKey(this.folder.path)) === withoutTrailing(pathKey(path))) {
             return;
         }
         const opening = ++this.#folderOpening;
@@ -467,7 +467,7 @@ export class WindowState {
         const own = how === 'restore' ? null : await folderSession(path).catch(() => null);
         if (opening !== this.#folderOpening || !(await this.#leaveFolder(opening))) return;
         const folder = new Folder(path);
-        for (const key of own?.expanded ?? expanded) folder.expanded.add(key);
+        folder.expandSaved(own?.expanded ?? expanded);
         // Until the core has it among the recent folders and its tabs are back, its session isn't saved, since it
         // would be saved half there (HOME-3.4).
         this.#arriving++;

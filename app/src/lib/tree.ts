@@ -4,7 +4,7 @@
  * is somewhere inside it (TREE-1.2), and goes with its last one (FILE-6.2).
  */
 import type { Found } from './core.ts';
-import { isWindows } from './tabs.ts';
+import { currentSystem, ignoresCase, type System } from './tabs.ts';
 
 /** A document in the tree, with its path relative to the open folder, in forward slashes (TREE-2.5). */
 export interface TreeDocument {
@@ -39,8 +39,8 @@ export function byName(a: { name: string }, b: { name: string }): number {
 }
 
 /** A key for names from the folder down, compared as the tabs compare paths (FILE-1.4). Names never hold `/`. */
-export function partsKey(parts: readonly string[], windows = isWindows()): string {
-    return parts.map((part) => (windows ? part.toLowerCase() : part)).join('/');
+export function partsKey(parts: readonly string[], system = currentSystem()): string {
+    return parts.map((part) => (ignoresCase(system) ? part.toLowerCase() : part)).join('/');
 }
 
 /**
@@ -67,13 +67,13 @@ export function folderKeys(root: TreeFolder): string[] {
 }
 
 /** Makes the tree from the folder's documents. */
-export function makeTree(documents: Iterable<Found>, windows = isWindows()): TreeFolder {
+export function makeTree(documents: Iterable<Found>, system = currentSystem()): TreeFolder {
     const root: TreeFolder = { kind: 'folder', name: '', path: '', relative: '', key: '', folders: [], documents: [] };
     const folders = new Map<string, TreeFolder>([['', root]]);
     for (const { path, parts } of documents) {
         let parent = root;
         for (let depth = 1; depth < parts.length; depth++) {
-            const key = partsKey(parts.slice(0, depth), windows);
+            const key = partsKey(parts.slice(0, depth), system);
             let folder = folders.get(key);
             if (!folder) {
                 folder = {
@@ -95,7 +95,7 @@ export function makeTree(documents: Iterable<Found>, windows = isWindows()): Tre
             name: parts.at(-1) ?? '',
             path,
             relative: parts.join('/'),
-            key: partsKey(parts, windows),
+            key: partsKey(parts, system),
         });
     }
     for (const folder of folders.values()) {
@@ -128,10 +128,10 @@ export const noDocuments: ReadonlyMap<string, Found> = new Map();
 export function withAdded(
     documents: ReadonlyMap<string, Found>,
     added: readonly Found[],
-    windows = isWindows(),
+    system = currentSystem(),
 ): ReadonlyMap<string, Found> {
     const next = new Map(documents);
-    for (const document of added) next.set(partsKey(document.parts, windows), document);
+    for (const document of added) next.set(partsKey(document.parts, system), document);
     return next;
 }
 
@@ -139,9 +139,9 @@ export function withAdded(
 export function withRemoved(
     documents: ReadonlyMap<string, Found>,
     removed: readonly string[][],
-    windows = isWindows(),
+    system = currentSystem(),
 ): ReadonlyMap<string, Found> {
-    const keys = removed.map((parts) => partsKey(parts, windows));
+    const keys = removed.map((parts) => partsKey(parts, system));
     const next = new Map(documents);
     for (const key of documents.keys()) {
         if (keys.some((gone) => key === gone || key.startsWith(`${gone}/`))) next.delete(key);
