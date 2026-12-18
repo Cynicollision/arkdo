@@ -25,7 +25,7 @@ export function ignoresCase(system: System): boolean {
 }
 
 /** What separates a path's names: `\` or `/` on Windows, and only `/` elsewhere, where `\` can be in a name. */
-export function separators(system: System): RegExp {
+function separators(system: System): RegExp {
     return system === 'windows' ? /[\\/]/ : /\//;
 }
 
@@ -37,6 +37,21 @@ export function namesOf(path: string, system = currentSystem()): string[] {
 /** A path with any separators at its end taken off. */
 export function withoutTrailing(path: string, system = currentSystem()): string {
     return path.replace(system === 'windows' ? /[\\/]+$/ : /\/+$/, '');
+}
+
+/**
+ * A path's last name and the folder it's in, as Home shows a recent (HOME-1.3). A root is its own name, in no folder,
+ * and a folder that's a root keeps its separator (`C:\`, `/`).
+ */
+export function splitPath(path: string, system = currentSystem()): { name: string; folder: string } {
+    const windows = system === 'windows';
+    const trimmed = windows ? path.replace(/(?<=[^\\/:])[\\/]+$/, '') : path.replace(/(?<=[^/])\/+$/, '');
+    const at = windows ? Math.max(trimmed.lastIndexOf('\\'), trimmed.lastIndexOf('/')) : trimmed.lastIndexOf('/');
+    if (at < 0 || at === trimmed.length - 1) return { name: trimmed, folder: '' };
+    const folder = trimmed.slice(0, at);
+    // Only Windows has drives: elsewhere a name can end in `:`.
+    const root = folder === '' || (windows && folder.endsWith(':'));
+    return { name: trimmed.slice(at + 1), folder: root ? trimmed.slice(0, at + 1) : folder };
 }
 
 /**

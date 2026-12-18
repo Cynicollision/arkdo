@@ -1,7 +1,7 @@
 import { clearMocks } from '@tauri-apps/api/mocks';
 import { afterEach, expect, test } from 'vitest';
 import { deleteFakeFile, fakeWatched, installFakeCore, setFakeDelay, setFakeFile } from '../fake/fake-core.ts';
-import { pathKey, tabLabels } from './tabs.ts';
+import { pathKey, splitPath, tabLabels } from './tabs.ts';
 import type { Place } from '../document/place.ts';
 import { CLOSED_TABS, HISTORY, WindowState, type OpenDocument } from './window-state.svelte.ts';
 
@@ -78,6 +78,16 @@ test('TAB-1.2 on the Mac, \\ is part of a name, and names differing only in case
         { name: 'README.md', folder: 'Docs' },
         { name: 'readme.md', folder: 'notes' },
     ]);
+});
+
+test('HOME-1.3 a recent shows its name and folder, a root keeping its separator, and a drive only on Windows', () => {
+    expect(splitPath('C:\\notes\\a.md', 'windows')).toEqual({ name: 'a.md', folder: 'C:\\notes' });
+    expect(splitPath('C:\\a.md', 'windows')).toEqual({ name: 'a.md', folder: 'C:\\' });
+    expect(splitPath('C:\\', 'windows')).toEqual({ name: 'C:\\', folder: '' });
+    expect(splitPath('/Users/me/notes/', 'mac')).toEqual({ name: 'notes', folder: '/Users/me' });
+    expect(splitPath('/a.md', 'mac')).toEqual({ name: 'a.md', folder: '/' });
+    expect(splitPath('/Users/me/notes:/a.md', 'mac')).toEqual({ name: 'a.md', folder: '/Users/me/notes:' });
+    expect(splitPath('/Users/me/a\\b.md', 'mac')).toEqual({ name: 'a\\b.md', folder: '/Users/me' });
 });
 
 test('TAB-1.4 a new tab opens to the right of the active one and becomes active', async () => {

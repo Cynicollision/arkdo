@@ -73,6 +73,19 @@ test('APP-2.1 FILE-1.4 on the Mac, a path is in the folder in any case, and only
     expect(new Folder('/Users/me/a\\b', 'mac').name).toBe('a\\b');
 });
 
+test('APP-2.1 a path is found in the folder whose names change length without case', () => {
+    // `İ` without case is two characters, so a key's length isn't the path's.
+    const mac = new Folder('/Users/İstanbul/Notes', 'mac');
+    expect(mac.partsOf('/Users/İstanbul/Notes/guide.md')).toEqual(['guide.md']);
+    expect(mac.relativePath('/users/i̇stanbul/notes/Docs/a.md')).toBe('Docs/a.md');
+    expect(new Folder('C:\\İ', 'windows').partsOf('C:\\İ\\a.md')).toEqual(['a.md']);
+});
+
+test('APP-2.1 a path with another root isn’t in the folder, whatever its names', () => {
+    expect(new Folder('\\\\server\\share', 'windows').contains('\\server\\share\\a.md')).toBe(false);
+    expect(new Folder('/Users/me', 'mac').contains('Users/me/a.md')).toBe(false);
+});
+
 test('HOME-3.4 FILE-1.4 the expanded folders a session saved come back, keyed as the system compares names', () => {
     const mac = new Folder('/Users/me/notes', 'mac');
     mac.scanned({

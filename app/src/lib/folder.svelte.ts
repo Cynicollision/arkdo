@@ -4,7 +4,7 @@
  */
 import { SvelteSet } from 'svelte/reactivity';
 import type { FolderChanged, FolderScan, Found, ScanEnd } from './core.ts';
-import { currentSystem, namesOf, pathKey, separators, withoutTrailing, type System } from './tabs.ts';
+import { currentSystem, namesOf, pathKey, type System } from './tabs.ts';
 import { folderKeys, makeTree, noDocuments, partsKey, treeRows, withAdded, withRemoved } from './tree.ts';
 
 /** How the walk is going: running, with how many documents found so far, or how it ended (FILE-5). */
@@ -79,12 +79,16 @@ export class Folder {
 
     /** The names from the folder down to a path inside it, or nothing for a path outside it. */
     partsOf(path: string): string[] | undefined {
-        const root = withoutTrailing(pathKey(this.path, this.#system), this.#system);
-        const key = pathKey(path, this.#system);
-        // On Windows either separator may follow the folder's path, as the core and the tabs both take either.
-        if (!key.startsWith(root) || !separators(this.#system).test(key.charAt(root.length))) return undefined;
-        const parts = namesOf(path.slice(root.length + 1), this.#system);
-        return parts.length > 0 ? parts : undefined;
+        // Compared name by name, never by the length of a key: some names grow when their case is taken away (`İ`).
+        // On Windows either separator may come between names, as the core and the tabs both take either.
+        const system = this.#system;
+        const root = namesOf(this.path, system);
+        const names = namesOf(path, system);
+        const leading = (text: string) =>
+            text.length - text.replace(system === 'windows' ? /^[\\/]+/ : /^\/+/, '').length;
+        if (names.length <= root.length || leading(path) !== leading(this.path)) return undefined;
+        const inside = root.every((name, at) => pathKey(name, system) === pathKey(names[at] ?? '', system));
+        return inside ? names.slice(root.length) : undefined;
     }
 
     /** Whether a path is inside the folder (APP-2.1, FILE-4.2). */
