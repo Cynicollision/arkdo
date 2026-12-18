@@ -73,3 +73,24 @@ test('APP-3.4 ⌘[ and ⌘] are Back and Forward on the Mac', () => {
 test('APP-3.5 Alt+F is no shortcut, since the ☰ button’s menu has no File submenu', () => {
     expect(shortcutFor(press('f', { altKey: true }), false)).toBeUndefined();
 });
+
+test('APP-3.4 ⌃Tab and ⌃⇧Tab are Next Tab and Previous Tab on the Mac, whose ⌘Tab is the system’s', () => {
+    expect(shortcutFor(press('Tab', { ctrlKey: true }), true)).toBe('next-tab');
+    expect(shortcutFor(press('Tab', { ctrlKey: true, shiftKey: true }), true)).toBe('previous-tab');
+    expect(shortcutFor(press('Tab', { metaKey: true }), true)).toBeUndefined();
+    expect(shortcutFor(press('Tab', { metaKey: true, shiftKey: true }), true)).toBeUndefined();
+});
+
+test('APP-3.4 ⌘⇧] and ⌘⇧[ are Next Tab and Previous Tab on the Mac too', () => {
+    expect(shortcutFor(press(']', { metaKey: true, shiftKey: true }), true)).toBe('next-tab');
+    expect(shortcutFor(press('[', { metaKey: true, shiftKey: true }), true)).toBe('previous-tab');
+    expect(shortcutFor(press('}', { metaKey: true, shiftKey: true }), true)).toBe('next-tab');
+    expect(shortcutFor(press('{', { metaKey: true, shiftKey: true }), true)).toBe('previous-tab');
+    expect(shortcutFor(press(']', { ctrlKey: true, shiftKey: true }), false)).toBeUndefined();
+});
+
+test('APP-3.4 on the Mac, Control is held alone only for the tab keys', () => {
+    expect(shortcutFor(press('o', { ctrlKey: true }), true)).toBeUndefined();
+    expect(shortcutFor(press('Tab', { ctrlKey: true, altKey: true }), true)).toBeUndefined();
+    expect(shortcutFor(press('Tab', { ctrlKey: true, metaKey: true }), true)).toBeUndefined();
+});

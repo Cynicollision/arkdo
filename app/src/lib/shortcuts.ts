@@ -13,8 +13,8 @@ interface Shortcut {
     key: string;
     /** Whether Shift is held, or either for a key that some keyboards need Shift to type (`+`). */
     shift?: boolean | 'either';
-    /** The key held with it: the command key (Ctrl, or ⌘ on the Mac) unless it's Alt alone. */
-    with?: 'command' | 'alt';
+    /** The key held with it: the command key (Ctrl, or ⌘ on the Mac) unless it's Alt or, on the Mac, Control alone. */
+    with?: 'command' | 'alt' | 'control';
     /** Only on the Mac, or only elsewhere, for a shortcut the Mac has its own of (APP-3.4). */
     mac?: boolean;
     action: Action;
@@ -34,8 +34,15 @@ const SHORTCUTS: readonly Shortcut[] = [
     { key: 'a', action: 'select-all' },
     // The tabs (TAB-4).
     { key: 'w', action: 'close-tab' },
-    { key: 'tab', action: 'next-tab' },
-    { key: 'tab', shift: true, action: 'previous-tab' },
+    // On the Mac, ⌘Tab is the system's: Next Tab and Previous Tab are ⌃Tab and ⌃⇧Tab, and ⌘⇧] and ⌘⇧[ (APP-3.4).
+    { key: 'tab', mac: false, action: 'next-tab' },
+    { key: 'tab', shift: true, mac: false, action: 'previous-tab' },
+    { key: 'tab', with: 'control', mac: true, action: 'next-tab' },
+    { key: 'tab', shift: true, with: 'control', mac: true, action: 'previous-tab' },
+    { key: ']', shift: true, mac: true, action: 'next-tab' },
+    { key: '[', shift: true, mac: true, action: 'previous-tab' },
+    { key: '}', shift: true, mac: true, action: 'next-tab' },
+    { key: '{', shift: true, mac: true, action: 'previous-tab' },
     { key: 'pagedown', action: 'next-tab' },
     { key: 'pageup', action: 'previous-tab' },
     { key: 't', shift: true, action: 'reopen-tab' },
@@ -60,16 +67,23 @@ function altHeld(event: KeyboardEvent): boolean {
     return event.altKey && !event.ctrlKey && !event.metaKey;
 }
 
+/** Whether Control is held alone, of Control, Alt and ⌘. */
+function controlHeld(event: KeyboardEvent): boolean {
+    return event.ctrlKey && !event.altKey && !event.metaKey;
+}
+
 /** The action a key press asks for, if it's one of the app's shortcuts. */
 export function shortcutFor(event: KeyboardEvent, mac = isMac()): Action | undefined {
     const command = commandHeld(event, mac) && !event.altKey;
     const alt = altHeld(event);
-    if (!command && !alt) return undefined;
+    const control = mac && controlHeld(event);
+    if (!command && !alt && !control) return undefined;
     const key = event.key.toLowerCase();
+    const held = { command, alt, control };
     return SHORTCUTS.find(
         (shortcut) =>
             shortcut.key === key &&
-            (shortcut.with === 'alt' ? alt : command) &&
+            held[shortcut.with ?? 'command'] &&
             (shortcut.mac ?? mac) === mac &&
             (shortcut.shift === 'either' || (shortcut.shift ?? false) === event.shiftKey),
     )?.action;

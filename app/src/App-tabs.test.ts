@@ -100,10 +100,11 @@ test('TAB-4.1 TAB-4.3 Ctrl+W closes the active tab and Ctrl+Shift+T reopens it',
     expect(tabNames()).toEqual(['a.md', 'b.md', 'c.md *']);
 });
 
-test('TAB-4.2 Ctrl+Tab goes to the next tab, wrapping around, and the Go menu’s items are on with several tabs', async () => {
+test('TAB-4.2 APP-3.4 Ctrl+Tab (⌃Tab on the Mac) goes to the next tab, wrapping around, and the Go menu’s items are on with several tabs', async () => {
     const screen = await started();
     await expect.poll(() => fakeMenuState().severalTabs).toBe(true);
-    press('Tab');
+    // On the Mac, ⌘Tab is the system's, and Next Tab is ⌃Tab.
+    press('Tab', isMac() ? { metaKey: false, ctrlKey: true } : {});
     await expect.element(screen.getByRole('heading', { name: 'a' })).toBeVisible();
     await chooseFakeMenuItem('previous-tab');
     await expect.element(screen.getByRole('heading', { name: 'c' })).toBeVisible();

@@ -4,7 +4,8 @@
 //! Recent**'s items: a recent is sent to be opened as a second Arkdo's paths are ([`crate::events::OPEN_PATHS`]), and
 //! **Clear Recently Opened** is done here (HOME-2.3).
 //!
-//! On the Mac, **File**, **View** and **Go** are the system's menu bar, with an **Edit** menu for ⌘C. Elsewhere the
+//! On the Mac, **File**, **View** and **Go** are the system's menu bar, with the app menu, **Edit** for ⌘C, and
+//! **Window**, and **Exit** is the app menu's **Quit Arkdo** (APP-3.4). Elsewhere the
 //! window has no menu bar: their items are one menu, in groups split by lines, that the window's ☰ button opens
 //! ([`ContextMenu::AppMenu`]), which saves the menu bar's row and keeps the system's title bar (APP-3.5).
 //!
@@ -75,6 +76,19 @@ const EXIT: &str = "exit";
 const REVEAL_LABEL: &str = "Reveal in &Finder";
 #[cfg(not(target_os = "macos"))]
 const REVEAL_LABEL: &str = "Reveal in File &Explorer";
+
+/// **Next Tab** and **Previous Tab**'s keys: ⌃Tab and ⌃⇧Tab on the Mac, whose ⌘Tab is the system's, and Ctrl+Tab
+/// and Ctrl+Shift+Tab elsewhere (APP-3.4, TAB-4.2).
+#[cfg(target_os = "macos")]
+const TAB_KEYS: (&str, &str) = ("Ctrl+Tab", "Ctrl+Shift+Tab");
+#[cfg(not(target_os = "macos"))]
+const TAB_KEYS: (&str, &str) = ("CmdOrCtrl+Tab", "CmdOrCtrl+Shift+Tab");
+
+/// **Exit**, which on the Mac is the app menu's **Quit Arkdo** (APP-3.4).
+#[cfg(target_os = "macos")]
+const EXIT_ITEM: (&str, Option<&str>) = ("Quit Arkdo", Some("Cmd+Q"));
+#[cfg(not(target_os = "macos"))]
+const EXIT_ITEM: (&str, Option<&str>) = ("E&xit", None);
 
 /// **Back** and **Forward**'s keys: ⌘[ and ⌘] on the Mac, and Alt+← and Alt+→ elsewhere (APP-3.4, TAB-5.3).
 #[cfg(target_os = "macos")]
@@ -151,7 +165,7 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
     let close_tab = MenuItem::with_id(app, CLOSE_TAB, "&Close Tab", false, Some("CmdOrCtrl+W"))?;
     let close_folder = MenuItem::with_id(app, CLOSE_FOLDER, "Close Fo&lder", false, None::<&str>)?;
     let reveal = MenuItem::with_id(app, REVEAL, REVEAL_LABEL, false, None::<&str>)?;
-    let exit = MenuItem::with_id(app, EXIT, "E&xit", true, None::<&str>)?;
+    let exit = MenuItem::with_id(app, EXIT, EXIT_ITEM.0, true, EXIT_ITEM.1)?;
 
     let zoom_in = MenuItem::with_id(app, ZOOM_IN, "Zoom &In", true, Some("CmdOrCtrl+="))?;
     let zoom_out = MenuItem::with_id(app, ZOOM_OUT, "Zoom O&ut", true, Some("CmdOrCtrl+-"))?;
@@ -178,8 +192,8 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
 
     let back = MenuItem::with_id(app, BACK, "&Back", false, Some(BACK_KEYS.0))?;
     let forward = MenuItem::with_id(app, FORWARD, "Forwa&rd", false, Some(BACK_KEYS.1))?;
-    let next_tab = MenuItem::with_id(app, NEXT_TAB, "&Next Tab", false, Some("CmdOrCtrl+Tab"))?;
-    let previous_tab = MenuItem::with_id(app, PREVIOUS_TAB, "Pre&vious Tab", false, Some("CmdOrCtrl+Shift+Tab"))?;
+    let next_tab = MenuItem::with_id(app, NEXT_TAB, "&Next Tab", false, Some(TAB_KEYS.0))?;
+    let previous_tab = MenuItem::with_id(app, PREVIOUS_TAB, "Pre&vious Tab", false, Some(TAB_KEYS.1))?;
     let reopen_tab = MenuItem::with_id(app, REOPEN_TAB, "Reopen Closed T&ab", false, Some("CmdOrCtrl+Shift+T"))?;
 
     // The groups of items, in order, each group a menu's share of them, with a line between groups.
@@ -196,16 +210,32 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
     ];
     let go: [&[&dyn IsMenuItem<R>]; 3] = [&[&back, &forward], &[&next_tab, &previous_tab], &[&reopen_tab]];
     let app_menu = if cfg!(target_os = "macos") {
-        // The Mac's menu bar: File, Edit, View and Go. ⌘C reaches the webview only through Edit's Copy, the system's
-        // own item, since WKWebView copies when the menu bar sends it `copy:`; Windows' webview takes Ctrl+C itself.
-        // Select All is the app's, which selects the document alone (VIEW-6.2).
-        let file = Submenu::with_items(app, "&File", true, &with_lines(app, &file)?.items())?;
+        // The Mac's menu bar: the app menu, File, Edit, View, Go and Window (APP-3.4). The app menu has the system's
+        // own items and the app's Quit, which saves the session first as Exit does; File has no Exit.
+        // ⌘C reaches the webview only through Edit's Copy, the system's own item, since WKWebView copies when the menu
+        // bar sends it `copy:`; Windows' webview takes Ctrl+C itself. Select All is the app's, which selects the
+        // document alone (VIEW-6.2).
+        let services = PredefinedMenuItem::services(app, None)?;
+        let hide = PredefinedMenuItem::hide(app, None)?;
+        let hide_others = PredefinedMenuItem::hide_others(app, None)?;
+        let show_all = PredefinedMenuItem::show_all(app, None)?;
+        let arkdo: [&[&dyn IsMenuItem<R>]; 3] = [&[&services], &[&hide, &hide_others, &show_all], &[&exit]];
+        let arkdo = Submenu::with_items(app, "Arkdo", true, &with_lines(app, &arkdo)?.items())?;
+        let file = Submenu::with_items(app, "&File", true, &with_lines(app, &file[..3])?.items())?;
         let copy = PredefinedMenuItem::copy(app, None)?;
         let select_all = MenuItem::with_id(app, SELECT_ALL, "Select All", true, Some("CmdOrCtrl+A"))?;
         let edit = Submenu::with_items(app, "Edit", true, &[&copy, &select_all])?;
         let view = Submenu::with_items(app, "&View", true, &with_lines(app, &view)?.items())?;
         let go = Submenu::with_items(app, "&Go", true, &with_lines(app, &go)?.items())?;
-        let bar = Menu::with_items(app, &[&file, &edit, &view, &go])?;
+        // The system lists the windows in the Window menu, after its own items.
+        let minimize = PredefinedMenuItem::minimize(app, None)?;
+        let zoom = PredefinedMenuItem::zoom(app, None)?;
+        let front = PredefinedMenuItem::bring_all_to_front(app, None)?;
+        let window: [&[&dyn IsMenuItem<R>]; 2] = [&[&minimize, &zoom], &[&front]];
+        let window = Submenu::with_items(app, "Window", true, &with_lines(app, &window)?.items())?;
+        #[cfg(target_os = "macos")]
+        window.set_as_windows_menu_for_nsapp()?;
+        let bar = Menu::with_items(app, &[&arkdo, &file, &edit, &view, &go, &window])?;
         app.set_menu(bar.clone())?;
         bar
     } else {
