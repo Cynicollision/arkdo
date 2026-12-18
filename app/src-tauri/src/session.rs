@@ -337,18 +337,10 @@ fn same_entry(entry: &Value, path: &Path) -> bool {
     entry_path(entry).is_some_and(|stored| same_folder(Path::new(stored), path))
 }
 
-/// Whether two paths name the same folder, a trailing separator aside, and in any case on Windows (FILE-1.4).
+/// Whether two paths name the same folder, a trailing separator aside, and in any case on Windows and the Mac, as
+/// their file systems compare names (FILE-1.4, `folder::same_path`).
 pub fn same_folder(a: &Path, b: &Path) -> bool {
-    let key = |path: &Path| {
-        let text = path.to_string_lossy();
-        let text = text.trim_end_matches(['\\', '/']);
-        if cfg!(windows) {
-            text.to_lowercase()
-        } else {
-            text.to_owned()
-        }
-    };
-    key(a) == key(b)
+    crate::folder::same_path(a, b)
 }
 
 #[cfg(test)]
@@ -358,6 +350,18 @@ mod tests {
 
     fn file(dir: &tempfile::TempDir) -> PathBuf {
         dir.path().join("session.json")
+    }
+
+    #[test]
+    fn file_1_4_a_recent_folder_is_the_same_whatever_its_case_on_windows_and_the_mac() {
+        let (folder, other_case) = if cfg!(windows) {
+            (Path::new(r"C:\Notes\Docs"), Path::new(r"c:\notes\docs\"))
+        } else {
+            (Path::new("/Users/me/Notes"), Path::new("/Users/me/notes/"))
+        };
+        assert!(same_folder(folder, &folder.join("")));
+        assert_eq!(same_folder(folder, other_case), cfg!(any(windows, target_os = "macos")));
+        assert!(!same_folder(folder, &folder.join("more")));
     }
 
     fn tab(path: &str) -> SavedTab {

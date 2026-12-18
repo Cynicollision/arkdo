@@ -560,10 +560,14 @@ fn report(folder: &Root, result: DebounceEventResult, closed: &AtomicBool, known
     (!changed.is_empty()).then_some(Report::Changed(changed))
 }
 
-/// Whether opening this folder asks first, as one that may hold a very large number of files: a drive's root, or
-/// the user's home folder (FILE-5.3).
+/// Whether opening this folder asks first, as one that may hold a very large number of files: the root of a drive,
+/// a share or a volume (on the Mac, `/` and `/Volumes/name`), `/Volumes` itself, which holds every volume, or the
+/// user's home folder (FILE-5.3).
 pub fn is_large(path: &Path, home: Option<&Path>) -> bool {
-    path.parent().is_none() || home.is_some_and(|home| same_path(path, home))
+    path.parent().is_none()
+        || crate::paths::volume_root(path).is_some_and(|root| same_path(path, &root))
+        || (cfg!(target_os = "macos") && same_path(path, Path::new("/Volumes")))
+        || home.is_some_and(|home| same_path(path, home))
 }
 
 /// Whether two paths name the same place, compared as the system compares names (`watch::same_name`).
@@ -1169,6 +1173,17 @@ mod tests {
         assert!(is_large(dir.path(), Some(dir.path())));
         assert!(!is_large(&dir.path().join("docs"), Some(dir.path())));
         assert!(!is_large(dir.path(), None));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn file_5_3_asks_about_a_volumes_root_on_the_mac() {
+        assert!(is_large(Path::new("/Volumes/Backup"), None));
+        assert!(is_large(Path::new("/Volumes/Backup/"), None));
+        assert!(is_large(Path::new("/volumes/backup"), None));
+        assert!(is_large(Path::new("/Volumes"), None));
+        assert!(!is_large(Path::new("/Volumes/Backup/notes"), None));
+        assert!(!is_large(Path::new("/Users"), None));
     }
 
     #[cfg(windows)]

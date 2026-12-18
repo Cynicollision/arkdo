@@ -40,7 +40,6 @@ Mermaid diagrams in documents: rendering them, showing their errors, redrawing t
 ## Known gaps
 
 - **An image node from the web can't be drawn** (`A@{ img: "https://…" }`). Mermaid loads the image to measure it, which DIAG-1.7 forbids, so the diagram shows Mermaid's error, **The source image cannot be decoded.**, above its source. An image in a label is left out, and the rest of the diagram draws.
-- **That a diagram never freezes the window is checked only on Windows** (DIAG-1.8). Diagrams are drawn in a hidden window, which WebView2 runs in a process of its own; the Mac's webview is expected to as well, which M02 checks.
 - **Mermaid's line numbers in an error count from its own start,** which can be a few lines after the block's first line, as on GitHub.
 
 ## Notes

@@ -88,7 +88,7 @@ pub fn is_missing(path: &Path, error: &io::Error) -> bool {
 
 /// The root of the drive or share a path is on (`C:\`, `\\server\share\`), or of its volume on the Mac
 /// (`/Volumes/name`, or else `/`). Nothing for a relative path.
-fn volume_root(path: &Path) -> Option<PathBuf> {
+pub fn volume_root(path: &Path) -> Option<PathBuf> {
     if cfg!(windows) {
         let root: PathBuf = path
             .components()
@@ -99,7 +99,7 @@ fn volume_root(path: &Path) -> Option<PathBuf> {
         let mut parts = path.components();
         match (parts.next(), parts.next(), parts.next()) {
             (Some(Component::RootDir), Some(Component::Normal(volumes)), Some(Component::Normal(name)))
-                if volumes == "Volumes" =>
+                if crate::watch::same_name(volumes, "Volumes".as_ref()) =>
             {
                 Some(Path::new("/Volumes").join(name))
             }

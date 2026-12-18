@@ -9,7 +9,7 @@ How documents and folders get into Arkdo: double-clicking, the command line, the
 | FILE-1.1 | Opening a document from the file manager (double-click, **Open with**) shall open it in a tab, starting Arkdo if it isn't running. | Planned |
 | FILE-1.2 | Arkdo shall run once. Opening a document while it's running shall open a tab in the existing window and bring the window to the front. What's opened while the window is starting opens once it has, after the last session comes back, so the session never takes its place. | Implemented |
 | FILE-1.3 | `arkdo <path> …` on the command line shall open each file as a tab and a folder as the open folder, by the same rules as dropping them (FILE-3). | Implemented |
-| FILE-1.4 | Opening a document that's already in a tab, from outside the app or by a link (TAB-5.1), shall switch to that tab rather than open a second one. Paths are compared case-insensitively on Windows. | Implemented |
+| FILE-1.4 | Opening a document that's already in a tab, from outside the app or by a link (TAB-5.1), shall switch to that tab rather than open a second one. Paths are compared without case on Windows and the Mac, as their file systems compare names. | Implemented |
 | FILE-1.5 | Arkdo opens files ending in `.md` or `.markdown`, in any case. Asked to open anything else, it shall say **Arkdo opens Markdown files (.md, .markdown)** and open nothing for that file. Something on a drive or share that can't be reached now, from outside the app or by a link, shall say **Can't be reached right now:** and the path. | Implemented |
 
 ## FILE-2 It opens files and folders from the app
@@ -44,7 +44,7 @@ How documents and folders get into Arkdo: double-clicking, the command line, the
 |---|---|---|
 | FILE-5.1 | A folder shall be scanned in the background, with the tree filling in as files are found and a **Scanning… 1,240 files** line in the sidebar with a **Stop** button. | Implemented |
 | FILE-5.2 | **Stop** shall keep what's been found, mark the tree as incomplete, and offer **Rescan** in the sidebar's header menu. | Implemented |
-| FILE-5.3 | Opening a drive's root (`C:\`) or the user's home folder shall ask first: **This folder may contain a very large number of files.** with **Open Anyway** and **Cancel**. | Implemented |
+| FILE-5.3 | Opening the root of a drive, share or volume (`C:\`, `/`, `/Volumes/Backup`), the Mac's `/Volumes`, or the user's home folder shall ask first: **This folder may contain a very large number of files.** with **Open Anyway** and **Cancel**. | Implemented |
 | FILE-5.4 | A scan shall stop by itself after visiting 20,000 folders (owner, 2026-12-03, kept untuned 2026-12-05), keeping what it found and saying it stopped. | Implemented |
 | FILE-5.5 | Folders the user can't read shall be skipped without an error dialog. Symbolic links and junctions shall not be followed. | Implemented |
 

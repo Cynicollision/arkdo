@@ -60,6 +60,7 @@ export default defineConfig({
                     ...limits,
                     root: 'app',
                     include: ['src/**/*.test.ts'],
+                    setupFiles: ['src/test-setup.ts'],
                     browser: browsers(),
                 },
             },
