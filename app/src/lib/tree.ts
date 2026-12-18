@@ -4,7 +4,7 @@
  * is somewhere inside it (TREE-1.2), and goes with its last one (FILE-6.2).
  */
 import type { Found } from './core.ts';
-import { currentSystem, ignoresCase, type System } from './tabs.ts';
+import { currentSystem, ignoresCase } from './tabs.ts';
 
 /** A document in the tree, with its path relative to the open folder, in forward slashes (TREE-2.5). */
 export interface TreeDocument {

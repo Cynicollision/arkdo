@@ -42,7 +42,11 @@ test('TREE-1.5 and TREE-1.6 names show as on disk, and folders start collapsed',
 });
 
 test('FILE-6.2 removing a folder removes the documents under it, and a folder goes with its last document', () => {
-    let documents = withAdded(new Map(), [found('docs', 'a.md'), found('docs', 'b', 'c.md'), found('docsy.md')], 'windows');
+    let documents = withAdded(
+        new Map(),
+        [found('docs', 'a.md'), found('docs', 'b', 'c.md'), found('docsy.md')],
+        'windows',
+    );
     documents = withRemoved(documents, [['Docs', 'b']], 'windows');
     expect([...documents.keys()]).toEqual(['docs/a.md', 'docsy.md']);
     documents = withRemoved(documents, [['docs', 'a.md']], 'windows');

@@ -17,7 +17,7 @@ An item is one bullet: a bold title, what's wrong or wanted, and where (file and
 
 ## Inbox
 
-Nothing yet.
+- **On the Mac, a name written in another Unicode form is another file.** APFS finds `café.md` whether its é is one character or two (NFC or NFD), but the core (`watch::same_name`, `folder::same_path`) and the front end (`pathKey`, `partsKey` in `tabs.ts` and `tree.ts`) compare names as written, so a link typed in one form to a file named in the other could open a second tab, or a rename that only changes the form could leave the old name in the tree. (noticed in M02 T2)
 
 ---
 
