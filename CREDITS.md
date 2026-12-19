@@ -51,7 +51,7 @@ The libraries below are the ones Arkdo uses directly. Each brings in libraries o
 | `tauri-plugin-opener` | 2.7.3 | Apache-2.0 or MIT, used under MIT | https://github.com/tauri-apps/plugins-workspace | Opens web and mail links in the system's apps, and shows a linked file in the file manager |
 | `tauri-plugin-single-instance` | 2.5.5 | Apache-2.0 or MIT, used under MIT | https://github.com/tauri-apps/plugins-workspace | Keeps Arkdo to one running copy, which opens what a second launch was given |
 | open | 5.4.5 | MIT | https://github.com/Byron/open-rs | The opener plugin's way of handing a link to the system |
-| objc2, objc2-app-kit, objc2-foundation and block2 | 0.6.5, 0.3.2, 0.3.2 and 0.6.2 | MIT (objc2-app-kit is Zlib, Apache-2.0 or MIT, used under MIT) | https://github.com/madsmtm/objc2 | The Mac's app only: hearing when the window has left full screen, and of swipes on the trackpad, and comparing accented file names |
+| objc2, objc2-app-kit, objc2-core-graphics, objc2-foundation and block2 | 0.6.5, 0.3.2, 0.3.2, 0.3.2 and 0.6.2 | MIT (objc2-app-kit and objc2-core-graphics are Zlib, Apache-2.0 or MIT, used under MIT) | https://github.com/madsmtm/objc2 | The Mac's app only: hearing when the window has left full screen, and of swipes on the trackpad, easing the mouse wheel, and comparing accented file names |
 | serde_json | 1.0.154 | MIT or Apache-2.0, used under MIT | https://github.com/serde-rs/json | Reads and writes the settings and session files |
 
 The app's icon was drawn for Arkdo, and is under Arkdo's MIT licence.
@@ -75,7 +75,7 @@ Tauri, wry, `@tauri-apps/api`, `tauri-plugin-dialog`, `tauri-plugin-opener`, `ta
 - pulldown-cmark: Copyright 2015 Google Inc. All rights reserved.
 - regex: Copyright (c) 2014 The Rust Project Developers
 - rfd: Copyright (c) 2022 Bartłomiej Maryńczak
-- objc2, objc2-app-kit, objc2-foundation and block2: Mads Marquart and the objc2 contributors (the crates carry no licence file)
+- objc2, objc2-app-kit, objc2-core-graphics, objc2-foundation and block2: Mads Marquart and the objc2 contributors (the crates carry no licence file)
 - Shiki and its packages: Copyright (c) 2021 Pine Wu, Copyright (c) 2023 Anthony Fu
 - oniguruma-to-es: Copyright (c) 2024-2026 Steven Levithan
 - KaTeX and its fonts: Copyright (c) 2013-2020 Khan Academy and other contributors
