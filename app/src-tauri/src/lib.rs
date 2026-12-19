@@ -1386,11 +1386,15 @@ pub(crate) fn show_main_window_with<R: tauri::Runtime>(
         let Some(window) = handle.get_webview_window(MAIN_WINDOW) else {
             return;
         };
-        let closed = std::mem::take(&mut window_closed(&handle).closed);
+        let (closed, leaving_full_screen) = {
+            let mut state = window_closed(&handle);
+            (std::mem::take(&mut state.closed), state.leaving_full_screen)
+        };
         if closed || !paths.is_empty() {
             let _ = handle.emit_to(MAIN_WINDOW, events::OPEN_PATHS, commands::OpenPaths { paths, closed });
         }
-        if closed {
+        // One still leaving full screen goes back to its place by itself.
+        if closed && !leaving_full_screen {
             window_place::bring_on_screen(&window);
         }
         let _ = window.unminimize();

@@ -1,4 +1,4 @@
-//! Writing the app's own files (the settings, the session) and setting aside one that can't be read (PREF-3.1,
+//! Writing the app's own files (the settings, the session, the window's place) and setting aside one that can't be read (PREF-3.1,
 //! HOME-3.6). Nothing here touches the user's files (APP-5.4).
 
 use serde_json::{Map, Value};

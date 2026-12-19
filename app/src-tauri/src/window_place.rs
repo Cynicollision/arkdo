@@ -202,22 +202,34 @@ pub fn restore<R: Runtime>(window: &WebviewWindow<R>) {
         return;
     };
     let place = lock(&state).place;
-    if let Some(place) = place {
-        let place = place.fitted(&screens(window));
-        let _ = put(window, &place);
-        if place.maximized {
-            let _ = window.maximize();
+    match place {
+        Some(place) => put_back(window, place.fitted(&screens(window))),
+        // Opened for the first time, it's noted where, so one maximized before it's ever moved has a place to go
+        // back to.
+        None => {
+            let opened = current(window);
+            lock(&state).place = opened;
         }
     }
 }
 
 /// Moves the window onto a screen that's there if its own went while it was closed (APP-8.4).
 pub fn bring_on_screen<R: Runtime>(window: &WebviewWindow<R>) {
-    if let Some(place) = current(window).filter(|place| !place.maximized) {
-        let fitted = place.fitted(&screens(window));
-        if fitted != place {
-            let _ = put(window, &fitted);
-        }
+    let (Some(state), Some(now)) = (window.try_state::<WindowPlace>(), current(window)) else {
+        return;
+    };
+    let screens = screens(window);
+    if now.fitted(&screens) != now {
+        let kept = lock(&state).place;
+        put_back(window, now.after(kept, &screens).fitted(&screens));
+    }
+}
+
+/// Puts the window in `place`, and maximizes it from there if it was.
+fn put_back<R: Runtime>(window: &WebviewWindow<R>, place: Place) {
+    let _ = put(window, &place);
+    if place.maximized {
+        let _ = window.maximize();
     }
 }
 
@@ -248,16 +260,21 @@ pub fn changed<R: Runtime>(app: &AppHandle<R>) {
             }
             seen = store.changes;
         }
-        save(&app);
+        // On the main thread, as closing saves it, so this never writes an older place over that one's.
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || save(&handle));
     });
 }
 
 /// Saves the window's place now, as it closes or the app quits. One that can't be written is tried again at the next
-/// change.
+/// change. One closed in full screen isn't saved until it has left, since Tauri says it has as soon as it starts to.
 pub fn save<R: Runtime>(app: &AppHandle<R>) {
     let (Some(state), Some(window)) = (app.try_state::<WindowPlace>(), app.get_webview_window(MAIN_WINDOW)) else {
         return;
     };
+    if crate::window_closed(app).leaving_full_screen {
+        return;
+    }
     // Asked before the lock is taken: off the main thread, these wait for it, which may be waiting for the lock.
     let Some(place) = current(&window) else {
         return;
@@ -304,7 +321,10 @@ fn put<R: Runtime>(window: &WebviewWindow<R>, place: &Place) -> tauri::Result<()
     // The size set is the content's, and what the title bar and borders add depends on the system and the scale, so
     // it's measured and taken off.
     let outer = window.outer_size()?.to_logical::<f64>(window.scale_factor()?);
-    let (width, height) = (outer.width - place.width, outer.height - place.height);
+    let (width, height) = (
+        (outer.width - place.width).max(0.0),
+        (outer.height - place.height).max(0.0),
+    );
     if width > 0.0 || height > 0.0 {
         window.set_size(LogicalSize::new(
             (place.width - width).max(1.0),
