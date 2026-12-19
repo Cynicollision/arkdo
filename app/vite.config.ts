@@ -24,10 +24,11 @@ export default defineConfig({
         // A font is never inlined as a `data:` URL, as Vite would inline KaTeX's smallest, since the Content Security
         // Policy lets fonts load only from the app (`font-src 'self'`). Anything else is left to Vite's own limit.
         assetsInlineLimit: (file) => (/\.(?:woff2?|ttf|otf|eot)$/i.test(file) ? false : undefined),
-        // The window, and the hidden page diagrams are drawn in (src/document/diagrams.ts).
+        // The window, the Preferences window, and the hidden page diagrams are drawn in (src/document/diagrams.ts).
         rollupOptions: {
             input: {
                 main: fileURLToPath(new URL('index.html', import.meta.url)),
+                preferences: fileURLToPath(new URL('preferences.html', import.meta.url)),
                 diagram: fileURLToPath(new URL('diagram.html', import.meta.url)),
             },
         },

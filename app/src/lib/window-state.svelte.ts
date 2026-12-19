@@ -38,6 +38,7 @@ import {
     type DocumentChanged,
     type Theme,
     type WebImages,
+    type Settings as Stored,
     type Width,
 } from './core.ts';
 import { Folder } from './folder.svelte.ts';
@@ -1263,6 +1264,12 @@ export class WindowState {
         const settled = Promise.all(this.tabs.map((tab) => tab.document.settleImages()));
         await this.#saving(stored);
         await settled;
+    }
+
+    /** Follows settings changed in the Preferences window (PREF-1.2), the open documents' web images included. */
+    async settingsChanged(change: Partial<Stored>): Promise<void> {
+        this.settings.follow(change);
+        if (change.webImages !== undefined) await Promise.all(this.tabs.map((tab) => tab.document.settleImages()));
     }
 
     /** **View → Width** (VIEW-2.2). */

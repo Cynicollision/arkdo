@@ -70,6 +70,15 @@ impl Theme {
     pub const ALL: [Theme; 3] = [Theme::System, Theme::Light, Theme::Dark];
 }
 
+/// The document's font, for its body text and headings (VIEW-2.1, PREF-2.4).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Font {
+    #[default]
+    Sans,
+    Serif,
+}
+
 /// The document's zoom, in percent: 50 to 300 in steps of 10 (VIEW-6.3).
 pub const ZOOM_MIN: u16 = 50;
 pub const ZOOM_MAX: u16 = 300;
@@ -97,6 +106,7 @@ pub struct Settings {
     pub web_images: WebImages,
     pub width: Width,
     pub theme: Theme,
+    pub font: Font,
     /// Remembered as it's used, not a setting in Preferences (VIEW-6.3).
     pub zoom: u16,
     /// Whether the sidebar shows while a folder is open, remembered as it's used (TREE-2.6).
@@ -113,6 +123,7 @@ impl Default for Settings {
             web_images: WebImages::default(),
             width: Width::default(),
             theme: Theme::default(),
+            font: Font::default(),
             zoom: ZOOM_DEFAULT,
             sidebar: true,
             sidebar_width: SIDEBAR_DEFAULT,
@@ -121,18 +132,43 @@ impl Default for Settings {
     }
 }
 
-/// A change to some of the settings. What it leaves out stays as it was.
-#[derive(Debug, Clone, Default, Deserialize)]
+/// A change to some of the settings. What it leaves out stays as it was, and isn't in what the windows are sent.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SettingsChange {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub web_images: Option<WebImages>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub width: Option<Width>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub theme: Option<Theme>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub font: Option<Font>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub zoom: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub sidebar: Option<bool>,
     /// Kept within [`SIDEBAR_MIN`] and [`SIDEBAR_MAX`].
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub sidebar_width: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub reopen_session: Option<bool>,
+}
+
+impl SettingsChange {
+    /// **Restore Defaults** (PREF-1.3): every setting in Preferences back to its default. The zoom and the sidebar
+    /// aren't settings there, so they stay.
+    pub fn defaults() -> SettingsChange {
+        let defaults = Settings::default();
+        SettingsChange {
+            web_images: Some(defaults.web_images),
+            width: Some(defaults.width),
+            theme: Some(defaults.theme),
+            font: Some(defaults.font),
+            reopen_session: Some(defaults.reopen_session),
+            ..SettingsChange::default()
+        }
+    }
 }
 
 /// Why a change wasn't made.
@@ -256,6 +292,7 @@ impl Store {
             web_images: self.read("webImages"),
             width: self.read("width"),
             theme: self.read("theme"),
+            font: self.read("font"),
             zoom,
             sidebar: self.stored.get("sidebar").and_then(Value::as_bool).unwrap_or(true),
             sidebar_width,
@@ -283,6 +320,9 @@ impl Store {
         }
         if let Some(theme) = change.theme {
             self.stored.insert("theme".into(), serde_json::to_value(theme)?);
+        }
+        if let Some(font) = change.font {
+            self.stored.insert("font".into(), serde_json::to_value(font)?);
         }
         if let Some(zoom) = change.zoom {
             self.stored.insert("zoom".into(), zoom.into());
@@ -383,6 +423,49 @@ mod tests {
         };
         assert!(!store.update(change).expect("written").reopen_session);
         assert!(!Store::load(file(&dir)).settings().reopen_session);
+    }
+
+    #[test]
+    fn pref_2_4_the_font_is_sans_serif_by_default_and_stored() {
+        let dir = tempfile::tempdir().expect("dir");
+        let mut store = Store::load(file(&dir));
+        assert_eq!(store.settings().font, Font::Sans);
+        let change = SettingsChange {
+            font: Some(Font::Serif),
+            ..Default::default()
+        };
+        assert_eq!(store.update(change).expect("written").font, Font::Serif);
+        assert_eq!(Store::load(file(&dir)).settings().font, Font::Serif);
+        let written: Value = serde_json::from_str(&fs::read_to_string(file(&dir)).expect("read")).expect("JSON");
+        assert_eq!(written["font"], "serif");
+    }
+
+    #[test]
+    fn pref_1_3_the_defaults_set_back_every_setting_but_not_the_zoom_or_the_sidebar() {
+        let dir = tempfile::tempdir().expect("dir");
+        let mut store = Store::load(file(&dir));
+        store
+            .update(SettingsChange {
+                web_images: Some(WebImages::Never),
+                width: Some(Width::Full),
+                theme: Some(Theme::Dark),
+                font: Some(Font::Serif),
+                zoom: Some(130),
+                sidebar: Some(false),
+                sidebar_width: Some(300),
+                reopen_session: Some(false),
+            })
+            .expect("written");
+        store.update(SettingsChange::defaults()).expect("written");
+        assert_eq!(
+            Store::load(file(&dir)).settings(),
+            Settings {
+                zoom: 130,
+                sidebar: false,
+                sidebar_width: 300,
+                ..Settings::default()
+            }
+        );
     }
 
     #[test]

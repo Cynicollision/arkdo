@@ -340,10 +340,14 @@ export type Width = 'full' | '50' | '60' | '70' | '80' | '90';
 /** Light or dark: as the system is, or set (APP-1.3). */
 export type Theme = 'system' | 'light' | 'dark';
 
+/** The document's font, for its body text and headings (VIEW-2.1). */
+export type Font = 'sans' | 'serif';
+
 export interface Settings {
     webImages: WebImages;
     width: Width;
     theme: Theme;
+    font: Font;
     /** The document's zoom, in percent: 50 to 300 in steps of 10 (VIEW-6.3). */
     zoom: number;
     /** Whether the sidebar shows while a folder is open (TREE-2.6). */
@@ -362,6 +366,24 @@ export function getSettings(): Promise<{ settings: Settings; note: string | null
 /** Changes some settings and stores them. Resolves to the settings as stored. */
 export function updateSettings(change: Partial<Settings>): Promise<Settings> {
     return invoke<Settings>('update_settings', { change });
+}
+
+/** Settings were changed in the app's other window: what changed, and nothing else (PREF-1.2). */
+export function onSettingsChanged(handler: (change: Partial<Settings>) => void): Promise<UnlistenFn> {
+    return listen<Partial<Settings>>('settings-changed', (event) => handler(event.payload));
+}
+
+/**
+ * Asks, then sets every setting in Preferences back to its default (PREF-1.3), which comes through
+ * {@link onSettingsChanged}. Rejects if they couldn't be stored, though they hold anyway.
+ */
+export function restoreDefaults(): Promise<void> {
+    return invoke('restore_defaults');
+}
+
+/** Opens the Preferences window, or brings it to the front (PREF-1.1). */
+export function openPreferences(): Promise<void> {
+    return invoke('open_preferences');
 }
 
 /** Opens a web or mail link in the system's browser or mail app (VIEW-3.3). The core refuses any other kind. */
@@ -387,8 +409,12 @@ export function assetUrl(path: string): string {
     return convertFileSrc(path);
 }
 
-/** The menu items that the front end handles, the context menus' included, by id (`src-tauri/src/menu.rs`). */
+/**
+ * The menu items that the front end handles, the context menus' included, by id (`src-tauri/src/menu.rs`).
+ * **Preferences…** is here for its shortcut alone, since the core handles its menu item itself.
+ */
 export type MenuItem =
+    | 'preferences'
     | 'open-file'
     | 'open-folder'
     | 'close-folder'

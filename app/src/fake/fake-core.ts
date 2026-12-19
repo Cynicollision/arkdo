@@ -67,6 +67,7 @@ const defaultSettings: Settings = {
     webImages: 'ask',
     width: '80',
     theme: 'system',
+    font: 'sans',
     zoom: 100,
     sidebar: true,
     sidebarWidth: 260,
@@ -75,6 +76,9 @@ const defaultSettings: Settings = {
 let settings: Settings = { ...defaultSettings };
 let settingsNote: string | undefined;
 let settingsFail: string | undefined;
+/** How many times the Preferences window was opened, and Restore Defaults asked about (PREF-1). */
+let preferencesOpened = 0;
+let defaultsQuestions = 0;
 let opened: string[] = [];
 let revealed: string[] = [];
 let menus: ContextMenu[] = [];
@@ -95,6 +99,7 @@ let unwatchable = new Set<string>();
 let offline = new Set<string>();
 let pickedFolder: string | undefined;
 let confirmAnswer = true;
+let confirmDefaults = true;
 let folderQuestions: { path: string; current: string | null }[] = [];
 let holdScan = false;
 let holdSearch = false;
@@ -159,6 +164,8 @@ export interface FakeCoreOptions {
     pickFolder?: string;
     /** What the questions before opening a folder are answered (FILE-3.3, FILE-5.3). Yes by default. */
     confirmFolder?: boolean;
+    /** What the question before restoring the defaults is answered (PREF-1.3). Yes by default. */
+    confirmDefaults?: boolean;
     /** Keeps a folder's walk going after it has found everything, until it's stopped (FILE-5.2). */
     holdScan?: boolean;
     /** Keeps a search going after it has found everything, until it's stopped (SRCH-2.6). */
@@ -194,6 +201,8 @@ export function installFakeCore(options: FakeCoreOptions = {}): void {
     settings = { ...defaultSettings, ...options.settings };
     settingsNote = options.settingsNote;
     settingsFail = options.settingsFail;
+    preferencesOpened = 0;
+    defaultsQuestions = 0;
     opened = [];
     revealed = [];
     menus = [];
@@ -204,6 +213,7 @@ export function installFakeCore(options: FakeCoreOptions = {}): void {
     offline = new Set(options.offline ?? []);
     pickedFolder = options.pickFolder;
     confirmAnswer = options.confirmFolder ?? true;
+    confirmDefaults = options.confirmDefaults ?? true;
     folderQuestions = [];
     holdScan = options.holdScan ?? false;
     holdSearch = options.holdSearch ?? false;
@@ -303,6 +313,22 @@ function folderKey(path: string): string {
 /** The settings as the fake core stores them. */
 export function fakeSettings(): Settings {
     return settings;
+}
+
+/** Changes settings in the app's other window, which this one hears of (PREF-1.2). */
+export async function changeFakeSettings(change: Partial<Settings>): Promise<void> {
+    settings = { ...settings, ...change };
+    await emit('settings-changed', change);
+}
+
+/** How many times the Preferences window was opened (PREF-1.1). */
+export function fakePreferencesOpened(): number {
+    return preferencesOpened;
+}
+
+/** How many times restoring the defaults was asked about (PREF-1.3). */
+export function fakeDefaultsQuestions(): number {
+    return defaultsQuestions;
 }
 
 /** The web and mail links opened in the system's apps (VIEW-3.3), in order. */
@@ -787,6 +813,17 @@ function answer(command: string, args: unknown): unknown {
             settings = { ...settings, ...change };
             return settings;
         }
+        case 'restore_defaults': {
+            defaultsQuestions++;
+            if (!confirmDefaults) return null;
+            const { webImages, width, theme, font, reopenSession } = defaultSettings;
+            void changeFakeSettings({ webImages, width, theme, font, reopenSession }).catch(() => undefined);
+            if (settingsFail !== undefined) throw settingsFail;
+            return null;
+        }
+        case 'open_preferences':
+            preferencesOpened++;
+            return null;
         case 'open_link': {
             const { url } = args as { url: string };
             if (!/^(https?|mailto):/i.test(url)) throw 'Only web and mail links open outside Arkdo';

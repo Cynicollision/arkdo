@@ -11,6 +11,7 @@ mod full_screen;
 mod links;
 mod menu;
 mod paths;
+mod preferences;
 mod search;
 mod session;
 mod settings;
@@ -29,8 +30,8 @@ use std::sync::Mutex;
 use tauri::webview::NewWindowResponse;
 use tauri::{Manager, WebviewWindowBuilder};
 
-/// The main window's label. Every event but the diagrams window's own goes to it alone (`emit_to`), so the diagrams
-/// window hears nothing of the user's files (DIAG-1.8).
+/// The main window's label. Every event but the diagrams window's own, and the settings' changes, which the Preferences
+/// window hears too, goes to it alone (`emit_to`), so the diagrams window hears nothing of the user's files (DIAG-1.8).
 pub const MAIN_WINDOW: &str = "main";
 
 /// The app's name and version, as this core was built with them.
@@ -75,6 +76,8 @@ pub mod events {
     pub const SWIPE: &str = "swipe";
     /// The recent folders or files changed (HOME-2). It has no payload: the front end asks for them again.
     pub const RECENTS_CHANGED: &str = "recents-changed";
+    /// Settings were changed in another window (PREF-1.2). Its payload is the [`crate::settings::SettingsChange`].
+    pub const SETTINGS_CHANGED: &str = "settings-changed";
     /// To the diagrams window: a diagram to draw (DIAG-1.8). Its payload is [`crate::diagrams::Draw`].
     pub const DRAW_DIAGRAM: &str = "draw-diagram";
     /// To the diagrams window: say whether it's ready, since the main window asked for it while it was open. It has
@@ -93,6 +96,7 @@ mod commands {
     use crate::folder::{self, Changes, FolderWatcher, Found, Report, ScanEnd};
     use crate::links::{self, ImageAccess};
     use crate::paths::{self, InspectedPath};
+    use crate::preferences;
     use crate::search::{self, Matcher, SearchEnd};
     use crate::session::{self, LastSession, RecentList, Session};
     use crate::settings::{self, Settings, SettingsChange};
@@ -407,24 +411,87 @@ mod commands {
         .map_err(|error| error.to_string())
     }
 
-    /// Changes some settings and stores them, off the main thread (APP-4.1). The menu bar and the window's theme
-    /// follow them, even if they couldn't be stored.
+    /// Changes some settings and stores them, off the main thread (APP-4.1), for the window that made the change.
     #[tauri::command]
-    pub async fn update_settings<R: Runtime>(app: AppHandle<R>, change: SettingsChange) -> Result<Settings, String> {
-        tauri::async_runtime::spawn_blocking(move || {
+    pub async fn update_settings<R: Runtime>(
+        window: WebviewWindow<R>,
+        change: SettingsChange,
+    ) -> Result<Settings, String> {
+        tauri::async_runtime::spawn_blocking(move || change_settings(window.app_handle(), change, Some(window.label())))
+            .await
+            .map_err(|error| error.to_string())?
+    }
+
+    /// Changes some settings and stores them. The menu bar, the windows' theme and the windows other than `from` follow
+    /// them, even if they couldn't be stored, since they hold until the app quits. The windows hear only what changed,
+    /// so a change of their own still on its way isn't undone.
+    pub(crate) fn change_settings<R: Runtime>(
+        app: &AppHandle<R>,
+        change: SettingsChange,
+        from: Option<&str>,
+    ) -> Result<Settings, String> {
+        let (updated, settings) = {
             let store = app.state::<SettingsStore>();
             let mut store = store.0.lock().expect("the settings' lock isn't poisoned");
-            let updated = store.update(change).map_err(|error| error.to_string());
-            let settings = store.settings();
-            drop(store);
-            crate::menu::sync(&app, &settings);
-            if let Some(window) = app.get_webview_window("main") {
+            let updated = match store.update(change.clone()) {
+                // Nothing was changed, so nobody hears of it.
+                Err(error @ settings::UpdateError::NotAZoom(_)) => return Err(error.to_string()),
+                updated => updated.map_err(|error| error.to_string()),
+            };
+            (updated, store.settings())
+        };
+        crate::menu::sync(app, &settings);
+        for label in [crate::MAIN_WINDOW, preferences::LABEL] {
+            if let Some(window) = app.get_webview_window(label) {
                 let _ = window.set_theme(super::window_theme(settings.theme));
+                if from != Some(label) {
+                    let _ = app.emit_to(label, crate::events::SETTINGS_CHANGED, &change);
+                }
             }
-            updated
+        }
+        updated
+    }
+
+    /// **Restore Defaults…** (PREF-1.3): asks in the system's own dialog, then sets every setting in Preferences back,
+    /// which both windows hear of as a change. Says so if they couldn't be stored.
+    #[tauri::command]
+    pub async fn restore_defaults<R: Runtime>(window: WebviewWindow<R>) -> Result<(), String> {
+        let question = window
+            .dialog()
+            .message("Set every setting back to its default?")
+            .title("Arkdo")
+            .kind(MessageDialogKind::Warning)
+            .parent(&window)
+            .buttons(MessageDialogButtons::OkCancelCustom(
+                "Restore Defaults".into(),
+                "Cancel".into(),
+            ));
+        tauri::async_runtime::spawn_blocking(move || {
+            if !question.blocking_show() {
+                return Ok(());
+            }
+            change_settings(window.app_handle(), SettingsChange::defaults(), None).map(|_| ())
         })
         .await
         .map_err(|error| error.to_string())?
+    }
+
+    /// Opens the Preferences window, or brings it to the front (PREF-1.1), for its shortcut in the main window.
+    #[tauri::command]
+    pub async fn open_preferences<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
+        tauri::async_runtime::spawn_blocking(move || show_preferences(&app))
+            .await
+            .map_err(|error| error.to_string())?
+    }
+
+    /// Opens the Preferences window, off the main thread: the settings' lock is held while they're written.
+    pub fn show_preferences<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+        let theme = {
+            let store = app.state::<SettingsStore>();
+            let store = store.0.lock().expect("the settings' lock isn't poisoned");
+            store.settings().theme
+        };
+        preferences::open(app, super::window_theme(theme)).map_err(|error| error.to_string())
     }
 
     /// The last session, and a note if the session file couldn't be read, said the first time it's asked for
@@ -1128,9 +1195,17 @@ pub fn run() {
             {
                 api.prevent_close();
             }
-            // The diagrams window is hidden, so it would keep the app running once the main window has closed.
+            // The diagrams window is hidden, so it would keep the app running once the main window has closed, and
+            // so would the Preferences window, which goes with it.
             tauri::WindowEvent::Destroyed if window.label() == MAIN_WINDOW => {
                 diagrams::close_all(window.app_handle());
+                preferences::close(window.app_handle());
+            }
+            tauri::WindowEvent::Focused(focused) if window.label() == preferences::LABEL => {
+                menu::set_preferences_focused(window.app_handle(), *focused);
+            }
+            tauri::WindowEvent::Destroyed if window.label() == preferences::LABEL => {
+                menu::set_preferences_focused(window.app_handle(), false);
             }
             // What's dragged in is the user's to open, so its computer may be reached (APP-5.2): from the moment it
             // enters, since the drop overlay looks at it to say what a drop would do (FILE-3.5).
@@ -1183,6 +1258,8 @@ fn with_commands<R: tauri::Runtime>(builder: tauri::Builder<R>, startup: Vec<std
             commands::pick_documents,
             commands::get_settings,
             commands::update_settings,
+            commands::restore_defaults,
+            commands::open_preferences,
             commands::get_session,
             commands::save_session,
             commands::folder_session,
@@ -1536,6 +1613,21 @@ mod tests {
                 "core:event:allow-unlisten"
             ]),
             "the diagrams window only answers, so it can't send the main window any other event"
+        );
+        let capabilities: serde_json::Value =
+            serde_json::from_str(include_str!("../capabilities/preferences.json")).expect("preferences.json is JSON");
+        assert_eq!(capabilities["windows"], serde_json::json!([preferences::LABEL]));
+        assert_eq!(
+            capabilities["permissions"],
+            serde_json::json!([
+                "allow-get-settings",
+                "allow-update-settings",
+                "allow-restore-defaults",
+                "allow-close-window",
+                "core:event:allow-listen",
+                "core:event:allow-unlisten"
+            ]),
+            "the Preferences window reaches the settings alone, never the user's files"
         );
         let diagrams = include_str!("../../diagram.html");
         let policy = diagrams

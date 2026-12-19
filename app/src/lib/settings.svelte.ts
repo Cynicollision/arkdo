@@ -5,6 +5,7 @@
 import {
     getSettings,
     updateSettings,
+    type Font,
     type Settings as Stored,
     type Theme,
     type WebImages,
@@ -26,6 +27,12 @@ export function sidebarWidth(width: number): number {
     return Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, Math.round(width)));
 }
 
+/** Shows the page in a theme: the system's light or dark, or the one set (APP-1.3). The core sets the windows' own. */
+export function showTheme(theme: Theme): void {
+    if (theme === 'system') delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = theme;
+}
+
 export class Settings {
     /** Whether a document's images from the web load (VIEW-4.1). */
     webImages = $state<WebImages>('ask');
@@ -33,6 +40,8 @@ export class Settings {
     width = $state<Width>('80');
     /** Light or dark, or as the system is (APP-1.3). */
     theme = $state<Theme>('system');
+    /** The document's font (VIEW-2.1). */
+    font = $state<Font>('sans');
     /** The document's zoom, in percent (VIEW-6.3). */
     zoom = $state(100);
     /** Whether the sidebar shows while a folder is open (TREE-2.6). */
@@ -45,14 +54,20 @@ export class Settings {
     /** Reads the stored settings. Resolves to a note if the file couldn't be read and the defaults are used (PREF-3.1). */
     async load(): Promise<string | undefined> {
         const { settings, note } = await getSettings();
-        this.webImages = settings.webImages;
-        this.width = settings.width;
-        this.theme = settings.theme;
-        this.zoom = settings.zoom;
-        this.sidebar = settings.sidebar;
-        this.sidebarWidth = settings.sidebarWidth;
-        this.reopenSession = settings.reopenSession;
+        this.follow(settings);
         return note ?? undefined;
+    }
+
+    /** Takes settings the core already has: those it stored, or a change made in the other window (PREF-1.2). */
+    follow(change: Partial<Stored>): void {
+        if (change.webImages !== undefined) this.webImages = change.webImages;
+        if (change.width !== undefined) this.width = change.width;
+        if (change.theme !== undefined) this.theme = change.theme;
+        if (change.font !== undefined) this.font = change.font;
+        if (change.zoom !== undefined) this.zoom = change.zoom;
+        if (change.sidebar !== undefined) this.sidebar = change.sidebar;
+        if (change.sidebarWidth !== undefined) this.sidebarWidth = change.sidebarWidth;
+        if (change.reopenSession !== undefined) this.reopenSession = change.reopenSession;
     }
 
     /** Changes **Web images** (VIEW-4.4). Rejects if it couldn't be stored, though it holds anyway. */
@@ -73,7 +88,13 @@ export class Settings {
         await this.#store({ theme: value });
     }
 
-    /** **Reopen last session at startup**, from Home's checkbox (HOME-1.5, PREF-2.1). */
+    /** **Document font** (PREF-2.4). */
+    async setFont(value: Font): Promise<void> {
+        this.font = value;
+        await this.#store({ font: value });
+    }
+
+    /** **Reopen last session at startup** (HOME-1.5, PREF-2.1). */
     async setReopenSession(value: boolean): Promise<void> {
         this.reopenSession = value;
         await this.#store({ reopenSession: value });

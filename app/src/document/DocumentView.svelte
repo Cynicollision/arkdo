@@ -6,7 +6,7 @@
     import '@arkdo/render/document.css';
     import { untrack } from 'svelte';
     import Bar from '../lib/Bar.svelte';
-    import type { WebImages, Width } from '../lib/core.ts';
+    import type { Font, WebImages, Width } from '../lib/core.ts';
     import { isMac } from '../lib/shortcuts.ts';
     import type { OpenDocument, Reader } from '../lib/window-state.svelte.ts';
     import { ID_PREFIX, linkAddress, linkTarget, type Target } from './addresses.ts';
@@ -30,6 +30,7 @@
         onretry,
         zoom,
         width,
+        font = 'sans',
         theme,
         find,
         onbars,
@@ -45,6 +46,8 @@
         zoom: number;
         /** The column's width (VIEW-2.2). */
         width: Width;
+        /** The font of its body text and headings (VIEW-2.1). */
+        font?: Font;
         /** Light or dark, as the window shows it, for the diagrams (DIAG-1.3). */
         theme: DiagramTheme;
         /** What's being found in the document (SRCH-1). */
@@ -209,16 +212,16 @@
         diagram?.querySelector<HTMLElement>('.arkdo-expand')?.focus();
     }
 
-    // A new zoom or width moves the text, so the reader's place is kept across it, as across a reload.
+    // A new zoom, width or font moves the text, so the reader's place is kept across it, as across a reload.
     let place: Place | undefined;
     $effect.pre(() => {
-        void [zoom, width];
+        void [zoom, width, font];
         untrack(() => {
             if (scroller && article) place = capturePlace(scroller, article);
         });
     });
     $effect(() => {
-        void [zoom, width];
+        void [zoom, width, font];
         untrack(() => {
             if (scroller && article && place) restorePlace(scroller, article, place);
             place = undefined;
@@ -371,7 +374,13 @@
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="scroller" bind:this={scroller} oncontextmenu={contextmenu}>
         <!-- The column takes its share of the area, and the document in it is zoomed (VIEW-2.2, VIEW-6.3). -->
-        <div class="column" class:full={width === 'full'} style:--share="{width}%" style:--zoom={zoom / 100}>
+        <div
+            class="column"
+            class:full={width === 'full'}
+            class:serif={font === 'serif'}
+            style:--share="{width}%"
+            style:--zoom={zoom / 100}
+        >
             {#if open.shown?.kind === 'rendered'}
                 <!-- The renderer's HTML is sanitized (APP-5.3), and patched in by patchDocument. -->
                 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
@@ -449,6 +458,12 @@
 
     .column.full {
         width: calc(100% - 2 * var(--doc-padding));
+    }
+
+    /* The document's two fonts, which `document.css` sets its text and headings in. Code keeps its own. */
+    .column.serif {
+        --font-doc: var(--font-serif);
+        --font-display: var(--font-serif);
     }
 
     article {

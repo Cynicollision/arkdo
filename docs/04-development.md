@@ -84,10 +84,11 @@ The folders are in [02-architecture.md](02-architecture.md), Repository layout. 
 | `eslint.config.js`, `.prettierrc.json` | Lint and format rules |
 | `app/src-tauri/tauri.conf.json` | The window, the Content Security Policy, the asset protocol, and bundling. The main window is made by the core (`open_main_window` in `lib.rs`), from this file's settings, so `create` is off |
 | `app/src-tauri/tauri.macos.conf.json`, `Info.plist` | What the Mac adds to it: bundling, the document types and signing, and what a Markdown file is for a Mac where no other app says |
-| `app/src-tauri/capabilities/` | Which commands the window may call |
+| `app/src-tauri/capabilities/` | Which commands each window may call |
 | `app/src-tauri/icons/` | The app's icons, made from `icon.svg` with `npx tauri icon src-tauri/icons/icon.svg` (run in `app/`). It also writes Android, iOS and Windows Store icons, which aren't kept: keep only the files `bundle.icon` in `tauri.conf.json` lists |
 | `app/src/theme.css` | The design tokens: colors for light and dark, fonts and sizes ([02-architecture.md](02-architecture.md), How the window looks) |
-| `app/diagram.html` | The page Mermaid draws diagrams in, in a hidden window of its own (`diagrams.rs`): the app's second page, which `app/vite.config.ts` builds beside `index.html` |
+| `app/diagram.html` | The page Mermaid draws diagrams in, in a hidden window of its own (`diagrams.rs`), which `app/vite.config.ts` builds beside `index.html` |
+| `app/preferences.html` | The Preferences window's page (`preferences.rs`), built the same way. `npm run dev:web` serves it at http://localhost:5173/preferences.html, with a fake core of its own, so a change there doesn't reach the main page |
 | `packages/render/src/document.css` | How a rendered document looks, using the design tokens, with KaTeX's styles |
 | `packages/render/vite.ts` | `renderAliases`, which every Vite build that bundles the renderer uses, so it runs in a worker |
 | `packages/render/fixtures/` | The renderer's fixtures ([05-testing.md](05-testing.md)) |

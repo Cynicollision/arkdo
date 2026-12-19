@@ -24,10 +24,12 @@
         onOpenPaths,
         type OpenPaths,
         onRecentsChanged,
+        onSettingsChanged,
         onSearch,
         onSwipe,
         onWindowClosed,
         pickDocuments,
+        openPreferences,
         pickFolder,
         removeRecent,
         setMenuState,
@@ -48,7 +50,7 @@
     import SearchPanel from './lib/SearchPanel.svelte';
     import QuickOpen from './lib/QuickOpen.svelte';
     import StatusBar from './lib/StatusBar.svelte';
-    import { Settings } from './lib/settings.svelte.ts';
+    import { Settings, showTheme } from './lib/settings.svelte.ts';
     import Sidebar from './lib/Sidebar.svelte';
     import TabRows from './lib/TabRows.svelte';
     import { tabLabels } from './lib/tabs.ts';
@@ -160,6 +162,11 @@
                 return;
             case 'open-folder':
                 void openFolder();
+                return;
+            case 'preferences':
+                void openPreferences().catch((error: unknown) => {
+                    windowState.notice = `The settings couldn't be opened: ${String(error)}`;
+                });
                 return;
             case 'close-folder':
                 void windowState.closeFolder();
@@ -690,6 +697,7 @@
             // Open Recent's items and a second Arkdo's paths, held until the window has started.
             onOpenPaths(openSent),
             onSearch((found) => search.take(found)),
+            onSettingsChanged((change) => void windowState.settingsChanged(change)),
             onRecentsChanged(() => {
                 if (homeShown) void loadHome();
             }),
@@ -759,12 +767,7 @@
         windowState.settings.theme === 'system' ? (systemDark.current ? 'dark' : 'light') : windowState.settings.theme,
     );
 
-    // View → Theme: the system's light or dark, or the one set (APP-1.3). The core sets the window's own to match.
-    $effect(() => {
-        const theme = windowState.settings.theme;
-        if (theme === 'system') delete document.documentElement.dataset.theme;
-        else document.documentElement.dataset.theme = theme;
-    });
+    $effect(() => showTheme(windowState.settings.theme));
 </script>
 
 <svelte:window
@@ -869,6 +872,7 @@
                                     onretry={() => void windowState.retry()}
                                     zoom={windowState.settings.zoom}
                                     width={windowState.settings.width}
+                                    font={windowState.settings.font}
                                     theme={shownTheme}
                                     onhover={(address) => (windowState.hoveredLink = address)}
                                     oncontextmenu={({ link, selection, diagram }) => {
