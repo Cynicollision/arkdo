@@ -1,5 +1,5 @@
 import { clearMocks } from '@tauri-apps/api/mocks';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, render } from 'vitest-browser-svelte';
 import App from './App.svelte';
 import {
@@ -180,20 +180,23 @@ test('APP-4.5 closing the window saves what changed just before', async () => {
     expect(fakeSession()).toMatchObject({ endedEmpty: true });
 });
 
-test('APP-8.4 closing the window on the Mac saves the session, and the window goes on as it was', async () => {
-    const screen = await started({ startupPaths: ['C:\\loose.md'] });
-    await expect.element(screen.getByRole('heading', { name: 'Loose' })).toBeVisible();
-    await hideFakeWindow();
-    // Sooner than the next save, which comes every second.
-    await expect.poll(() => fakeSession().session?.tabs.length, { timeout: 500 }).toBe(1);
-    expect(fakeClosed()).toBe(false);
-    // Changes are still saved as they come once it's back, and it can be closed again.
-    await chooseFakeMenuItem('close-tab');
-    await expect.poll(() => fakeSession().endedEmpty, { timeout: 3000 }).toBe(true);
-    await chooseFakeMenuItem('reopen-tab');
-    await expect.element(screen.getByRole('heading', { name: 'Loose' })).toBeVisible();
-    await hideFakeWindow();
-    await expect.poll(() => fakeSession().endedEmpty, { timeout: 500 }).toBe(false);
+test('APP-8.4 closing the window on the Mac saves the session each time, and the window goes on', async () => {
+    // Without the save that comes every second, only the closing saves.
+    const ticking = vi.spyOn(window, 'setInterval').mockReturnValue(0 as unknown as ReturnType<typeof setInterval>);
+    try {
+        const screen = await started({ startupPaths: ['C:\\loose.md', `${repo}\\README.md`] });
+        await expect.poll(tabNames).toEqual(['loose.md', 'README.md']);
+        await expect.element(screen.getByRole('heading').first()).toBeVisible();
+        expect(fakeSession().session).toBeNull();
+        await hideFakeWindow();
+        await expect.poll(() => fakeSession().session?.tabs.length).toBe(2);
+        await chooseFakeMenuItem('close-tab');
+        await hideFakeWindow();
+        await expect.poll(() => fakeSession().session?.tabs.length).toBe(1);
+        expect(fakeClosed()).toBe(false);
+    } finally {
+        ticking.mockRestore();
+    }
 });
 
 test('HOME-3.4 a document opened with a folder stays in front of the folder’s own tabs', async () => {

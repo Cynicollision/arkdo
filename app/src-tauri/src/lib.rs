@@ -110,7 +110,14 @@ mod commands {
 
     /// Whether the window is closed while the app stays running, on the Mac (APP-8.4).
     #[derive(Default)]
-    pub struct WindowClosed(pub Mutex<bool>);
+    pub struct WindowClosed(pub Mutex<ClosedState>);
+
+    #[derive(Default)]
+    pub struct ClosedState {
+        pub closed: bool,
+        /// Closed in full screen, it's hidden only once it has left.
+        pub leaving_full_screen: bool,
+    }
 
     /// Closes the window, as its close button does (APP-3.4).
     #[tauri::command]
@@ -1005,7 +1012,7 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
                 let app = app.handle().clone();
-                full_screen::on_left(&window, move || hide_if_closed(&app))?;
+                full_screen::on_left(&window, move || left_full_screen(&app))?;
             }
             Ok(())
         })
@@ -1034,12 +1041,13 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("failed to run Arkdo")
         .run(|_app, _event| {
-            // Clicking Arkdo in the Dock, or opening it again in Finder, brings a closed or minimized window back.
+            // Clicking Arkdo in the Dock, or opening it again in Finder, brings a closed or minimized window back. One
+            // closed in full screen is still visible while it leaves.
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Reopen {
-                has_visible_windows: false,
-                ..
+                has_visible_windows, ..
             } = _event
+                && (!has_visible_windows || window_closed(_app).closed)
             {
                 show_main_window(_app);
             }
@@ -1122,48 +1130,62 @@ fn close_requested<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> bool {
 }
 
 /// Closes the window with the app still running (APP-8.4). It's hidden rather than destroyed, so it comes back as it
-/// was: its size and place, its history and its closed tabs. Its page keeps running, and saves the session now.
+/// was: its size and place, its history and its closed tabs. Its page keeps running, and saves the session now. Runs
+/// on the main thread, as everything that closes or shows the window does, so the menus always match it.
 fn hide_main_window<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     use tauri::Emitter;
     let Some(window) = app.get_webview_window(MAIN_WINDOW) else {
         return;
     };
-    *window_closed(app) = true;
+    // Tauri says a window is out of full screen as soon as it starts to leave, so one still leaving is remembered.
+    let full_screen = window.is_fullscreen().unwrap_or(false);
+    let wait = {
+        let mut state = window_closed(app);
+        state.closed = true;
+        state.leaving_full_screen |= full_screen;
+        state.leaving_full_screen
+    };
     let _ = app.emit_to(MAIN_WINDOW, events::WINDOW_CLOSED, ());
     menu::set_window_open(app, false);
-    if window.is_fullscreen().unwrap_or(false) {
-        // Hidden in full screen, a window would leave its empty space on show, so it's hidden once it has left
-        // (`hide_if_closed`).
+    if full_screen {
         let _ = window.set_fullscreen(false);
-    } else {
-        hide_if_closed(app);
     }
-}
-
-/// Hides the window if it's closed, unless it was brought back meanwhile.
-fn hide_if_closed<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
-    let closed = window_closed(app);
-    if *closed && let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+    // Hidden in full screen, a window would leave its empty space on show, so it's hidden once it has left
+    // (`left_full_screen`).
+    if !wait {
         let _ = window.hide();
     }
 }
 
-/// Brings the window to the front, back from being closed (APP-8.4) or minimized.
-pub(crate) fn show_main_window<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
-    let Some(window) = app.get_webview_window(MAIN_WINDOW) else {
-        return;
+/// The window has left full screen: it's hidden if it was closed, unless it was brought back meanwhile.
+#[cfg(target_os = "macos")]
+fn left_full_screen<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    let closed = {
+        let mut state = window_closed(app);
+        state.leaving_full_screen = false;
+        state.closed
     };
-    {
-        let mut closed = window_closed(app);
-        *closed = false;
-        let _ = window.unminimize();
-        let _ = window.show();
+    if closed && let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+        let _ = window.hide();
     }
-    let _ = window.set_focus();
-    menu::set_window_open(app, true);
 }
 
-fn window_closed<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> std::sync::MutexGuard<'_, bool> {
+/// Brings the window to the front, back from being closed (APP-8.4) or minimized, on the main thread.
+pub(crate) fn show_main_window<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let Some(window) = handle.get_webview_window(MAIN_WINDOW) else {
+            return;
+        };
+        window_closed(&handle).closed = false;
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+        menu::set_window_open(&handle, true);
+    });
+}
+
+fn window_closed<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> std::sync::MutexGuard<'_, commands::ClosedState> {
     app.state::<commands::WindowClosed>()
         .inner()
         .0

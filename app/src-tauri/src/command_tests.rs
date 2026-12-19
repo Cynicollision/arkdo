@@ -628,7 +628,13 @@ fn app_8_4_a_closed_window_saves_its_session_and_comes_back_on_the_mac() {
     let app = core._app.handle();
     let saves = heard(&core._app, crate::events::WINDOW_CLOSED);
     let quits = heard(&core._app, crate::events::CLOSING);
-    let closed = || *app.state::<crate::commands::WindowClosed>().0.lock().expect("lock");
+    let closed = || {
+        app.state::<crate::commands::WindowClosed>()
+            .0
+            .lock()
+            .expect("lock")
+            .closed
+    };
     // Each time it's closed, not only the first, and without starting to quit.
     for _ in 0..2 {
         crate::hide_main_window(app);

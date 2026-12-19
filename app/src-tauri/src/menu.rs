@@ -141,6 +141,8 @@ pub struct Menus<R: Runtime> {
     close_tab: MenuItem<R>,
     close_folder: MenuItem<R>,
     close_window: MenuItem<R>,
+    /// **Edit**'s, on the Mac alone.
+    select_all: MenuItem<R>,
     back: MenuItem<R>,
     forward: MenuItem<R>,
     next_tab: MenuItem<R>,
@@ -176,6 +178,7 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
     let close_tab = MenuItem::with_id(app, CLOSE_TAB, "&Close Tab", false, Some("CmdOrCtrl+W"))?;
     let close_folder = MenuItem::with_id(app, CLOSE_FOLDER, "Close Fo&lder", false, None::<&str>)?;
     let close_window = MenuItem::with_id(app, CLOSE_WINDOW, "Close Window", true, Some("CmdOrCtrl+Shift+W"))?;
+    let select_all = MenuItem::with_id(app, SELECT_ALL, "Select All", false, Some("CmdOrCtrl+A"))?;
     let reveal = MenuItem::with_id(app, REVEAL, REVEAL_LABEL, false, None::<&str>)?;
     let exit = MenuItem::with_id(app, EXIT, EXIT_ITEM.0, true, EXIT_ITEM.1)?;
 
@@ -236,7 +239,6 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
         let file: [&[&dyn IsMenuItem<R>]; 3] = [file[0], &[&close_tab, &close_folder, &close_window], file[2]];
         let file = Submenu::with_items(app, "&File", true, &with_lines(app, &file)?.items())?;
         let copy = PredefinedMenuItem::copy(app, None)?;
-        let select_all = MenuItem::with_id(app, SELECT_ALL, "Select All", true, Some("CmdOrCtrl+A"))?;
         let edit = Submenu::with_items(app, "Edit", true, &[&copy, &select_all])?;
         let view = Submenu::with_items(app, "&View", true, &with_lines(app, &view)?.items())?;
         let go = Submenu::with_items(app, "&Go", true, &with_lines(app, &go)?.items())?;
@@ -261,6 +263,7 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
         close_tab,
         close_folder,
         close_window,
+        select_all,
         back,
         forward,
         next_tab,
@@ -400,7 +403,7 @@ fn fill_recents<R: Runtime>(
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MenuState {
-    /// A document is open: **Close Tab** and **Reveal in File Explorer** (FILE-7.1, TAB-4.1).
+    /// A document is open: **Close Tab**, the Mac's **Select All** and **Reveal in File Explorer** (FILE-7.1, TAB-4.1).
     pub document_open: bool,
     /// A folder is open: **Close Folder** (FILE-2.3), **Show Sidebar**, **Expand All** and **Collapse All** (TREE-2.3,
     /// TREE-2.6).
@@ -445,6 +448,7 @@ fn change_window_menus<R: Runtime>(app: &AppHandle<R>, change: impl FnOnce(&mut 
         (window.shown(), window.open)
     };
     let _ = menus.close_window.set_enabled(open);
+    let _ = menus.select_all.set_enabled(state.document_open);
     let _ = menus.reveal.set_enabled(state.document_open);
     let _ = menus.close_tab.set_enabled(state.document_open);
     let _ = menus.close_folder.set_enabled(state.folder_open);
