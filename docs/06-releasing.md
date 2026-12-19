@@ -1,0 +1,46 @@
+# Releasing
+
+How a version of Arkdo gets onto [GitHub Releases](https://github.com/Cynicollision/arkdo/releases), and how to install it. For now a release carries the Mac's app alone, for Apple silicon. The Windows installer and updates come with M04.
+
+Only releases are tagged, and **pushing a version tag publishes one**: `.github/workflows/release.yml` builds the app from the tagged commit and puts its `.dmg` on a GitHub Release anyone can download.
+
+## Cutting a release
+
+1. **Set the version** in `app/package.json`, `app/src-tauri/Cargo.toml`, `Cargo.lock` and `package-lock.json`, in a PR. A version with a suffix, such as `0.2.0-beta.1`, is a pre-release, which GitHub never shows as the latest. A Rust test fails if the first two files differ.
+2. **Tag the commit** with `v` and the version, and push the tag. A release is tagged on `main`, once its PR is merged and CI has passed there. A pre-release can be tagged on a PR's branch, to try it before merging.
+
+   ```sh
+   git tag v0.2.0 <commit>
+   git push origin v0.2.0
+   ```
+
+3. **Wait for the Release workflow.** It stops before building if the tag isn't `v` and the version in `app/package.json`. It doesn't run the checks again.
+4. **Edit the release's note** on GitHub, which starts as the list of PRs merged since the last release.
+5. **Install it and try it**, as below.
+
+If the workflow fails before it publishes, fix the cause in a PR, then delete the tag and push it again on the new commit. Once a release is published, don't move its tag: release the next version (`-beta.2`).
+
+## Installing it on the Mac
+
+1. Download the `.dmg`, open it, and drag Arkdo to **Applications**. To update, quit Arkdo (⌘Q, since closing its window leaves it running) and replace it. Settings, recents and the session are kept.
+2. Open Arkdo. macOS says it can't check it, since it isn't notarized. Choose **Done**.
+3. In **System Settings → Privacy & Security**, scroll to the message about Arkdo, choose **Open Anyway**, and confirm. A new version may need this again.
+4. To make it the default for Markdown, select a `.md` file in Finder, choose **File → Get Info**, pick Arkdo under **Open with**, then **Change All…**.
+
+Arkdo only offers itself for `.md` and `.markdown` (APP-7.2). But on a Mac where no default was ever chosen for them, macOS uses the app that last opened one, which may be Arkdo.
+
+## Signing
+
+The app isn't signed by a registered developer or notarized (M02, decision 2). It has an ad-hoc signature (`signingIdentity` is `-` in `tauri.macos.conf.json`), which needs no account: it seals the bundle, so macOS offers **Open Anyway** for a download rather than taking it for damaged.
+
+## Building the bundle locally
+
+`npm run build` on the Mac leaves `Arkdo.app` and the `.dmg` in `target/release/bundle/`. Building the `.dmg` arranges its window with Finder, which macOS may ask to allow; `CI=true npm run build` skips that, as the workflow does.
+
+To try a bundle without touching the installed Arkdo's session and settings, give it a name and identifier of its own:
+
+```sh
+CI=true npm run build -w app -- --bundles app --config '{"identifier":"net.seannormoyle.arkdo.test","productName":"ArkdoTest"}'
+```
+
+Open a document with it by `open -a <path to the app> notes.md`, which reaches it as Finder's double-click does. Quit it before building again, or the old one keeps answering. Delete it afterwards, with its folders in `~/Library` (`Application Support`, `Caches` and `WebKit`), so macOS doesn't go on offering it for Markdown.

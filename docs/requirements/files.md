@@ -6,7 +6,7 @@ How documents and folders get into Arkdo: double-clicking, the command line, the
 
 | ID | Requirement | Status |
 |---|---|---|
-| FILE-1.1 | Opening a document from the file manager (double-click, **Open with**) shall open it in a tab, starting Arkdo if it isn't running. | Planned |
+| FILE-1.1 | Opening a document from the file manager (double-click, **Open with**) shall open it in a tab, starting Arkdo if it isn't running. | Partial |
 | FILE-1.2 | Arkdo shall run once. Opening a document while it's running shall open a tab in the existing window and bring the window to the front. What's opened while the window is starting opens once it has, after the last session comes back, so the session never takes its place. | Implemented |
 | FILE-1.3 | `arkdo <path> …` on the command line shall open each file as a tab and a folder as the open folder, by the same rules as dropping them (FILE-3). | Implemented |
 | FILE-1.4 | Opening a document that's already in a tab, from outside the app or by a link (TAB-5.1), shall switch to that tab rather than open a second one. Paths are compared without case on Windows and the Mac, as their file systems compare names. | Implemented |
@@ -67,6 +67,7 @@ How documents and folders get into Arkdo: double-clicking, the command line, the
 
 ## Known gaps
 
+- **Opening from File Explorer** waits for the Windows installer, in M04 (FILE-1.1). Finder works.
 - **A folder whose system takes the watch but never reports changes** (some network shares) isn't checked every 2 seconds, since only a watch the system refuses is noticed (FILE-6.6). **Rescan** brings its tree up to date (M01 T7b).
 - **On Windows, the folders above an open document or the open folder can't be moved or renamed** while it's open: Windows refuses to move a folder while a folder inside it is watched, and says it's in use. The document's own folder can be (FILE-6.3).
 - **A document or folder whose name isn't valid Unicode**, which Windows allows, isn't shown in the tree or opened from the command line or a dialog, since the window can't be sent its path.

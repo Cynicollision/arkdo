@@ -39,15 +39,17 @@ The second line downloads the browsers the tests run in.
 |---|---|
 | `npm run dev` | The app's dev build: Vite serves the front end with hot reload, and Tauri builds the core and opens the window. Changes to the core rebuild and restart it. |
 | `npm run dev:web` | The front end alone at http://localhost:5173, in any browser, with the fake core (`app/src/fake/fake-core.ts`) answering the core's commands. The quickest way to look at the interface. |
-| `npm run build` | The release build of the app. The Mac's bundle comes with M02 and the Windows installer with M04. Until then use `npm run build -w app -- --no-bundle`, which leaves the app at `target/release/arkdo.exe` (`target/release/arkdo` on the Mac). |
+| `npm run build` | The release build of the app: `target/release/arkdo.exe` on Windows, whose installer comes with M04, and `Arkdo.app` and its `.dmg` in `target/release/bundle/` on the Mac ([06-releasing.md](06-releasing.md)). `npm run build -w app -- --no-bundle` leaves out the bundle. |
 
 Both dev commands use port 5173, so only one runs at a time.
+
+The app's dev build has an identifier of its own (`net.seannormoyle.arkdo.dev`, in `app/src-tauri/tauri.dev.conf.json`), so it runs beside an installed Arkdo, with its own settings, recents and session. With the same one, it would hand over to the installed app and quit (FILE-1.2).
 
 ### Try it
 
 To see a change working:
 
-- **In the app:** `npm run dev`, on Windows or the Mac. This is the real thing, with the real core and webview. To open a document as if from the command line, put its absolute path after three `--`: `npm run dev -- -- -- C:\docs\notes.md`. The built app takes one plainly: `target\release\arkdo.exe notes.md`.
+- **In the app:** `npm run dev`, on Windows or the Mac. This is the real thing, with the real core and webview. To open a document as if from the command line, put its absolute path after three `--`: `npm run dev -- -- -- C:\docs\notes.md`. The built app takes one plainly: `target\release\arkdo.exe notes.md`. Finder's opening needs a bundle ([06-releasing.md](06-releasing.md), Building the bundle locally).
 - **In a browser:** `npm run dev:web`, for the interface against the fake core. The fake core has to answer any command the change uses. Its files live in memory (`app/src/fake/web-files.ts`): a welcome document and the renderer's fixtures, which it links to, in `C:\fake`, which starts open as the folder with the welcome document in a tab (the fake core keeps no session, so each page load starts the same), and whose fixtures folder is what **Open Folder…** answers, to compare the document view's rendering with GitHub's. `.md` files dropped on the page open too, each in a tab. In the browser's console `fakeCore.setFile(path, text)` and `fakeCore.deleteFile(path)` change its files as an editor would, to see a live reload or the tree change, `fakeCore.deleteFolder(path)` deletes a folder, and `fakeCore.open([path, …])` opens files already on the fake disk as a drop would (`fakeCore.open(['C:\\fake\\fixtures\\alerts.md'])`), and `fakeCore.drag([path, …])` drags them over the window, showing the drop overlay, until `fakeCore.drag()`. Images on disk don't load here, since the fake core has no asset protocol, and links to the web, to other files and to folders are only recorded. The fake core shows no menus: pressing ☰, ▾ or the sidebar's ⋯, or right-clicking the document, a tab, a row of the tree or the status bar's path, does nothing there. `fakeCore.menu(id)` in the console chooses an item instead, by its id in `menu.rs` (`fakeCore.menu('theme-dark')`, `fakeCore.menu('open-folder')`, or `fakeCore.menu('tab-pin')` after right-clicking a tab).
 
 ## Checks
@@ -66,7 +68,7 @@ Run before opening a PR. CI runs the same on every PR.
 
 `npm run check` runs them all in that order and stops at the first failure.
 
-CI (`.github/workflows/ci.yml`) runs the format, lint, type and test checks on Linux, and the Rust checks and the app's release build on Windows and the Mac.
+CI (`.github/workflows/ci.yml`) runs the format, lint, type and test checks on Linux, and the Rust checks and the app's release build on Windows and the Mac, with the Mac's bundle.
 
 ## Where things are
 
@@ -79,6 +81,7 @@ The folders are in [02-architecture.md](02-architecture.md), Repository layout. 
 | `vitest.config.ts` | The test projects: which files run in Node and which in which browser |
 | `eslint.config.js`, `.prettierrc.json` | Lint and format rules |
 | `app/src-tauri/tauri.conf.json` | The window, the Content Security Policy, the asset protocol, and bundling. The main window is made by the core (`open_main_window` in `lib.rs`), from this file's settings, so `create` is off |
+| `app/src-tauri/tauri.macos.conf.json`, `Info.plist` | What the Mac adds to it: bundling, the document types and signing, and what a Markdown file is for a Mac where no other app says |
 | `app/src-tauri/capabilities/` | Which commands the window may call |
 | `app/src-tauri/icons/` | The app's icons, made from `icon.svg` with `npx tauri icon src-tauri/icons/icon.svg` (run in `app/`). It also writes Android, iOS and Windows Store icons, which aren't kept: keep only the files `bundle.icon` in `tauri.conf.json` lists |
 | `app/src/theme.css` | The design tokens: colors for light and dark, fonts and sizes ([M01-design.md](planning/milestones/M01-design.md)) |
@@ -99,4 +102,4 @@ The folders are in [02-architecture.md](02-architecture.md), Repository layout. 
 - **Prettier leaves the renderer's fixtures alone** (`.prettierignore`), since their expected HTML is the renderer's exact output.
 - **Git, Prettier and ESLint leave `.claude/` alone** (`.gitignore`, `.prettierignore`, `eslint.config.js`), since agents make throwaway checkouts of the repository in `.claude/worktrees/`. `tests/ignores.test.ts` checks it.
 - **The dialog plugin is built without GTK** (`default-features = false` in `app/src-tauri/Cargo.toml`), since the GTK version its dialogs use clashes with Tauri's. Only Linux used it, and Linux isn't a target.
-- **The version is in three places:** `app/package.json` (Tauri reads it from there), `app/src-tauri/Cargo.toml` and `Cargo.lock`. A Rust test fails if the first two differ.
+- **The version is in four places:** `app/package.json` (Tauri reads it from there), `app/src-tauri/Cargo.toml`, and the lock files `Cargo.lock` and `package-lock.json`. A Rust test fails if the first two differ.

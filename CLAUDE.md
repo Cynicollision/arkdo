@@ -9,11 +9,10 @@ Read the doc that fits the task before starting. The top-level docs are numbered
 - [docs/03-conventions.md](docs/03-conventions.md): how code is written, beyond what the formatter and linters check
 - [docs/04-development.md](docs/04-development.md): setup, running the app and the front end, the checks, and gotchas
 - [docs/05-testing.md](docs/05-testing.md): what's tested where, the fake core, and how tests are named
+- [docs/06-releasing.md](docs/06-releasing.md): cutting a release, installing the Mac's app, and trying a bundle
 - [docs/requirements/](docs/requirements/README.md): requirements by domain, with stable IDs and each domain's open questions
 - [docs/planning/](docs/planning/roadmap.md): the roadmap (one line per milestone), the backlog, and one file per milestone in `milestones/`. The current one is [M01](docs/planning/milestones/M01-foundation.md), and how its window looks is in [M01-design.md](docs/planning/milestones/M01-design.md). [M02](docs/planning/milestones/M02-the-mac.md), the Mac, is next, then [M03](docs/planning/milestones/M03-daily-viewer.md), the daily viewer
 - [CREDITS.md](CREDITS.md): everything third-party that ships, with its licence notices
-
-M02 adds `06-releasing.md` with the Mac's release. Link it here when it's written.
 
 ## Workflow
 
@@ -22,7 +21,7 @@ Where the workflow's pieces live:
 - **Backlog**: [docs/planning/backlog.md](docs/planning/backlog.md). Its introduction says what each section is for and how an item is written
 - **Milestones**: [docs/planning/milestones/](docs/planning/milestones/). The current one is the earliest that [the roadmap](docs/planning/roadmap.md) marks in progress, or else planned. The roadmap says how a milestone file works
 - **Specs**: [docs/requirements/](docs/requirements/README.md), with each domain's open questions, checked against [docs/01-vision.md](docs/01-vision.md)'s principles
-- **Checks**: `npm run check` from the root, which runs every check in [04-development.md](docs/04-development.md), Checks: format, lint, type check, tests in Node, Chromium and WebKit, `cargo fmt`, `clippy` and `cargo test`. CI runs the same and builds the app on Windows and the Mac
+- **Checks**: `npm run check` from the root, which runs every check in [04-development.md](docs/04-development.md), Checks: format, lint, type check, tests in Node, Chromium and WebKit, `cargo fmt`, `clippy` and `cargo test`. CI runs the same and builds the app on Windows and the Mac, with its bundle there
 - **Upkeep**: none yet
 - **Try it**: [04-development.md](docs/04-development.md), Try it: `npm run dev` for the app's dev build on Windows or the Mac, and `npm run dev:web` for the front end in a browser against the fake core
 - **Second review**: anything that decides what a document may load or run (the renderer's sanitizing, the Content Security Policy, the asset protocol's scope, link handling, Mermaid's security level, the diagrams' page and the cleaning of its drawings); the Rust core's file reading, folder walk and watcher; anything that stores or migrates settings, recents or sessions; the updater and its signing; and `.github/workflows/`

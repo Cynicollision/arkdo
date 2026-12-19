@@ -2,7 +2,7 @@
 
 A desktop viewer for Markdown, and only a viewer. Double-click a `.md` file and see it rendered the way GitHub would show it, Mermaid diagrams included, updating the moment the file is saved.
 
-> **Status:** early work, with no release yet. Version 1 is built in three milestones, and the first, [M01](docs/planning/milestones/M01-foundation.md), is closing: the window shows documents live in tabs, with a folder's tree, sessions and Home. [The roadmap](docs/planning/roadmap.md) has what comes next. What the app will do is in [docs/requirements/](docs/requirements/README.md).
+> **Status:** early work. Version 1 is built in four milestones. The first, [M01](docs/planning/milestones/M01-foundation.md), is closing, and the second, [M02](docs/planning/milestones/M02-the-mac.md), makes Arkdo right on the Mac and puts its app on [GitHub Releases](https://github.com/Cynicollision/arkdo/releases), unsigned ([how to install it](docs/06-releasing.md)). So far the window shows documents live in tabs, with a folder's tree, sessions and Home. [The roadmap](docs/planning/roadmap.md) has what comes next. What the app will do is in [docs/requirements/](docs/requirements/README.md).
 
 ## What it will do
 
@@ -13,7 +13,7 @@ A desktop viewer for Markdown, and only a viewer. Double-click a `.md` file and 
 - **Pick up where you left off**, or start at Home with your recent folders and files.
 - **Stay private**: no telemetry, nothing in a document can run code, and web images load only if you allow them.
 
-Windows first, the Mac next.
+For Windows and the Mac.
 
 ## Docs
 
@@ -22,6 +22,7 @@ Windows first, the Mac next.
 3. [Conventions](docs/03-conventions.md): how the code is written
 4. [Development](docs/04-development.md): setting up, running it and the checks
 5. [Testing](docs/05-testing.md): what's tested where
+6. [Releasing](docs/06-releasing.md): cutting a release, and installing one
 
 Then, as needed:
 
