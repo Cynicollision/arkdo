@@ -401,6 +401,11 @@
         color: var(--ui-muted);
     }
 
+    /* As far in as the pinned row's. */
+    .tab-row .drop-hint {
+        padding-left: 4px;
+    }
+
     .tab-row {
         display: flex;
         align-items: flex-end;
