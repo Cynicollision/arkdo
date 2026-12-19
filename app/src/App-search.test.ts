@@ -251,6 +251,55 @@ test('SRCH-2.7 changes made while the panel is closed are there when it opens, a
     await expect.poll(total).toBe('1 result in 1 document');
 });
 
+test('SRCH-2.5 a result in a document that changed behind another waits for its reload', async () => {
+    const screen = await started({ startupPaths: [repo, guide, readme] });
+    await expect.element(screen.getByRole('heading', { name: 'Read me' })).toBeVisible();
+    await screen.getByRole('tab', { name: 'guide.md' }).click();
+    await expect.element(screen.getByRole('heading', { name: 'Guide' })).toBeVisible();
+    await screen.getByRole('tab', { name: 'README.md' }).click();
+    await expect.element(screen.getByRole('heading', { name: 'Read me' })).toBeVisible();
+    await search('ark');
+    await expect.poll(total).toBe('9 results in 4 documents');
+    await setFakeFile(guide, `${files[guide]}\n\nA newer ark`);
+    await expect.poll(total).toBe('10 results in 4 documents');
+    result('newer').click();
+    await expect.poll(current).toEqual(['A newer ark']);
+    expect(findCount()).toBe('5 of 5');
+});
+
+test('SRCH-2.6 results from searches of changed documents count towards the limit too', async () => {
+    await started({ files: { [readme]: 'ark\n'.repeat(6000) } });
+    await search('ark');
+    await expect.poll(total).toBe('6,000 results in 1 document');
+    await setFakeFile(`${repo}\\new.md`, 'ark\n'.repeat(6000));
+    await expect.poll(total).toBe('10,000 results in 2 documents');
+    await expect.poll(() => panel()?.querySelector('.foot')?.textContent).toContain('Stopped at 10,000 results');
+});
+
+test('SRCH-2.7 a folder walked again has its documents read once, as none of them just changed', async () => {
+    await started();
+    await search('ark');
+    await expect.poll(total).toBe('9 results in 4 documents');
+    const before = fakeSearches().length;
+    await setFakeFilesUnreported({ [readme]: 'ark' });
+    await expect.poll(total).toBe('8 results in 4 documents');
+    const walked = fakeSearches().slice(before);
+    expect(walked.length).toBeGreaterThan(0);
+    expect(walked.filter(({ changed }) => changed)).toEqual([]);
+});
+
+test('SRCH-2.6 going Home stops the search, and what’s opened after is searched from scratch', async () => {
+    await started({ startupPaths: ['C:\\loose.md'], holdSearch: true });
+    await search('ark');
+    await expect.poll(total).toBe('1 result in 1 document');
+    await chooseFakeMenuItem('close-tab');
+    await expect.poll(panel).toBeNull();
+    await chooseFakeMenuItem('reopen-tab');
+    await expect.poll(() => document.querySelector('.document-pane')).not.toBeNull();
+    await chooseFakeMenuItem('search-folder');
+    await expect.poll(total).toBe('1 result in 1 document');
+});
+
 test('SRCH-2 the results are used from the keyboard', async () => {
     await started();
     await search('ark');

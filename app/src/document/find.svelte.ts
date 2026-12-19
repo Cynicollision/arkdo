@@ -18,6 +18,8 @@ export interface Shown {
     scroller: HTMLElement;
     article: HTMLElement;
     path: string;
+    /** Whether the file is being read again, so this is about to change. */
+    reading: () => boolean;
 }
 
 /** A result of the folder's search to go to (SRCH-2.5): what it was found by, and where it is in the file. */
@@ -112,10 +114,20 @@ export class Find {
         if (this.#shown) this.#arrive(this.#shown);
     }
 
-    /** Goes to the result waiting for this document, if one is. */
+    /** The document's reading ended, changed or not, so a result waiting for it is gone to. */
+    settled(): void {
+        if (this.#shown) this.#arrive(this.#shown);
+    }
+
+    /** Whether a result is waiting for this document. */
+    #waitsFor(shown: Shown): boolean {
+        return this.#going !== undefined && pathKey(this.#going.path) === pathKey(shown.path);
+    }
+
+    /** Goes to the result waiting for this document, if one is. One being read again may not have it yet, so it waits. */
     #arrive(shown: Shown): boolean {
         const target = this.#going;
-        if (!target || pathKey(target.path) !== pathKey(shown.path)) return false;
+        if (!target || !this.#waitsFor(shown) || shown.reading()) return false;
         this.#going = undefined;
         [this.query, this.matchCase, this.wholeWord] = [target.query, target.matchCase, target.wholeWord];
         this.open = true;
@@ -180,6 +192,7 @@ export class Find {
 
     /** The text or a toggle changed: goes to the first match from the current one on. */
     change(change: { query?: string; matchCase?: boolean; wholeWord?: boolean }): void {
+        this.#going = undefined;
         this.query = change.query ?? this.query;
         this.matchCase = change.matchCase ?? this.matchCase;
         this.wholeWord = change.wholeWord ?? this.wholeWord;
@@ -189,6 +202,7 @@ export class Find {
 
     /** **Find Next** and **Find Previous**, wrapping around the document. With the bar closed, they open it again. */
     step(by: 1 | -1): void {
+        this.#going = undefined;
         if (this.query === '') {
             this.ask();
             return;
@@ -216,7 +230,7 @@ export class Find {
         if (this.#arrive(shown)) return;
         if (!same) {
             // Another document took its place.
-            this.#going = undefined;
+            if (!this.#waitsFor(shown)) this.#going = undefined;
             this.#anchor = undefined;
             this.lowered = 0;
         }

@@ -253,7 +253,7 @@
     const searchable = $derived(windowState.folder !== undefined || windowState.active !== undefined);
     // The search goes with the last thing to search in, so Home has none.
     $effect(() => {
-        if (!searchable) search.open = false;
+        if (!searchable) untrack(() => search.leave());
     });
 
     // While the panel shows, what's searched follows the folder and the tabs (SRCH-2.7).

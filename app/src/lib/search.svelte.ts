@@ -33,6 +33,9 @@ export function targetsOf(source: unknown, documents: [string, unknown][], settl
 /** How long typing pauses before what's typed is searched for. */
 const TYPING = 150;
 
+/** The most results kept, as `MATCH_LIMIT` in the core, where each search counts only its own. */
+const RESULT_LIMIT = 10_000;
+
 /** A search the core is running, of all the documents or of those that changed. */
 interface Running {
     /** The documents whose results it replaces. */
@@ -51,6 +54,7 @@ interface Running {
 let next = Date.now();
 
 const nothing: ReadonlyMap<string, SearchMatch[]> = new Map();
+const nowhere: SearchTargets = { source: undefined, documents: new Map(), settled: false };
 
 export class Search {
     open = $state(false);
@@ -67,7 +71,7 @@ export class Search {
     /** The result last opened, by its document and its place among the document's. */
     opened = $state.raw<{ path: string; index: number }>();
 
-    #targets = $state.raw<SearchTargets>({ source: undefined, documents: new Map(), settled: false });
+    #targets = $state.raw(nowhere);
     /** The matches in each document that has any. */
     #found = $state.raw(nothing);
     /** How far the searches running are, in documents, or nothing when none is. */
@@ -117,6 +121,19 @@ export class Search {
         this.#start();
     }
 
+    /** Closes the panel and stops, when there's nothing left to search in. What's next searched is from scratch. */
+    leave(): void {
+        this.open = false;
+        clearTimeout(this.#typing);
+        this.stop();
+        this.#running.clear();
+        this.#targets = nowhere;
+        this.#found = nothing;
+        this.opened = undefined;
+        this.ended = undefined;
+        this.#measure();
+    }
+
     /** Takes the documents to search as they are now, searching those that changed since they were last given. */
     setTargets(targets: SearchTargets): void {
         const before = this.#targets;
@@ -135,9 +152,9 @@ export class Search {
         const gone = [...this.#found.keys()].filter((path) => !documents.has(path));
         if (gone.length > 0) this.#put(gone, []);
         // After a search that stopped short, only the documents it has results for are kept up to date.
-        const whole = this.ended === 'complete' || this.progress !== undefined;
-        const again = whole ? changed : changed.filter((path) => this.#found.has(path));
-        if (again.length > 0) void this.#search(again, true);
+        const again = this.ended === 'complete' ? changed : changed.filter((path) => this.#found.has(path));
+        // A walk finds documents that didn't just change, so none of them is caught mid-save.
+        if (again.length > 0) void this.#search(again, before.settled && targets.settled);
     }
 
     /** **Stop**: the searches end, keeping what they found (SRCH-2.6). */
@@ -154,10 +171,13 @@ export class Search {
         const replaced = search.started ? [] : search.paths.filter(latest);
         search.started = true;
         search.searched = searched;
-        if (replaced.length > 0 || fresh.length > 0) this.#put(replaced, fresh);
+        if ((replaced.length > 0 || fresh.length > 0) && this.#put(replaced, fresh)) {
+            this.ended = 'limit';
+            this.stop();
+        }
         if (end !== null) {
             this.#running.delete(id);
-            if (end !== 'complete') this.ended = end;
+            if (end !== 'complete' && this.ended !== 'limit') this.ended = end;
         }
         this.#measure();
     }
@@ -179,12 +199,22 @@ export class Search {
         };
     }
 
-    /** Takes away what was found in some documents, then puts in what was found in others. */
-    #put(gone: readonly string[], fresh: SearchFound['found']): void {
+    /**
+     * Takes away what was found in some documents, then puts in what was found in others, up to the limit. Says whether
+     * that left any out.
+     */
+    #put(gone: readonly string[], fresh: SearchFound['found']): boolean {
         const found = new Map(this.#found);
         for (const path of gone) found.delete(path);
-        for (const { path, matches } of fresh) found.set(path, matches);
+        let room = RESULT_LIMIT - [...found.values()].reduce((count, matches) => count + matches.length, 0);
+        let over = false;
+        for (const { path, matches } of fresh) {
+            if (matches.length > room) over = true;
+            if (room > 0) found.set(path, matches.slice(0, room));
+            room = Math.max(0, room - matches.length);
+        }
         this.#found = found;
+        return over;
     }
 
     #start(): void {
@@ -201,13 +231,13 @@ export class Search {
         }
         this.ended = 'complete';
         // What was found before stays until this finds something or ends, so results don't blink while typing.
-        void this.#search([...this.#targets.documents.keys()], false);
+        const paths = [...this.#targets.documents.keys()];
+        void this.#search(paths, false, [...new Set([...paths, ...this.#found.keys()])]);
     }
 
-    async #search(paths: string[], changed: boolean): Promise<void> {
+    /** Searches `paths`, taking away what `replaced` had: from scratch, documents no longer searched as well. */
+    async #search(paths: string[], changed: boolean, replaced = paths): Promise<void> {
         const id = next++;
-        // A search from scratch takes away every result there was, also in documents no longer searched.
-        const replaced = changed ? paths : [...new Set([...paths, ...this.#found.keys()])];
         for (const path of replaced) this.#latest.set(path, id);
         this.#running.set(id, { paths: replaced, total: paths.length, searched: 0, started: false });
         this.#measure();
