@@ -1,6 +1,6 @@
 # M03 — Daily viewer
 
-Status: planned. Release: v0.3.0, a tag with a release note and the Mac's app (M01 decision 18).
+Status: in progress. Release: v0.3.0, a tag with a release note and the Mac's app (M01 decision 18).
 
 # Plan
 
@@ -54,7 +54,8 @@ From the replanning session of 2026-12-12 (owner):
 
 ## Tasks
 
-- [ ] **T1 — Design pass.** Decision 2. Mockups in light and dark of the find bar over a document with its matches, the search panel in the sidebar with results, Quick Open, and the Preferences window; and where **Find…**, **Search Folder…**, **Quick Open…** and **Preferences…** go in the ☰ menu (APP-3.5). *Done when:* the owner has approved the mockups, and `M03-design.md` holds what they decided.
+- [x] **T1 — Design pass.** Decision 2. Mockups in light and dark of the find bar over a document with its matches, the search panel in the sidebar with results, Quick Open, and the Preferences window; and where **Find…**, **Search Folder…**, **Quick Open…** and **Preferences…** go in the ☰ menu (APP-3.5). *Done when:* the owner has approved the mockups, and `M03-design.md` holds what they decided.
+  - *Changed while doing it:* As in M01, the mockups were a private page for review, not files in the repository. Their outcome is in [M03-design.md](M03-design.md). The owner chose a find bar that floats over the document rather than a row above it, results on up to two lines, and the menus' places: the Mac's Find items in **Edit**, and the ☰ menu without **Find Next** and **Find Previous**. The design also settled what the requirements left open, which they now say: the Mac's keys for Find Next and for the toggles, Quick Open's recents without the document being read, and the serif for headings too. **T2 keeps the current match clear of the floating bar, and adds the match colors to `theme.css` and `theme.test.ts`. T5 gives the Preferences window a capability of its own.**
 - [ ] **T2 — Find in the document.** SRCH-1, and APP-3.1's **Find…**, **Find Next** and **Find Previous**. The find bar, highlighting matches in the rendered text, opening a collapsed `<details>` around the current match, following live reloads, and the text carrying over between tabs. *Done when:* Ctrl+F finds a word in a long document with code, tables and collapsed details, F3 steps through every match, the highlights stay right across a live reload, and Ctrl+F then F3 works in each tab in turn.
 - [ ] **T3 — Folder search.** SRCH-2, APP-4.1's searching, APP-3.1's **Search Folder…**, and SRCH-Q1 and SRCH-Q2 decided (decision 4). The core's background search with results as they're found, Stop, and results that update when a document changes; the search panel in place of the tree; a result handing off to the find bar. *Done when:* a folder of 2,000 documents is searched in under a second on the owner's computer, the window stays usable while the owner's biggest folder is searched, and editing a document in the results updates them by themselves.
 - [ ] **T4 — Quick Open.** SRCH-3 and APP-3.1's **Quick Open…**. The box, its loose match on name and path, and the recents before anything is typed. *Done when:* Ctrl+P, part of a path and Enter opens the document without the mouse, and with no folder open it lists the open tabs and the recent files.
