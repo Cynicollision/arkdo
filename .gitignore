@@ -6,5 +6,6 @@ __screenshots__/
 .vitest/
 test-results/
 *.log
+**/.DS_Store
 # Agents' throwaway checkouts of this repository.
 .claude/worktrees/
