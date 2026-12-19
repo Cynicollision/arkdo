@@ -10,12 +10,7 @@ Built, and described in [02-architecture.md](../../02-architecture.md), How the 
 
 ## The search panel (T3)
 
-- **It takes the sidebar's place**, at the sidebar's width. A magnifier in the tree's header opens it, before **Collapse All**. Its own header has a back arrow and **Search**, and on Windows the ☰ first. The arrow, or Esc in the text box, goes back to the tree as it was left.
-- **Under the header:** the text box with the two toggles; **Folder** and **Open documents** as a two-part switch; and the total (**191 results in 20 documents**).
-- **A document's row** has a chevron, its name in bold, its folder in `--ui-muted`, and its count in a pill. Clicking it collapses its results.
-- **A result** shows its line's text around the match, starting a few words before it, on up to two lines, so there's enough of the sentence to tell results apart (owner). The one last opened is marked as the tree marks the active document.
-- **The foot** shows only while a search runs (**Searching… 1,240 of 2,013 files**, with **Stop**) or after one was stopped, as the tree's does for its walk.
-- **With no folder open,** the sidebar shows for the search alone, with **Close** in place of the back arrow and no switch.
+Built, and described in [02-architecture.md](../../02-architecture.md), How the window looks and Searching the folder.
 
 ## Quick Open (T4)
 

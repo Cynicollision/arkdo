@@ -3,7 +3,8 @@
  * the document shown, highlighted through the CSS Custom Highlight API. That leaves the document's elements as they
  * are, so reloads patch them as ever (`patch.ts`). The find bar (`FindBar.svelte`) shows it.
  */
-import { flushSync } from 'svelte';
+import { flushSync, tick } from 'svelte';
+import { pathKey } from '../lib/tabs.ts';
 import { DocumentText, type Match } from './find-text.ts';
 import { capturePlace, restorePlace } from './place.ts';
 import { hasSelection } from './selection.ts';
@@ -16,6 +17,21 @@ const CURRENT = 'arkdo-find-current';
 export interface Shown {
     scroller: HTMLElement;
     article: HTMLElement;
+    path: string;
+}
+
+/** A result of the folder's search to go to (SRCH-2.5): what it was found by, and where it is in the file. */
+export interface SearchTarget {
+    path: string;
+    query: string;
+    matchCase: boolean;
+    wholeWord: boolean;
+    /** The line of the file it starts on, from 1. */
+    line: number;
+    /** The lines of all the document's results that are in the text it shows, in order. */
+    shownLines: readonly number[];
+    /** Which of those it is, or nothing for one that isn't in the text, such as a link's address. */
+    nth: number | undefined;
 }
 
 /** The longest selection that fills the bar. Anything longer is text being copied, not something to find. */
@@ -45,6 +61,8 @@ export class Find {
     current = $state(0);
     /** Counts the times the bar was asked for, so its box takes the focus each time (SRCH-1.1). */
     asked = $state(0);
+    /** How many of those the bar has answered. */
+    answered = 0;
     /** How far the bar is moved down, to uncover a match that can't be scrolled from under it. */
     lowered = $state(0);
     /** The bar, while it shows. */
@@ -61,9 +79,12 @@ export class Find {
     #highlighted: number | undefined;
     /** The current match was chosen without the reader being taken to it, so the next step goes to it first. */
     #unseen = false;
+    /** A search's result to go to once its document is on screen. */
+    #going: SearchTarget | undefined;
 
     /** **Find…**: opens the bar, filled with the selected text if there is any. */
     ask(): void {
+        this.#going = undefined;
         const selected = this.#selection();
         if (selected) {
             this.query = selected.text;
@@ -77,6 +98,70 @@ export class Find {
         if (this.#shown && match && inView(this.#shown, match)) this.#reveal();
     }
 
+    /** The document's selected text, if it's short and on one line, for the folder's search to start with. */
+    get selected(): string | undefined {
+        return this.#selection()?.text;
+    }
+
+    /**
+     * Goes to a result of the folder's search (SRCH-2.5), now or once its document is on screen. The bar opens with
+     * what was searched for, and leaves the focus in the results.
+     */
+    goTo(target: SearchTarget): void {
+        this.#going = target;
+        if (this.#shown) this.#arrive(this.#shown);
+    }
+
+    /** Goes to the result waiting for this document, if one is. */
+    #arrive(shown: Shown): boolean {
+        const target = this.#going;
+        if (!target || pathKey(target.path) !== pathKey(shown.path)) return false;
+        this.#going = undefined;
+        [this.query, this.matchCase, this.wholeWord] = [target.query, target.matchCase, target.wholeWord];
+        this.open = true;
+        this.lowered = 0;
+        this.#anchor = undefined;
+        this.#search();
+        const match = this.#matchOf(shown, target);
+        if (match === undefined) {
+            // It's in what the document doesn't show as text, so its block is gone to.
+            scrollToLine(shown, target.line);
+            this.#search();
+            return true;
+        }
+        this.#choose(match);
+        this.#reveal();
+        // The bar may only be on the page after this, and over the match.
+        void tick().then(() => {
+            if (this.#shown === shown && this.current === match + 1) this.#reveal();
+        });
+        return true;
+    }
+
+    /**
+     * Which of the matches a result is. The page's blocks say which line each starts on, so it's as far among the
+     * matches in its block as it is among the results there.
+     */
+    #matchOf(shown: Shown, { line, shownLines, nth }: SearchTarget): number | undefined {
+        if (nth === undefined || this.count === 0) return undefined;
+        const blocks = blockLines(shown.article);
+        const blockOf = (at: number) => blocks?.[firstWhere(blocks, (start) => start > at) - 1] ?? at;
+        const block = blockOf(line);
+        const before = shownLines.slice(0, nth).filter((other) => blockOf(other) === block).length;
+        const inBlock: number[] = [];
+        let nearest: number | undefined;
+        this.#matches.forEach((match, index) => {
+            const at = this.#text?.range(match)?.startContainer;
+            const start = at && lineOf(shown.article, at, match.start, this.#text);
+            if (start === undefined) return;
+            if (start === block) inBlock.push(index);
+            if (start <= line) nearest = index;
+        });
+        if (inBlock.length > 0) return inBlock[Math.min(before, inBlock.length - 1)];
+        // The same number on both sides are the same ones, such as in HTML whose blocks say no line.
+        return shownLines.length === this.count ? nth : nearest;
+    }
+
     /** Shows the bar with the focus. It's there at once, so what it covers can be told. */
     #showBar(): void {
         this.open = true;
@@ -86,6 +171,7 @@ export class Find {
 
     /** Closes the bar and clears the highlights. */
     close(): void {
+        this.#going = undefined;
         this.open = false;
         this.lowered = 0;
         this.#anchor = undefined;
@@ -127,7 +213,10 @@ export class Find {
         }
         this.#shown = shown;
         this.#text = undefined;
+        if (this.#arrive(shown)) return;
         if (!same) {
+            // Another document took its place.
+            this.#going = undefined;
             this.#anchor = undefined;
             this.lowered = 0;
         }
@@ -341,6 +430,36 @@ function closedAround(node: Node): HTMLDetailsElement[] {
 function boxOf(match: StaticRange): DOMRect {
     const hidden = closedAround(match.startContainer)[0];
     return hidden ? hidden.getBoundingClientRect() : liveRange(match).getBoundingClientRect();
+}
+
+/** The lines the document's blocks start on, in order, or nothing for one shown as plain text, where each is its own. */
+function blockLines(article: HTMLElement): number[] | undefined {
+    const lines = new Set(
+        [...article.querySelectorAll<HTMLElement>('[data-line]')].map(({ dataset }) => +(dataset.line ?? 0)),
+    );
+    return lines.size === 0 ? undefined : [...lines].sort((a, b) => a - b);
+}
+
+/** The line the block a match is in starts on, or the match's own in a document shown as plain text. */
+function lineOf(article: HTMLElement, node: Node, place: number, text: DocumentText | undefined): number | undefined {
+    const block = node.parentElement?.closest<HTMLElement>('[data-line]');
+    if (block && article.contains(block)) return Number(block.dataset.line);
+    if (article.querySelector('[data-line]')) return undefined;
+    return text?.lineAt(place);
+}
+
+/** Scrolls the block with a line in it into view, opening every `<details>` around it. */
+function scrollToLine({ scroller, article }: Shown, line: number): void {
+    let block: HTMLElement | undefined;
+    for (const other of article.querySelectorAll<HTMLElement>('[data-line]')) {
+        const start = Number(other.dataset.line);
+        if (start <= line && start >= Number(block?.dataset.line ?? 0)) block = other;
+    }
+    if (!block) return;
+    for (const details of closedAround(block)) details.open = true;
+    const [area, box] = [scroller.getBoundingClientRect(), block.getBoundingClientRect()];
+    if (box.top >= area.top && box.bottom <= area.bottom) return;
+    scroller.scrollTop += box.top - area.top - area.height / 3;
 }
 
 function inView({ scroller }: Shown, match: StaticRange): boolean {

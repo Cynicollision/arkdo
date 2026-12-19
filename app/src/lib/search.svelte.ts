@@ -1,0 +1,231 @@
+/**
+ * Searching the folder's documents, or the open ones (SRCH-2): what's searched for, which the window keeps while it's
+ * open, the documents it's searched for in, and what the core has found in each. The search panel
+ * (`SearchPanel.svelte`) shows it.
+ *
+ * The documents to search are given with a token each, which is another one once the document has changed. So saving a
+ * document, adding one or deleting one searches just that one again (SRCH-2.7), and changes made while the panel was
+ * closed are searched when it opens.
+ */
+/* eslint svelte/prefer-svelte-reactivity: off -- its maps are made anew when they change, or aren't shown. */
+import { SvelteSet } from 'svelte/reactivity';
+import type { SearchTarget } from '../document/find.svelte.ts';
+import { searchDocuments, stopSearch, type SearchEnd, type SearchFound, type SearchMatch } from './core.ts';
+
+/** What's searched: every document in the folder, or the ones open in tabs (SRCH-2.2). */
+export type SearchScope = 'folder' | 'open';
+
+/** The documents to search, in the order their results are listed. */
+export interface SearchTargets {
+    /** What they come from, such as the folder: another one is searched from scratch. */
+    source: unknown;
+    /** Each one's path, and its token. */
+    documents: ReadonlyMap<string, unknown>;
+    /** Whether they're all here: while the folder is walked, one not found yet may still be there. */
+    settled: boolean;
+}
+
+/** The documents to search from `source`, by path with their tokens. One given twice keeps its first place. */
+export function targetsOf(source: unknown, documents: [string, unknown][], settled = true): SearchTargets {
+    return { source, documents: new Map(documents), settled };
+}
+
+/** How long typing pauses before what's typed is searched for. */
+const TYPING = 150;
+
+/** A search the core is running, of all the documents or of those that changed. */
+interface Running {
+    /** The documents whose results it replaces. */
+    paths: string[];
+    /** How many it searches, and how many it has. */
+    total: number;
+    searched: number;
+    /** It has found something, or ended, so what its documents had before has been taken away. */
+    started: boolean;
+}
+
+/**
+ * Numbers the searches. It goes on from the time, so a search from before the window was reloaded is never taken for
+ * one of this window's.
+ */
+let next = Date.now();
+
+const nothing: ReadonlyMap<string, SearchMatch[]> = new Map();
+
+export class Search {
+    open = $state(false);
+    /** What's searched for, kept when the panel closes. */
+    query = $state('');
+    matchCase = $state(false);
+    wholeWord = $state(false);
+    /** The scope chosen. With no folder open, only the open documents are searched (SRCH-2.2). */
+    scope = $state<SearchScope>('folder');
+    /** Counts the times the panel was asked for, so its box takes the focus each time. */
+    asked = $state(0);
+    /** The documents whose results are collapsed, by path (SRCH-2.4). */
+    readonly collapsed = new SvelteSet<string>();
+    /** The result last opened, by its document and its place among the document's. */
+    opened = $state.raw<{ path: string; index: number }>();
+
+    #targets = $state.raw<SearchTargets>({ source: undefined, documents: new Map(), settled: false });
+    /** The matches in each document that has any. */
+    #found = $state.raw(nothing);
+    /** How far the searches running are, in documents, or nothing when none is. */
+    progress = $state.raw<{ searched: number; total: number }>();
+    /** How the last search ended, or nothing before the first. */
+    ended = $state<SearchEnd>();
+
+    /** The documents with results, in the targets' order, and each one's matches. */
+    results = $derived(
+        [...this.#targets.documents.keys()].flatMap((path) => {
+            const matches = this.#found.get(path);
+            return matches ? [{ path, matches }] : [];
+        }),
+    );
+    /** How many results there are. */
+    count = $derived(this.results.reduce((count, { matches }) => count + matches.length, 0));
+    /** Every document has been searched, so finding nothing means there's nothing. */
+    done = $derived(this.progress === undefined && this.ended === 'complete' && this.#targets.settled);
+
+    readonly #running = new Map<number, Running>();
+    /** The search each document was last in, so what an older one found in it is never taken. */
+    #latest = new Map<string, number>();
+    #typing: ReturnType<typeof setTimeout> | undefined;
+
+    /** **Search Folder…**: shows the panel, searching for `text` if there is any. */
+    ask(text: string | undefined): void {
+        this.open = true;
+        this.asked++;
+        if (text !== undefined && text !== this.query) {
+            this.query = text;
+            this.#start();
+        }
+    }
+
+    /** The text or a toggle changed. What's typed is searched for once the typing pauses. */
+    change(change: { query?: string; matchCase?: boolean; wholeWord?: boolean }): void {
+        this.query = change.query ?? this.query;
+        this.matchCase = change.matchCase ?? this.matchCase;
+        this.wholeWord = change.wholeWord ?? this.wholeWord;
+        clearTimeout(this.#typing);
+        if (change.query === undefined || this.query.trim() === '') this.#start();
+        else this.#typing = setTimeout(() => this.#start(), TYPING);
+    }
+
+    /** Searches all the documents again from scratch, at once. */
+    again(): void {
+        this.#start();
+    }
+
+    /** Takes the documents to search as they are now, searching those that changed since they were last given. */
+    setTargets(targets: SearchTargets): void {
+        const before = this.#targets;
+        if (targets.source !== before.source) {
+            this.#targets = targets;
+            this.#start();
+            return;
+        }
+        const changed = [...targets.documents]
+            .filter(([path, token]) => before.documents.get(path) !== token)
+            .map(([path]) => path);
+        // A walk from scratch finds the documents again one by one, so those not found again go only once it's done.
+        const documents = targets.settled ? targets.documents : new Map([...before.documents, ...targets.documents]);
+        this.#targets = { ...targets, documents };
+        if (this.query.trim() === '') return;
+        const gone = [...this.#found.keys()].filter((path) => !documents.has(path));
+        if (gone.length > 0) this.#put(gone, []);
+        // After a search that stopped short, only the documents it has results for are kept up to date.
+        const whole = this.ended === 'complete' || this.progress !== undefined;
+        const again = whole ? changed : changed.filter((path) => this.#found.has(path));
+        if (again.length > 0) void this.#search(again, true);
+    }
+
+    /** **Stop**: the searches end, keeping what they found (SRCH-2.6). */
+    stop(): void {
+        for (const id of this.#running.keys()) void stopSearch(id).catch(() => undefined);
+    }
+
+    /** Takes in what a search found, or how it ended. One that another has taken the place of is left out. */
+    take({ id, found, searched, end }: SearchFound): void {
+        const search = this.#running.get(id);
+        if (!search) return;
+        const latest = (path: string) => this.#latest.get(path) === id;
+        const fresh = found.filter(({ path }) => latest(path) && this.#targets.documents.has(path));
+        const replaced = search.started ? [] : search.paths.filter(latest);
+        search.started = true;
+        search.searched = searched;
+        if (replaced.length > 0 || fresh.length > 0) this.#put(replaced, fresh);
+        if (end !== null) {
+            this.#running.delete(id);
+            if (end !== 'complete') this.ended = end;
+        }
+        this.#measure();
+    }
+
+    /** What opening a result hands to the find bar (SRCH-2.5), or nothing if it's gone. */
+    target(path: string, index: number): SearchTarget | undefined {
+        const matches = this.#found.get(path);
+        const match = matches?.[index];
+        if (!matches || !match) return undefined;
+        const shown = (some: readonly SearchMatch[]) => some.filter((one) => one.shown).map((one) => one.line);
+        return {
+            path,
+            query: this.query,
+            matchCase: this.matchCase,
+            wholeWord: this.wholeWord,
+            line: match.line,
+            shownLines: shown(matches),
+            nth: match.shown ? shown(matches.slice(0, index)).length : undefined,
+        };
+    }
+
+    /** Takes away what was found in some documents, then puts in what was found in others. */
+    #put(gone: readonly string[], fresh: SearchFound['found']): void {
+        const found = new Map(this.#found);
+        for (const path of gone) found.delete(path);
+        for (const { path, matches } of fresh) found.set(path, matches);
+        this.#found = found;
+    }
+
+    #start(): void {
+        clearTimeout(this.#typing);
+        this.stop();
+        this.#running.clear();
+        this.#latest = new Map();
+        this.opened = undefined;
+        this.ended = undefined;
+        if (this.query.trim() === '') {
+            this.#found = nothing;
+            this.#measure();
+            return;
+        }
+        this.ended = 'complete';
+        // What was found before stays until this finds something or ends, so results don't blink while typing.
+        void this.#search([...this.#targets.documents.keys()], false);
+    }
+
+    async #search(paths: string[], changed: boolean): Promise<void> {
+        const id = next++;
+        // A search from scratch takes away every result there was, also in documents no longer searched.
+        const replaced = changed ? paths : [...new Set([...paths, ...this.#found.keys()])];
+        for (const path of replaced) this.#latest.set(path, id);
+        this.#running.set(id, { paths: replaced, total: paths.length, searched: 0, started: false });
+        this.#measure();
+        const { query: text, matchCase, wholeWord } = this;
+        try {
+            await searchDocuments(id, paths, { text, matchCase, wholeWord }, changed);
+        } catch {
+            // Text too long to search for is found nowhere.
+            this.take({ id, found: [], searched: paths.length, end: 'complete' });
+        }
+    }
+
+    #measure(): void {
+        let [searched, total] = [0, 0];
+        for (const search of this.#running.values()) {
+            searched += search.searched;
+            total += search.total;
+        }
+        this.progress = this.#running.size === 0 ? undefined : { searched, total };
+    }
+}

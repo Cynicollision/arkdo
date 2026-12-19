@@ -29,6 +29,8 @@ fn main() {
         "close_folder",
         "pick_folder",
         "confirm_open_folder",
+        "search_documents",
+        "stop_search",
         "open_diagrams",
         "draw_diagram",
         "close_diagrams",

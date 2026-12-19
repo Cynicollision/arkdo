@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { onMount } from 'svelte';
+    import { onMount, untrack } from 'svelte';
     import { MediaQuery } from 'svelte/reactivity';
     import DocumentView from './document/DocumentView.svelte';
     import { Find } from './document/find.svelte.ts';
@@ -24,6 +24,7 @@
         onOpenPaths,
         type OpenPaths,
         onRecentsChanged,
+        onSearch,
         onSwipe,
         onWindowClosed,
         pickDocuments,
@@ -43,6 +44,8 @@
     import { appMenuAnchor, shownMenuButton } from './lib/MenuButton.svelte';
     import { commandHeld, isMac, pinched, shortcutFor, type Action } from './lib/shortcuts.ts';
     import { scrolledDuring, watchSideways } from './lib/sideways.ts';
+    import { Search } from './lib/search.svelte.ts';
+    import SearchPanel from './lib/SearchPanel.svelte';
     import StatusBar from './lib/StatusBar.svelte';
     import { Settings } from './lib/settings.svelte.ts';
     import Sidebar from './lib/Sidebar.svelte';
@@ -54,6 +57,8 @@
     const windowState = new WindowState(new Settings());
     /** Find in the document, which the window keeps as its tabs change (SRCH-1.7). */
     const find = new Find();
+    /** The search of the folder's documents or the open ones, kept while its panel is closed (SRCH-2). */
+    const search = new Search();
     /** The height of the bars over the document, which the find bar is under. */
     let barsHeight = $state(0);
     /** Why the window couldn't start, if it couldn't. */
@@ -168,6 +173,9 @@
             case 'find-previous':
                 if (findable()) find.step(-1);
                 return;
+            case 'search-folder':
+                if (searchable && !covered()) search.ask(find.selected);
+                return;
             case 'zoom-in':
                 void windowState.zoom(1);
                 return;
@@ -200,7 +208,7 @@
                 return;
             }
             case 'show-sidebar':
-                void windowState.toggleSidebar();
+                toggleSidebar();
                 return;
             case 'expand-all':
                 windowState.folder?.expandAll();
@@ -239,6 +247,36 @@
     /** Whether there's a document on screen to find in. */
     function findable(): boolean {
         return windowState.document !== undefined && !covered();
+    }
+
+    /** Whether there's something to search in: a folder, or a document (SRCH-2.2). */
+    const searchable = $derived(windowState.folder !== undefined || windowState.active !== undefined);
+    // The search goes with the last thing to search in, so Home has none.
+    $effect(() => {
+        if (!searchable) search.open = false;
+    });
+
+    // While the panel shows, what's searched follows the folder and the tabs (SRCH-2.7).
+    $effect(() => {
+        if (!search.open) return;
+        const targets = windowState.searchTargets(search.scope);
+        untrack(() => search.setTargets(targets));
+    });
+
+    /** Opens a result's document, or switches to its tab, and takes the find bar to the match (SRCH-2.5). */
+    function openResult(path: string, index: number): void {
+        const target = search.target(path, index);
+        if (!target) return;
+        search.opened = { path, index };
+        find.goTo(target);
+        void windowState.openDocument(path);
+    }
+
+    /** **Show Sidebar**. The search panel goes with the sidebar, also when it only showed for the search (SRCH-2.1). */
+    function toggleSidebar(): void {
+        const searching = search.open;
+        search.open = false;
+        if (!searching || windowState.settings.sidebar) void windowState.toggleSidebar();
     }
 
     /** A tab menu's item, for the tab it was opened on (TAB-3). */
@@ -621,6 +659,7 @@
             onFolderChanged((change) => windowState.folderChanged(change)),
             // Open Recent's items and a second Arkdo's paths, held until the window has started.
             onOpenPaths(openSent),
+            onSearch((found) => search.take(found)),
             onRecentsChanged(() => {
                 if (homeShown) void loadHome();
             }),
@@ -660,8 +699,9 @@
         };
     });
 
-    /** The sidebar shows, so the ☰ button is in its header; otherwise it's in the status bar. */
-    const sidebarShown = $derived(windowState.folder !== undefined && windowState.settings.sidebar);
+    /** The sidebar, or the search panel in its place, shows, so the ☰ button is in its header; otherwise it's in the status bar. */
+    const treeShown = $derived(windowState.folder !== undefined && windowState.settings.sidebar);
+    const sidebarShown = $derived(treeShown || search.open);
 
     $effect(() => {
         void setWindowTitle(windowState.title).catch(() => undefined);
@@ -726,7 +766,7 @@
         {/if}
         {#if windowState.folder || windowState.active}
             <div class="main">
-                {#if windowState.folder && sidebarShown}
+                {#if windowState.folder && treeShown}
                     <Sidebar
                         folder={windowState.folder}
                         active={windowState.document?.path}
@@ -743,6 +783,19 @@
                         }}
                         onfoldermenu={(x, y) =>
                             void showContextMenu({ kind: 'folderMenu', x, y }).catch(() => undefined)}
+                        onresize={(width) => void windowState.setSidebarWidth(width)}
+                        onappmenu={menuButton && !search.open ? appMenu : undefined}
+                        onsearch={() => run('search-folder')}
+                        hidden={search.open}
+                    />
+                {/if}
+                {#if search.open}
+                    <SearchPanel
+                        {search}
+                        folder={windowState.folder}
+                        width={windowState.settings.sidebarWidth}
+                        onopen={openResult}
+                        onclose={() => (search.open = false)}
                         onresize={(width) => void windowState.setSidebarWidth(width)}
                         onappmenu={menuButton ? appMenu : undefined}
                     />

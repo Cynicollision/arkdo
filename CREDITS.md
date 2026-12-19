@@ -43,6 +43,8 @@ The libraries below are the ones Arkdo uses directly. Each brings in libraries o
 | morphdom | 2.7.8 | MIT | https://github.com/patrick-steele-idem/morphdom | Puts a reloaded document into the page, changing only what changed |
 | notify | 9.0.0 | CC0-1.0 | https://github.com/notify-rs/notify | Watches open documents and the open folder for changes |
 | ignore | 0.4.35 | Unlicense or MIT, used under MIT | https://github.com/BurntSushi/ripgrep | Walks the open folder for its documents |
+| pulldown-cmark | 0.13.6 | MIT | https://github.com/pulldown-cmark/pulldown-cmark | Reads documents' text for the folder's search |
+| regex | 1.13.2 | MIT or Apache-2.0, used under MIT | https://github.com/rust-lang/regex | Finds what's searched for in the folder |
 | notify-debouncer-full | 0.8.0 | MIT or Apache-2.0, used under MIT | https://github.com/notify-rs/notify | Gathers a save's file system events into one change |
 | `tauri-plugin-dialog` | 2.8.4 | Apache-2.0 or MIT, used under MIT | https://github.com/tauri-apps/plugins-workspace | The system's file and folder dialogs, for **Open File…** and **Open Folder…**, and the questions before opening a folder |
 | rfd | 0.17.2 | MIT | https://github.com/PolyMeilex/rfd | The dialog plugin's file dialogs |
@@ -70,6 +72,8 @@ Tauri, wry, `@tauri-apps/api`, `tauri-plugin-dialog`, `tauri-plugin-opener`, `ta
 - morphdom: Copyright (c) Patrick Steele-Idem
 - notify-debouncer-full: Copyright (c) 2023 Notify Contributors
 - ignore: Copyright (c) 2015 Andrew Gallant
+- pulldown-cmark: Copyright 2015 Google Inc. All rights reserved.
+- regex: Copyright (c) 2014 The Rust Project Developers
 - rfd: Copyright (c) 2022 Bartłomiej Maryńczak
 - objc2, objc2-app-kit, objc2-foundation and block2: Mads Marquart and the objc2 contributors (the crates carry no licence file)
 - Shiki and its packages: Copyright (c) 2021 Pine Wu, Copyright (c) 2023 Anthony Fu

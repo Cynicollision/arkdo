@@ -708,3 +708,52 @@ fn home_3_3_app_8_4_the_window_hears_it_was_closed_as_it_comes_back() {
 fn app_8_4_only_the_mac_stays_running_without_a_window() {
     assert_eq!(crate::STAYS_RUNNING, cfg!(target_os = "macos"));
 }
+
+#[test]
+fn srch_2_6_searches_run_beside_each_other_and_say_how_they_ended() {
+    let core = Core::new(Vec::new());
+    let folder = core.folder("docs", &["a.md", "b.md"]);
+    fs::write(folder.join("secrets.txt"), "# Text").expect("write");
+    let (sender, searches) = mpsc::channel();
+    core._app.listen_any(crate::events::SEARCH, move |event| {
+        let _ = sender.send(serde_json::from_str::<Value>(event.payload()).expect("JSON"));
+    });
+    let query = json!({ "text": "text", "matchCase": false, "wholeWord": false });
+    let paths = json!([
+        folder.join("a.md"),
+        folder.join("secrets.txt"),
+        // Another computer's isn't reached, since the user opened nothing from it (APP-5.2).
+        if cfg!(windows) {
+            r"\\server\share\a.md"
+        } else {
+            "/net/server/a.md"
+        },
+    ]);
+    for id in [1, 2] {
+        core.ok::<()>(
+            "search_documents",
+            json!({ "id": id, "paths": paths, "query": query, "changed": id == 2 }),
+        );
+        let found = searches.recv_timeout(LIMIT).expect("what it found");
+        assert_eq!(found["id"], id);
+        assert_eq!(
+            found["found"].as_array().map(Vec::len),
+            Some(1),
+            "only documents are read"
+        );
+        assert_eq!(
+            found["found"][0]["matches"],
+            json!([{ "line": 1, "before": "", "text": "Text", "after": "", "shown": true }])
+        );
+        let end = searches.recv_timeout(LIMIT).expect("its end");
+        assert_eq!((&end["end"], &end["searched"]), (&json!("complete"), &json!(2)));
+    }
+    let empty = json!({ "text": "", "matchCase": false, "wholeWord": false });
+    let refused = core.call::<()>(
+        "search_documents",
+        json!({ "id": 3, "paths": [], "query": empty, "changed": false }),
+    );
+    assert!(refused.is_err());
+    // Stopping one that has ended, or never ran, does nothing.
+    core.ok::<()>("stop_search", json!({ "id": 1 }));
+}

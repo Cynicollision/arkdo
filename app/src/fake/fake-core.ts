@@ -21,6 +21,7 @@ import type {
     ContextMenu,
     MenuState,
     ReadError,
+    SearchFound,
     RecentList,
     Recent,
     Recents,
@@ -95,6 +96,9 @@ let pickedFolder: string | undefined;
 let confirmAnswer = true;
 let folderQuestions: { path: string; current: string | null }[] = [];
 let holdScan = false;
+let holdSearch = false;
+let searchesHeld = new Map<number, number>();
+let searches: { id: number; paths: string[]; text: string; changed: boolean }[] = [];
 /** The folder open in the fake core, and the opening it was numbered with. */
 let openFolder: { path: string; id: number } | undefined;
 /** The newest number an opening or closing of a folder has carried. */
@@ -156,6 +160,8 @@ export interface FakeCoreOptions {
     confirmFolder?: boolean;
     /** Keeps a folder's walk going after it has found everything, until it's stopped (FILE-5.2). */
     holdScan?: boolean;
+    /** Keeps a search going after it has found everything, until it's stopped (SRCH-2.6). */
+    holdSearch?: boolean;
     /** The last session (HOME-3.2), and whether the window was emptied since. */
     session?: Session;
     endedEmpty?: boolean;
@@ -199,6 +205,9 @@ export function installFakeCore(options: FakeCoreOptions = {}): void {
     confirmAnswer = options.confirmFolder ?? true;
     folderQuestions = [];
     holdScan = options.holdScan ?? false;
+    holdSearch = options.holdSearch ?? false;
+    searchesHeld = new Map();
+    searches = [];
     openFolder = undefined;
     newestOpening = 0;
     closedFolders = [];
@@ -351,6 +360,11 @@ export function fakeFolderOpenings(): number {
 /** The numbers the window's closings of folders carried, in order. */
 export function fakeClosedFolders(): readonly number[] {
     return closedFolders;
+}
+
+/** The searches asked for, in order: the documents each looked in, and for what. */
+export function fakeSearches(): readonly { paths: string[]; text: string; changed: boolean }[] {
+    return searches;
 }
 
 /** The folder open in the fake core, if one is. */
@@ -539,6 +553,47 @@ function walkFolder(path: string, id: number): void {
     }, 0);
 }
 
+/**
+ * Searches documents as the core does, more simply: each line on its own, without its emphasis, its backticks and its
+ * links' addresses, which are found as not shown.
+ */
+function searchFiles(
+    id: number,
+    paths: string[],
+    query: { text: string; matchCase: boolean; wholeWord: boolean },
+): void {
+    const escaped = query.text.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&').replace(/\s+/g, '\\s+');
+    const pattern = new RegExp(query.wholeWord ? `(?<!\\w)${escaped}(?!\\w)` : escaped, query.matchCase ? 'gu' : 'giu');
+    const matchesIn = (text: string, line: number, shown: boolean) =>
+        [...text.matchAll(pattern)].map((match) => ({
+            line,
+            before: text.slice(0, match.index),
+            text: match[0],
+            after: text.slice(match.index + match[0].length),
+            shown,
+        }));
+    const found = paths.flatMap((path) => {
+        const matches = (files.get(path)?.text ?? '').split('\n').flatMap((source, index) => {
+            const addresses = [...source.matchAll(/\]\(([^)]*)\)/g)].map((link) => link[1] ?? '');
+            const text = source.replace(/\]\([^)]*\)/g, '').replace(/^#+ |[*`[]/g, '');
+            return [
+                ...matchesIn(text, index + 1, true),
+                ...addresses.flatMap((address) => matchesIn(address, index + 1, false)),
+            ];
+        });
+        return matches.length > 0 ? [{ path, matches }] : [];
+    });
+    if (holdSearch) searchesHeld.set(id, paths.length);
+    setTimeout(() => {
+        void (async () => {
+            await emit('search', { id, found, searched: paths.length, end: null } satisfies SearchFound);
+            if (!holdSearch) {
+                await emit('search', { id, found: [], searched: paths.length, end: 'complete' } satisfies SearchFound);
+            }
+        })().catch(() => undefined);
+    }, 0);
+}
+
 function isMarkdown(path: string): boolean {
     return /\.(md|markdown)$/i.test(path);
 }
@@ -669,6 +724,25 @@ function answer(command: string, args: unknown): unknown {
             newestOpening = id;
             closedFolders.push(id);
             openFolder = undefined;
+            return null;
+        }
+        case 'search_documents': {
+            const { id, query, changed } = args as {
+                id: number;
+                query: { text: string; matchCase: boolean; wholeWord: boolean };
+                changed: boolean;
+            };
+            searches.push({ id, paths: paths ?? [], text: query.text, changed });
+            searchFiles(id, paths ?? [], query);
+            return null;
+        }
+        case 'stop_search': {
+            const { id } = args as { id: number };
+            const searched = searchesHeld.get(id);
+            if (searched !== undefined) {
+                void emit('search', { id, found: [], searched, end: 'stopped' } satisfies SearchFound);
+            }
+            searchesHeld.delete(id);
             return null;
         }
         case 'inspect_paths':

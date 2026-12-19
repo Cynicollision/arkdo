@@ -18,13 +18,13 @@ Finding text in the document being read, searching every document in the folder,
 
 | ID | Requirement | Status |
 |---|---|---|
-| SRCH-2.1 | **Search Folder…** (Ctrl+Shift+F) shall show a search panel in the sidebar in place of the tree, with a way back to the tree. With no folder open, the sidebar shows for the search alone. | Planned |
-| SRCH-2.2 | The panel's scope shall be **Folder** (every document in the tree, open or not), which is the default when a folder is open, or **Open documents**. With no folder open, only **Open documents** is offered. | Planned |
-| SRCH-2.3 | Search shall match each line's text with Markdown's inline syntax ignored, so `**very** important` matches "very important" (SRCH-Q1). **Match Case** and **Whole Word** work as in find. | Planned |
-| SRCH-2.4 | Results shall be grouped by document, shown by its path relative to the folder, with a count for each document and a total. Each result is its line's text around the match, on up to two lines, with the match highlighted (owner, 2026-12-19). Documents can be collapsed in the list. | Planned |
-| SRCH-2.5 | Clicking a result shall open its document, or switch to its tab, and take the find bar (SRCH-1) to that match. | Planned |
-| SRCH-2.6 | Results shall appear as they're found, and a search can be stopped. A folder of 2,000 documents shall be searched in under a second. | Planned |
-| SRCH-2.7 | When a document in the results changes or is deleted, its results shall update by themselves. | Planned |
+| SRCH-2.1 | **Search Folder…** (Ctrl+Shift+F) shall show a search panel in the sidebar in place of the tree, with a way back to the tree as it was left. Its box is filled with the selected text if there is any. With no folder open, or the sidebar hidden, the sidebar shows for the search alone. | Implemented |
+| SRCH-2.2 | The panel's scope shall be **Folder** (every document in the tree, open or not), which is the default when a folder is open, or **Open documents**. With no folder open, only **Open documents** is offered. | Implemented |
+| SRCH-2.3 | Search shall match a document's text as it's read, not its source, so what's found is what the find bar finds: inline Markdown syntax is ignored (`**very** important` matches "very important"), and a phrase is found across a wrapped line, but never from one block into the next. Links' addresses, images' alt text and diagrams' source, which aren't in the text, are searched too. **Match Case** and **Whole Word** work as in find, and there are no regular expressions in version 1 (owner, 2026-12-19). | Implemented |
+| SRCH-2.4 | Results shall be grouped by document, shown by its path relative to the folder, with a count for each document and a total. Each result is its line's text around the match, on up to two lines, with the match highlighted (owner, 2026-12-19). Documents can be collapsed in the list. | Implemented |
+| SRCH-2.5 | Clicking a result shall open its document, or switch to its tab, and take the find bar (SRCH-1) to that match. One in what isn't text, such as a link's address or a diagram, goes to the block it's in. | Implemented |
+| SRCH-2.6 | Results shall appear as they're found, and a search can be stopped. It stops by itself at 10,000 results, and says so. A folder of 2,000 documents shall be searched in under a second. | Implemented |
+| SRCH-2.7 | When a document changes, is deleted or is added, the results shall update by themselves. After a search that stopped short, only the documents already in them do. | Implemented |
 
 ## SRCH-3 The user can open a file by name
 
@@ -39,8 +39,10 @@ Finding text in the document being read, searching every document in the folder,
 
 - **Only the nearest 50,000 matches are highlighted** (SRCH-1.2), though all are counted and can be gone to. Only a letter or two in a very long document is found more often.
 - **Math is found only in pieces** (SRCH-1.5), since what's searched is how it's laid out, not its source.
+- **Emoji are searched by their shortcodes** (SRCH-2.3): `:tada:` is found, not 🎉, unless the document has the emoji itself. In a block with one, opening a result can land on a match beside the one chosen (SRCH-2.5).
+- **In a folder the system can't watch** (FILE-6.6), the results follow the documents open in tabs and those added or deleted, but not one saved without a tab (SRCH-2.7). **Search Folder…** then Enter searches it again.
 
-## Open questions
+## Notes
 
-- **SRCH-Q1 Searching text or source.** Should folder search match the text with inline Markdown syntax ignored, or the raw source? **Default:** the text with inline syntax ignored (SRCH-2.3), so what you find is what you read. A link's address and an image's alt text are still searched.
-- **SRCH-Q2 Regular expressions.** **Default:** not in v1, an idea in the backlog.
+- **The results' keys** are the tree's (TREE-2.4): ↓ goes from the box to the results, and ← and → collapse and expand a document's. Opening one leaves the focus in the results. Enter in the box searches at once.
+- **What isn't searched:** a file over 10 MB, which Arkdo doesn't open either (VIEW-7.6), comments in a document's HTML, and scripts and styles in it, which aren't shown.

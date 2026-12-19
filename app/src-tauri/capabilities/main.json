@@ -31,6 +31,8 @@
         "allow-close-folder",
         "allow-pick-folder",
         "allow-confirm-open-folder",
+        "allow-search-documents",
+        "allow-stop-search",
         "allow-open-diagrams",
         "allow-draw-diagram",
         "allow-close-diagrams",

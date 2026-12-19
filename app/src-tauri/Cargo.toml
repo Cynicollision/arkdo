@@ -24,6 +24,9 @@ notify-debouncer-full = "0.8"
 tauri-plugin-opener = "2.7.3"
 serde_json = "1.0.154"
 ignore = "0.4.35"
+# Reads the documents' text for the folder's search, without its command-line tool and HTML.
+pulldown-cmark = { version = "0.13.6", default-features = false }
+regex = "1.13.2"
 tauri-plugin-single-instance = "2.5.5"
 
 # The versions Tauri uses, to hear when the window has left full screen (`full_screen.rs`) and of swipes (`swipe.rs`).

@@ -143,7 +143,7 @@
     $effect(() => {
         const kind = open.shown?.kind;
         if (!find || !article || !scroller || (kind !== 'rendered' && kind !== 'plain')) return;
-        const [finder, shown] = [find, { scroller, article }];
+        const [finder, shown] = [find, { scroller, article, path: open.path }];
         untrack(() => finder.show(shown));
     });
     $effect(() => {

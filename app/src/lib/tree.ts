@@ -66,6 +66,11 @@ export function folderKeys(root: TreeFolder): string[] {
     return keys;
 }
 
+/** Every document in the tree, in the tree's order, for the folder's search (SRCH-2.4). */
+export function documentsOf(root: TreeFolder): TreeDocument[] {
+    return [...root.folders.flatMap(documentsOf), ...root.documents];
+}
+
 /** Makes the tree from the folder's documents. */
 export function makeTree(documents: Iterable<Found>, system = currentSystem()): TreeFolder {
     const root: TreeFolder = { kind: 'folder', name: '', path: '', relative: '', key: '', folders: [], documents: [] };

@@ -37,7 +37,7 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 
 | ID | Requirement | Status |
 |---|---|---|
-| APP-4.1 | No file work (reading, scanning a folder, watching, searching) shall block the window, nor shall drawing diagrams (DIAG-1.8). While it runs, the user can still scroll, switch tabs, use the menus and close the window. | Partial |
+| APP-4.1 | No file work (reading, scanning a folder, watching, searching) shall block the window, nor shall drawing diagrams (DIAG-1.8). While it runs, the user can still scroll, switch tabs, use the menus and close the window. | Implemented |
 | APP-4.2 | A document that fails to render, or takes longer than 10 seconds to (2 minutes for **Render Anyway**, VIEW-7.4), shall show its source as plain text, with the error above it, never an empty page (owner, 2026-12-06). | Implemented |
 | APP-4.3 | A 1 MB document shall be on screen and scrollable within 1 second of opening it. | Implemented |
 | APP-4.4 | If the window's interface hits an unexpected error, it shall say so and offer **Reload Window**, which brings back the session as it was (HOME-3). | Implemented |
@@ -89,10 +89,9 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 
 ## Known gaps
 
-- **The menus aren't complete** (APP-3.1). They have **Open File…**, **Open Folder…**, **Open Recent**, **Close Tab**, **Close Folder**, **Reveal in File Explorer** and **Exit**; the zoom, **Width**, **Theme**, **Show Sidebar**, **Expand All** and **Collapse All**; **Back**, **Forward**, **Next Tab**, **Previous Tab** and **Reopen Closed Tab**; and **Find…**, **Find Next** and **Find Previous**. **Preferences…** (the Mac's **Settings…**), **Search Folder…** and **Quick Open…** arrive with M03, and the Help menu and **About Arkdo** with M04 (APP-3.4).
+- **The menus aren't complete** (APP-3.1). They have **Open File…**, **Open Folder…**, **Open Recent**, **Close Tab**, **Close Folder**, **Reveal in File Explorer** and **Exit**; the zoom, **Width**, **Theme**, **Show Sidebar**, **Expand All** and **Collapse All**; **Back**, **Forward**, **Next Tab**, **Previous Tab** and **Reopen Closed Tab**; and **Find…**, **Find Next**, **Find Previous** and **Search Folder…**. **Preferences…** (the Mac's **Settings…**) and **Quick Open…** arrive with M03, and the Help menu and **About Arkdo** with M04 (APP-3.4).
 - **Installing is the Mac's alone so far.** The Windows installer, its file association and its place on the release come with M04 (APP-7.2, APP-7.5), and the time to open a document has been measured only on the Mac: about half a second with Arkdo closed and 150 ms with it running, on an Apple silicon laptop (APP-1.1).
 - **The Mac's app menu isn't complete** (APP-8.2, by APP-3.4, above).
-- **Searching isn't off the main thread yet,** since it isn't built (APP-4.1). Reading, watching and walking a folder are. Searching comes with M03.
 
 ## Notes
 

@@ -279,6 +279,53 @@ export function onFolderChanged(handler: (change: FolderChanged) => void): Promi
     return listen<FolderChanged>('folder-changed', (event) => handler(event.payload));
 }
 
+/** A match the folder's search found: the line of the file it starts on, from 1, and the text around it on its line. */
+export interface SearchMatch {
+    line: number;
+    before: string;
+    text: string;
+    after: string;
+    /** Whether it's in the text the reader sees, rather than an address, an image's alt text or a diagram's source. */
+    shown: boolean;
+}
+
+/** How a search ended: it searched every document, it was stopped, or it found as many matches as it will (SRCH-2.6). */
+export type SearchEnd = 'complete' | 'stopped' | 'limit';
+
+/**
+ * What a search found: documents with matches, and how many it has searched so far; or, as its last word, how it
+ * ended.
+ */
+export interface SearchFound {
+    id: number;
+    found: { path: string; matches: SearchMatch[] }[];
+    searched: number;
+    end: SearchEnd | null;
+}
+
+/**
+ * Searches documents (SRCH-2) in the background, numbered `id`, what it finds coming through {@link onSearch}. With
+ * `changed`, they've just changed on disk, so one caught mid-save is read again. Rejects for text too long to search
+ * for.
+ */
+export function searchDocuments(
+    id: number,
+    paths: string[],
+    query: { text: string; matchCase: boolean; wholeWord: boolean },
+    changed: boolean,
+): Promise<void> {
+    return invoke('search_documents', { id, paths, query, changed });
+}
+
+/** **Stop**: the search numbered `id` ends, keeping what it found. */
+export function stopSearch(id: number): Promise<void> {
+    return invoke('stop_search', { id });
+}
+
+export function onSearch(handler: (found: SearchFound) => void): Promise<UnlistenFn> {
+    return listen<SearchFound>('search', (event) => handler(event.payload));
+}
+
 /** The system's file dialog, filtered to Markdown (FILE-2.1). Resolves to nothing when it's cancelled. */
 export function pickDocuments(): Promise<string[]> {
     return invoke<string[]>('pick_documents');
@@ -368,6 +415,7 @@ export type MenuItem =
     | 'find'
     | 'find-next'
     | 'find-previous'
+    | 'search-folder'
     | 'tab-close'
     | 'tab-close-others'
     | 'tab-close-right'
@@ -417,9 +465,9 @@ export function showContextMenu(menu: ContextMenu): Promise<void> {
 
 /** What the menu bar's greyed-out items depend on. */
 export interface MenuState {
-    /** A document is open, for **Close Tab**, **Find…** and its steps, **Reveal in File Explorer** and the tab items (FILE-7.1, TAB-4). */
+    /** A document is open, for **Close Tab**, **Find…** and its steps, **Search Folder…**, **Reveal in File Explorer** and the tab items (FILE-7.1, TAB-4). */
     documentOpen: boolean;
-    /** A folder is open, for **Close Folder**, **Show Sidebar**, **Expand All** and **Collapse All** (FILE-2.3, TREE-2). */
+    /** A folder is open, for **Close Folder**, **Search Folder…**, **Show Sidebar**, **Expand All** and **Collapse All** (FILE-2.3, TREE-2). */
     folderOpen: boolean;
     /** More than one tab is open, for **Next Tab** and **Previous Tab** (TAB-4.2). */
     severalTabs: boolean;

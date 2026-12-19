@@ -85,6 +85,14 @@ pub fn read_document(path: &Path, reload: bool) -> Result<Document, ReadError> {
     }
 }
 
+/// Reads and decodes a document once, as it is now, for a search of many: one that can't be read is passed over.
+pub fn read_now(path: &Path) -> Result<Document, ReadError> {
+    if !is_markdown(path) {
+        return Err(ReadError::NotMarkdown);
+    }
+    read_once(path).map(|(Attempt::Settled(document) | Attempt::Changing(document))| document)
+}
+
 /// A file as read: unchanged while it was read, or changing, so what was read may be part of one version and part of
 /// another.
 enum Attempt {
