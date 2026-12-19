@@ -58,6 +58,8 @@ const SHORTCUTS: readonly Shortcut[] = [
     { key: 'f', action: 'find' },
     // Search Folder… (SRCH-2.1).
     { key: 'f', shift: true, action: 'search-folder' },
+    // Quick Open… (SRCH-3.1).
+    { key: 'p', action: 'quick-open' },
     { key: 'f3', with: 'none', action: 'find-next' },
     { key: 'f3', shift: true, with: 'none', action: 'find-previous' },
     { key: 'g', mac: true, action: 'find-next' },

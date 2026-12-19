@@ -14,10 +14,7 @@ Built, and described in [02-architecture.md](../../02-architecture.md), How the 
 
 ## Quick Open (T4)
 
-- **A box over the window**, centered near its top, at most 580 px wide, on `--ui-raised` with a shadow. Nothing behind it is dimmed. Esc or a click outside closes it. It opens the same way on Home.
-- **A row** has the file icon, the name, and the folder in `--ui-muted`. The matched letters are bold and underlined, rather than `--accent`, which is under AA on `--ui-selected` in light. A document that has a tab says **Open** at the right.
-- **The first row is chosen already.** Before anything is typed, the list is headed **Recent** and leaves out the document being read, so Ctrl+P then Enter goes back to the one before.
-- With nothing to show it says **No documents match**.
+Built, and described in [02-architecture.md](../../02-architecture.md), How the window looks.
 
 ## The Preferences window (T5)
 

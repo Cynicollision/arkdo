@@ -416,6 +416,7 @@ export type MenuItem =
     | 'find-next'
     | 'find-previous'
     | 'search-folder'
+    | 'quick-open'
     | 'tab-close'
     | 'tab-close-others'
     | 'tab-close-right'

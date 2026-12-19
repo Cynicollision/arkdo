@@ -2,7 +2,7 @@
 
 Arkdo is a Tauri 2 desktop app. A small Rust core reads, scans, watches and searches files, and a Svelte 5 front end, running in the system's webview, draws the window and shows documents. Turning Markdown into HTML is the job of a framework-free package, `@arkdo/render`, so it can be tested on its own and reused by a later Android app.
 
-This file describes the app as it's built. The little that's designed ahead names the milestone that builds it: Quick Open and the window's size and place (M03), and updates and the Windows installer (M04). When code proves part of this wrong, fix it in the same PR.
+This file describes the app as it's built. The little that's designed ahead names the milestone that builds it: the window's size and place (M03), and updates and the Windows installer (M04). When code proves part of this wrong, fix it in the same PR.
 
 ## Layers
 
@@ -38,6 +38,7 @@ npm workspaces, plus one Rust crate inside the app (M01, decision 3). A Cargo wo
 | `app/src/document/find.svelte.ts`, `find-text.ts`, `app/src/lib/FindBar.svelte` | | Find in the document (SRCH-1): the document's text and what matches in it, the matches' highlights and the current one, and the bar | |
 | `app/src/lib/folder.svelte.ts`, `tree.ts`, `Sidebar.svelte` | | The open folder: its documents as the core finds them, the tree made from them, which folders are expanded and how its walk is going; and the sidebar that shows it, with its keys and header | |
 | `app/src/lib/search.svelte.ts`, `SearchPanel.svelte` | | Searching the folder (SRCH-2): what's searched for and where, what the core found, and which documents to search again as they change; and the panel that shows it in the sidebar's place | |
+| `app/src/lib/quick-open.ts`, `QuickOpen.svelte` | | Quick Open (SRCH-3): the loose match on a document's name and path, and the box. What it lists is the window's (`quickOpenLists` in `window-state.svelte.ts`) | |
 | `app/src/lib/SidebarFrame.svelte`, `SearchBox.svelte` | | What the sidebar and the search panel share, its draggable edge included; and the box with its toggles that the panel and the find bar share | |
 | `app/src/lib/drop.ts`, `DropOverlay.svelte` | | What dropping what's dragged over the window will do, and the overlay that says so (FILE-3.5) | |
 | `app/src/lib/settings.svelte.ts` | | The settings, as the core stores them | |
@@ -111,6 +112,7 @@ From M01's design pass, which the owner approved in light and dark, and what cha
 - **The find bar** is a box floating at the document's top right, under the tabs and any bars, on `--ui-surface` with a shadow (`--shadow`). The document doesn't move when it opens. The owner chose it over a row under the tabs. A match that would be under it is scrolled clear, and at the document's very top, where that can't be done, the bar moves down instead.
 - **What's found** is `--match`, and the current match `--match-current`, each with a text color of its own, so a match in highlighted code or a link still reads.
 - **The search panel** takes the sidebar's place, at its width, with a back arrow for its header's name and the magnifier in the tree's header to open it. The tree stays in the page behind it, hidden, to go back to as it was. With no folder open the panel has **Close** instead, and no choice of scope. A result is its line's text from a few words before the match, on up to two lines, so there's enough of the sentence to tell results apart (owner). The one last opened is marked as the tree marks the active document. Its foot shows only while a search runs, once it has taken 300 ms, or after one stopped short.
+- **Quick Open** is a box over the window, centered near its top and at most 580 px wide, on `--ui-raised` with a shadow, the same on Home. Nothing behind it is dimmed. A row has the file icon, the name, the folder in `--ui-muted`, and **Open** at the right if it has a tab. The letters that matched are bold and underlined rather than `--accent`, which is under AA on `--ui-selected` in light. The first row is chosen already, and the list before anything is typed leaves out the document being read, so Ctrl+P then Enter goes back to the one before. A click outside closes it, and so does anything else the app does but zoom.
 - **The status bar** shows the path, or a hovered link's address in its place, and the zoom when it isn't 100% (APP-2).
 - **Home** is one centered column, at most 600 px wide, with no sidebar or status bar, since nothing is open. A recent that's gone is dimmed with `--ui-muted`, never `--ui-faint`, so it still meets AA.
 - **Controls.** Icons are GitHub's Octicons at 16 px, in `currentColor`, matching the alerts in documents. Focus from the keyboard shows a 2 px `--focus` outline, hover a `--ui-hover` background, and what's clicked the hand cursor. One button in a group is primary at most (`--accent-emphasis`), the one that does the expected thing. Little animates, and nothing does under reduced motion (APP-9.3).

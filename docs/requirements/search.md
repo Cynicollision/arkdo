@@ -30,10 +30,10 @@ Finding text in the document being read, searching every document in the folder,
 
 | ID | Requirement | Status |
 |---|---|---|
-| SRCH-3.1 | **Quick Open…** (Ctrl+P) shall open a box over the document listing the folder's documents and the open tabs, filtered as the user types by a loose match on the name and path, with the best match first. | Planned |
-| SRCH-3.2 | Before anything is typed, the box shall list the recently opened documents, newest first, without the one being read (owner, 2026-12-19). | Planned |
-| SRCH-3.3 | The first document in the list is chosen to begin with. ↑ and ↓ choose, Enter opens, and Esc closes. | Planned |
-| SRCH-3.4 | With no folder open, Quick Open shall list the open tabs and the recent files (HOME-2). | Planned |
+| SRCH-3.1 | **Quick Open…** (Ctrl+P) shall open a box over the window, Home included, that searches the folder's documents, the open tabs and what SRCH-3.2 lists as the user types, by a loose match on the name and path, with the best match first. | Implemented |
+| SRCH-3.2 | Before anything is typed, the box shall list the recently opened documents, newest first, without the one being read: the last 20 the window showed, however they were opened, then the other open tabs (owner, 2026-12-19). | Implemented |
+| SRCH-3.3 | The first document in the list is chosen to begin with. ↑ and ↓ choose, Enter opens, and Esc closes. | Implemented |
+| SRCH-3.4 | With no folder open, Quick Open shall list the open tabs and the recent files (HOME-2). | Implemented |
 
 ## Known gaps
 
@@ -45,4 +45,6 @@ Finding text in the document being read, searching every document in the folder,
 ## Notes
 
 - **The results' keys** are the tree's (TREE-2.4): ↓ goes from the box to the results, and ← and → collapse and expand a document's. Opening one leaves the focus in the results. Enter in the box searches at once.
+- **Quick Open's match** (SRCH-3.1) ignores case. Letters have to come in order, though not side by side, and words can match in any order (`guide docs` finds `docs/guide.md`). Letters in the name, at the start of a word and in a run count for more. The best 100 are listed.
+- **Quick Open's recent documents** (SRCH-3.2) start again with the window, as its history does (TAB-5.4), so after a restart the tabs brought back come first. A folder's documents leave them with the folder (TAB-4.4). A document that's gone says **File not found** when it's chosen.
 - **What isn't searched:** a file over 10 MB, which Arkdo doesn't open either (VIEW-7.6), comments in a document's HTML, and scripts and styles in it, which aren't shown.
