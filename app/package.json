@@ -1,11 +1,11 @@
 {
     "name": "arkdo",
-    "version": "0.1.0",
+    "version": "0.2.0-beta.1",
     "private": true,
     "type": "module",
     "license": "MIT",
     "scripts": {
-        "dev": "tauri dev",
+        "dev": "tauri dev --config src-tauri/tauri.dev.conf.json",
         "dev:web": "vite --mode web",
         "build": "tauri build",
         "vite": "vite",

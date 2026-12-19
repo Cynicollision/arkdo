@@ -1041,15 +1041,16 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("failed to run Arkdo")
         .run(|_app, _event| {
-            // Clicking Arkdo in the Dock, or opening it again in Finder, brings a closed or minimized window back. One
-            // closed in full screen is still visible while it leaves.
             #[cfg(target_os = "macos")]
-            if let tauri::RunEvent::Reopen {
-                has_visible_windows, ..
-            } = _event
-                && (!has_visible_windows || window_closed(_app).closed)
-            {
-                show_main_window(_app);
+            match _event {
+                // Clicking Arkdo in the Dock, or opening it again in Finder, brings a closed or minimized window back.
+                // One closed in full screen is still visible while it leaves.
+                tauri::RunEvent::Reopen {
+                    has_visible_windows, ..
+                } if !has_visible_windows || window_closed(_app).closed => show_main_window(_app),
+                // Documents opened from Finder, whether they started Arkdo or it was running (FILE-1.1).
+                tauri::RunEvent::Opened { urls } => open_paths(_app, paths::file_url_paths(&urls)),
+                _ => {}
             }
         });
 }
@@ -1241,8 +1242,14 @@ fn finish_closing<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
 /// Arkdo was started again while running: the paths it was given open in this window, which comes to the front
 /// (FILE-1.2), even when they're already open (FILE-4.3).
 fn forward_paths(app: &tauri::AppHandle, args: Vec<String>, current_dir: String) {
-    use tauri::Emitter;
     let paths = paths::command_line_paths(args.into_iter().map(Into::into), std::path::Path::new(&current_dir));
+    open_paths(app, paths);
+}
+
+/// Opens paths the user opened from outside the window, a second Arkdo's or Finder's (FILE-1.1), in the window, which
+/// comes to the front. Finder's can come before the window is made, when they join what the app started with.
+fn open_paths<R: tauri::Runtime>(app: &tauri::AppHandle<R>, paths: Vec<PathBuf>) {
+    use tauri::Emitter;
     app.state::<shares::Shares>().note(paths.iter().map(PathBuf::as_path));
     show_main_window(app);
     if paths.is_empty() {
