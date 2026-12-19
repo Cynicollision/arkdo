@@ -51,15 +51,28 @@ export class Settings {
     /** **Reopen last session at startup** (PREF-2.1, HOME-3.2). */
     reopenSession = $state(true);
 
+    /** What the other window changed while the settings are being read, which can be older than it. */
+    #changedMeanwhile: Partial<Stored> | undefined;
+
     /** Reads the stored settings. Resolves to a note if the file couldn't be read and the defaults are used (PREF-3.1). */
     async load(): Promise<string | undefined> {
-        const { settings, note } = await getSettings();
-        this.follow(settings);
-        return note ?? undefined;
+        this.#changedMeanwhile = {};
+        try {
+            const { settings, note } = await getSettings();
+            this.#take({ ...settings, ...this.#changedMeanwhile });
+            return note ?? undefined;
+        } finally {
+            this.#changedMeanwhile = undefined;
+        }
     }
 
-    /** Takes settings the core already has: those it stored, or a change made in the other window (PREF-1.2). */
+    /** Follows a change made in the other window (PREF-1.2). */
     follow(change: Partial<Stored>): void {
+        if (this.#changedMeanwhile) Object.assign(this.#changedMeanwhile, change);
+        this.#take(change);
+    }
+
+    #take(change: Partial<Stored>): void {
         if (change.webImages !== undefined) this.webImages = change.webImages;
         if (change.width !== undefined) this.width = change.width;
         if (change.theme !== undefined) this.theme = change.theme;

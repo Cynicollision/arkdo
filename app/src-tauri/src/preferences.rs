@@ -16,7 +16,7 @@ const TITLE: &str = "Settings";
 const TITLE: &str = "Preferences";
 
 /// The window's size, in logical pixels, which fits its page. It isn't resizable.
-const SIZE: (f64, f64) = (520.0, 432.0);
+const SIZE: (f64, f64) = (520.0, 434.0);
 
 /// Opens the window in the theme set, or brings it to the front if it's open (PREF-1.1). It may show only
 /// `preferences.html`, and open no window (APP-5.5). Never called on the main thread, where making a window deadlocks

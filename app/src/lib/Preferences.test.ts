@@ -1,6 +1,7 @@
 import { clearMocks } from '@tauri-apps/api/mocks';
 import { afterEach, expect, test } from 'vitest';
 import { cleanup, render } from 'vitest-browser-svelte';
+import core from '../../src-tauri/src/preferences.rs?raw';
 import '../app.css';
 import {
     changeFakeSettings,
@@ -64,6 +65,16 @@ test('PREF-1.2 a setting changed in the main window shows here too', async () =>
     await changeFakeSettings({ width: 'full', theme: 'light' });
     await expect.element(screen.getByRole('combobox', { name: 'Width' })).toHaveDisplayValue('Full');
     await expect.element(screen.getByRole('radio', { name: 'Light' })).toBeChecked();
+});
+
+test('PREF-1.1 the page fits its window, which isn’t resizable', async () => {
+    const screen = await opened();
+    const [, width, height] = /SIZE: \(f64, f64\) = \(([\d.]+), ([\d.]+)\)/.exec(core) ?? [];
+    expect(Number(height)).toBeGreaterThan(0);
+    screen.container.style.cssText = `width:${width}px;height:${height}px`;
+    const page = screen.container.querySelector('.preferences');
+    expect(page?.clientHeight).toBe(Number(height));
+    expect(page?.scrollHeight).toBe(page?.clientHeight);
 });
 
 test('PREF-1.2 a setting that can’t be stored says so, and holds', async () => {

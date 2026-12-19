@@ -37,3 +37,16 @@ test('PREF-1.2 a change that couldn’t be stored doesn’t stop the next one', 
     await settings.zoomBy(1);
     expect(stored).toEqual([120]);
 });
+
+test('PREF-1.2 a change in the other window while the settings are read isn’t undone by them', async () => {
+    let answer: (loaded: unknown) => void = () => undefined;
+    mockIPC((command) => (command === 'get_settings' ? new Promise((resolve) => (answer = resolve)) : null));
+    const settings = new Settings();
+    const loading = settings.load();
+    settings.follow({ theme: 'dark' });
+    // What was stored before the change.
+    answer({ settings: { theme: 'light', width: '60' }, note: null });
+    await loading;
+    expect(settings.theme).toBe('dark');
+    expect(settings.width).toBe('60');
+});
