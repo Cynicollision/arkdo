@@ -56,5 +56,6 @@ jobs:
             - run: npm run rust:fmt
             - run: npm run rust:lint
             - run: npm run rust:test
+            # With its bundle on the Mac (tauri.macos.conf.json). Windows has none until its installer.
             - name: Build the app
-              run: npm run build -w app -- --no-bundle
+              run: npm run build

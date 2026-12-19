@@ -1,4 +1,4 @@
-//! Paths the app is asked to open: from the command line (FILE-1.3), the file dialog (FILE-2.1) or a drop (FILE-3.1).
+//! Paths the app is asked to open: from Finder (FILE-1.1), the command line (FILE-1.3), the file dialog (FILE-2.1) or a drop (FILE-3.1).
 
 use crate::document::is_markdown;
 use serde::Serialize;
@@ -38,6 +38,17 @@ pub fn command_line_paths(args: impl IntoIterator<Item = OsString>, current_dir:
         .skip(1)
         .filter(|arg| !arg.to_string_lossy().starts_with('-'))
         .map(|arg| normalize(&current_dir.join(arg)))
+        .filter(|path| path.to_str().is_some())
+        .collect()
+}
+
+/// The paths of the files Finder asks the app to open, which it names by `file:` URLs. Any other URL is left out, and a
+/// path that isn't valid Unicode, as on the command line.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn file_url_paths(urls: &[tauri::Url]) -> Vec<PathBuf> {
+    urls.iter()
+        .filter(|url| url.scheme() == "file")
+        .filter_map(|url| url.to_file_path().ok())
         .filter(|path| path.to_str().is_some())
         .collect()
 }
@@ -146,6 +157,17 @@ pub mod tests {
         let odd = OsString::from_wide(&[0xD800, u16::from(b'a')]);
         let args = [OsString::from("arkdo"), odd, OsString::from("a.md")];
         assert_eq!(command_line_paths(args, dir.path()), vec![dir.path().join("a.md")]);
+    }
+
+    #[test]
+    fn file_1_1_takes_paths_from_file_urls_and_no_others() {
+        let dir = tempfile::tempdir().expect("dir");
+        let path = dir.path().join("My notes #1 é.md");
+        let urls = [
+            tauri::Url::from_file_path(&path).expect("a file URL"),
+            "https://example.com/a.md".parse().expect("a URL"),
+        ];
+        assert_eq!(file_url_paths(&urls), vec![path]);
     }
 
     #[test]

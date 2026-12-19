@@ -331,6 +331,22 @@ fn file_1_3_app_4_4_the_startup_paths_are_given_once_and_a_reload_gets_none() {
 }
 
 #[test]
+fn file_1_1_files_opened_before_the_window_asks_join_the_startup_paths_and_later_ones_are_sent() {
+    let [first, early, late] = ["first.md", "early.md", "late.md"].map(PathBuf::from);
+    let core = Core::new(vec![first.clone()]);
+    let (sender, sent) = mpsc::channel();
+    core._app.listen_any(crate::events::OPEN_PATHS, move |event| {
+        let _ = sender.send(serde_json::from_str::<Value>(event.payload()).expect("JSON"));
+    });
+    crate::open_paths(core._app.handle(), vec![early.clone()]);
+    let startup: Value = core.ok("startup", json!({}));
+    assert_eq!(startup, json!({ "paths": [first, early], "reload": false }));
+    crate::open_paths(core._app.handle(), vec![late.clone()]);
+    assert_eq!(sent.recv_timeout(LIMIT).expect("sent"), json!([late]));
+    assert!(sent.try_recv().is_err(), "the early ones are given once");
+}
+
+#[test]
 fn file_2_2_a_folder_that_isnt_there_says_so() {
     let core = Core::new(Vec::new());
     let missing = core.dir.path().join("missing");

@@ -6,7 +6,7 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 
 | ID | Requirement | Status |
 |---|---|---|
-| APP-1.1 | Double-clicking a document while Arkdo isn't running shall show it rendered within 1 second on a typical laptop. Opening one while Arkdo is running shall take under 300 ms. | Planned |
+| APP-1.1 | Double-clicking a document while Arkdo isn't running shall show it rendered within 1 second on a typical laptop. Opening one while Arkdo is running shall take under 300 ms. | Partial |
 | APP-1.2 | The app's own interface (menus, tabs, tree, status bar, dialogs) shall use the system's UI font: Segoe UI Variable on Windows, SF Pro on the Mac. | Implemented |
 | APP-1.3 | The app shall follow the system's light or dark mode, switching live when the system does, unless **View → Theme** (or Preferences, PREF-2.3) sets Light or Dark. | Implemented |
 | APP-1.4 | The window shall have the system's own title bar and window controls, including Snap layouts on Windows. It shall reopen at its last size, position and maximized state, and on a visible screen if that monitor is gone. | Planned |
@@ -65,17 +65,17 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 | ID | Requirement | Status |
 |---|---|---|
 | APP-7.1 | A Windows installer shall install Arkdo for the current user, without needing admin rights, and add it to the Start menu. Uninstalling shall remove the app, and offer to remove its settings too. | Planned |
-| APP-7.2 | The installer shall register `.md` and `.markdown` so Arkdo appears in **Open with** and can be chosen as their default app. Windows asks the user to choose. Arkdo doesn't take the default by itself. | Planned |
+| APP-7.2 | The Windows installer and the Mac's app shall register `.md` and `.markdown` so Arkdo appears in **Open with** and can be chosen as their default app. The system asks the user to choose. Arkdo doesn't take the default by itself. | Partial |
 | APP-7.3 | On a Windows without the WebView2 runtime (some Windows 10 installs), the installer shall install it. | Planned |
 | APP-7.4 | At launch, at most once a day, the app shall check GitHub Releases for a newer version. If there is one, it shall say so without interrupting and offer **Install and Restart** or **Later**. Installing checks the update's signature, restarts Arkdo and brings the session back. **Check for Updates…** works whether or not automatic checks are on (PREF-2.6). | Planned |
-| APP-7.5 | Installers are built and attached to a GitHub Release for every version tag. Until they're code-signed (see the backlog), the README explains the SmartScreen warning and how to get past it. | Planned |
+| APP-7.5 | Installers are built and attached to a GitHub Release for every version tag. Until they're code-signed (see the backlog), the README explains the SmartScreen warning and how to get past it. | Partial |
 
 ## APP-8 It runs where the owner works
 
 | ID | Requirement | Status |
 |---|---|---|
 | APP-8.1 | Arkdo shall be supported on Windows 11, and work on Windows 10 as a convenience: fixed when found broken, not tested for each release. | Planned |
-| APP-8.2 | From M02, Arkdo shall be supported on the current and previous macOS release on Apple silicon, with the Mac's conventions (APP-3.4) and its file-open events (FILE-1.1). | Planned |
+| APP-8.2 | From M02, Arkdo shall be supported on the current and previous macOS release on Apple silicon, with the Mac's conventions (APP-3.4) and its file-open events (FILE-1.1). | Partial |
 | APP-8.3 | Linux isn't a target, but nothing in the design shall rule it out. | Planned |
 | APP-8.4 | On the Mac, closing the window shall leave Arkdo running, with its session saved. Clicking Arkdo in the Dock, opening a document or folder, or choosing **Open File…**, **Open Folder…** or one of **Open Recent**'s items shall bring the window back as it was, whatever **Reopen last session at startup** says. While it's closed, the menu items that act on a document, a tab or the folder are greyed out. Elsewhere, closing the window quits (owner, 2026-12-18). | Implemented |
 
@@ -90,6 +90,8 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 ## Known gaps
 
 - **The menus have only File, View and Go** (APP-3.1): **Open File…**, **Open Folder…**, **Open Recent**, **Close Tab**, **Close Folder**, **Reveal in File Explorer** and **Exit**; the zoom, **Width**, **Theme**, **Show Sidebar**, **Expand All** and **Collapse All**; and **Back**, **Forward**, **Next Tab**, **Previous Tab** and **Reopen Closed Tab**. **Preferences…** (the Mac's **Settings…**) and the Find menu arrive with M03, and the Help menu and **About Arkdo** with M04 (APP-3.4).
+- **Installing is the Mac's alone so far.** The Windows installer, its file association and its place on the release come with M04 (APP-7.2, APP-7.5), and the time to open a document has been measured only on the Mac: about half a second with Arkdo closed and 150 ms with it running, on an Apple silicon laptop (APP-1.1).
+- **The Mac's app menu isn't complete** (APP-8.2, by APP-3.4, above).
 - **Searching isn't off the main thread yet,** since it isn't built (APP-4.1). Reading, watching and walking a folder are. Searching comes with M03.
 
 ## Notes
