@@ -371,7 +371,6 @@
         flex: none;
         font-size: var(--ui-text);
         background: var(--ui-surface);
-        user-select: none;
     }
 
     /* The pinned row wraps rather than scrolls, so every pinned tab is in view (TAB-2.4). */

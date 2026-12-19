@@ -818,7 +818,13 @@
         visibility: hidden;
     }
 
+    /*
+     * Clicking the interface never selects its words, as in any app. The document (DocumentView) and the bars'
+     * messages (Bar) can be selected. WebKit knows only the prefixed name.
+     */
     .window {
+        -webkit-user-select: none;
+        user-select: none;
         display: flex;
         flex-direction: column;
         height: 100%;

@@ -404,6 +404,8 @@
         min-height: 0;
         overflow: auto;
         overscroll-behavior-x: none;
+        -webkit-user-select: text;
+        user-select: text;
         overflow-anchor: auto;
         background: var(--doc-bg);
     }

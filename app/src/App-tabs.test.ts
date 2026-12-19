@@ -394,6 +394,14 @@ test('TAB-1.5 a ⌃-click on the Mac, whose menu takes the release, never starts
     expect(tabNames()).toEqual(['a.md', 'b.md', 'c.md *']);
 });
 
+test('VIEW-6.1 double-clicking a tab selects none of its name, and double-clicking the document selects a word', async () => {
+    const screen = await started();
+    await userEvent.dblClick(tabElement('c.md'));
+    expect(window.getSelection()?.toString()).toBe('');
+    await userEvent.dblClick(screen.getByText('Paragraph 0 of c.'), { position: { x: 12, y: 8 } });
+    expect(window.getSelection()?.toString().trim()).toBe('Paragraph');
+});
+
 test('APP-3.3 TAB-5.3 swiping the Mac’s trackpad goes Back and Forward, unless it scrolls something sideways', async () => {
     const wide = `# a\n\n\`\`\`\n${'wide '.repeat(400)}\n\`\`\``;
     installFakeCore({ files: { [a]: wide, [b]: '# b' }, startupPaths: [b, a] });

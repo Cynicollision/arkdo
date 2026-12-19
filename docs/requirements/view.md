@@ -61,7 +61,7 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 
 | ID | Requirement | Status |
 |---|---|---|
-| VIEW-6.1 | The user can select any text in the document and copy it (Ctrl+C), as plain text and as formatted text for pasting into rich editors. | Implemented |
+| VIEW-6.1 | The user can select any text in the document and copy it (Ctrl+C), as plain text and as formatted text for pasting into rich editors. The interface around it, and a diagram in its expanded view (DIAG-4.1), aren't selected by clicking. | Implemented |
 | VIEW-6.2 | Ctrl+A shall select the whole document and nothing outside it. | Implemented |
 | VIEW-6.3 | **Zoom In**, **Zoom Out** and **Actual Size** (APP-3.1, Ctrl + mouse wheel, and pinching the Mac's trackpad) shall zoom the document from 50% to 300% in 10% steps. The zoom shall apply to the document only, not the tabs, tree or status bar, be the same for every document, and be remembered between sessions. | Implemented |
 | VIEW-6.4 | Right-clicking the document shall offer **Copy** (with a selection), **Select All**, **Copy Link** on a link, and **Copy Source** on a diagram (DIAG-4.3). | Implemented |
