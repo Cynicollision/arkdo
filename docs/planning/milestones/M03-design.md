@@ -18,14 +18,7 @@ Built, and described in [02-architecture.md](../../02-architecture.md), How the 
 
 ## The Preferences window (T5)
 
-- **A small window of its own** with the system's title bar, about 520 px wide and not resizable, titled **Settings** on the Mac and **Preferences** on Windows. One page, no tabs and no OK. Opening it again brings it forward.
-- **Three groups**, each a card of rows with the label at the left and the control at the right:
-  - **Appearance:** Theme (a three-part switch).
-  - **Documents:** Width (a drop-down: **Full**, **Document, 90%** down to **Document, 50%**); Font (a two-part switch, **Serif** set in the serif); Web images (a drop-down, with the line "Images a document loads from the internet").
-  - **Startup:** Reopen last session at startup (a checkbox).
-- **Restore Defaults…** is at the bottom right.
-- **The serif** is each system's own: New York on the Mac (`ui-serif`) and Georgia on Windows. Headings use it too. Code stays in `--font-mono`.
-- It's the app's third window, so T5 gives it a capability of its own with only the settings' commands, and a page that `links::is_app_page` and its navigation guard allow.
+Built, and described in [02-architecture.md](../../02-architecture.md), How the window looks and Security.
 
 ## The menus
 

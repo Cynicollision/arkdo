@@ -57,6 +57,9 @@ pub const MAIN_PAGES: [&str; 3] = ["", "/", "/index.html"];
 /// The diagrams window's page (`diagrams.rs`).
 pub const DIAGRAM_PAGES: [&str; 1] = ["/diagram.html"];
 
+/// The Preferences window's page (`preferences.rs`).
+pub const PREFERENCES_PAGES: [&str; 1] = ["/preferences.html"];
+
 /// Whether a window may show this address: only its own `pages` of the app, from its build or, in development, from
 /// the dev server (APP-5.5). Any other path on the app's origin would serve `index.html` too, reloading the app.
 pub fn is_app_page(url: &Url, dev_server: Option<&Url>, pages: &[&str]) -> bool {
@@ -183,6 +186,7 @@ mod tests {
             "/index.html/x",
             "/diagram.html",
             "/DIAGRAM.HTML",
+            "/preferences.html",
             "/assets/a.js",
         ] {
             assert!(!allowed(&format!("http://tauri.localhost{page}"), None), "{page}");
@@ -204,6 +208,23 @@ mod tests {
             "tauri://localhost/index.html",
             "https://example.com/diagram.html",
             "file:///C:/docs/diagram.html",
+        ] {
+            assert!(!allowed(address), "{address}");
+        }
+    }
+
+    #[test]
+    fn app_5_5_the_preferences_window_shows_only_its_own_page() {
+        let dev = Url::parse("http://localhost:5173").expect("url");
+        let allowed = |address: &str| is_app_page(&Url::parse(address).expect("url"), Some(&dev), &PREFERENCES_PAGES);
+        assert!(allowed("http://tauri.localhost/preferences.html"));
+        assert!(allowed("tauri://localhost/preferences.html"));
+        assert!(allowed("http://localhost:5173/preferences.html"));
+        for address in [
+            "tauri://localhost",
+            "tauri://localhost/index.html",
+            "tauri://localhost/diagram.html",
+            "https://example.com/preferences.html",
         ] {
             assert!(!allowed(address), "{address}");
         }

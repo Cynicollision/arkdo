@@ -11,6 +11,8 @@ fn main() {
         "pick_documents",
         "get_settings",
         "update_settings",
+        "restore_defaults",
+        "open_preferences",
         "get_session",
         "save_session",
         "folder_session",

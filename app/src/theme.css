@@ -16,6 +16,8 @@
     --font-doc:
         'Segoe UI Variable Text', 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Noto Sans', Helvetica, Arial,
         sans-serif;
+    /* The document's, if Preferences says so (PREF-2.4): New York on the Mac, Georgia on Windows. */
+    --font-serif: ui-serif, Georgia, serif;
     --font-mono: 'Cascadia Mono', ui-monospace, 'SF Mono', Consolas, Menlo, monospace;
 
     /* Sizes */

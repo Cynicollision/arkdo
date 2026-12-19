@@ -764,3 +764,78 @@ fn srch_2_6_searches_run_beside_each_other_and_say_how_they_ended() {
     let end = searches.recv_timeout(LIMIT).expect("its end");
     assert_eq!((&end["id"], &end["end"]), (&json!(4), &json!("stopped")));
 }
+
+/// What a window is sent on `event`, as each arrives.
+fn heard_by(window: &WebviewWindow<MockRuntime>, event: &str) -> mpsc::Receiver<Value> {
+    let (sender, heard) = mpsc::channel();
+    window.listen(event, move |event| {
+        let _ = sender.send(serde_json::from_str::<Value>(event.payload()).expect("JSON"));
+    });
+    heard
+}
+
+/// Opens the Preferences window as its shortcut does, and gives it.
+fn open_preferences(core: &Core) -> WebviewWindow<MockRuntime> {
+    use tauri::Manager;
+    let () = core.ok("open_preferences", json!({}));
+    core._app
+        .get_webview_window(crate::preferences::LABEL)
+        .expect("the window opens")
+}
+
+#[test]
+fn pref_1_1_opening_preferences_again_keeps_the_one_window() {
+    use tauri::Manager;
+    let core = Core::new(Vec::new());
+    open_preferences(&core);
+    open_preferences(&core);
+    assert_eq!(core._app.webview_windows().len(), 2, "the main window and Preferences");
+}
+
+#[test]
+fn pref_1_2_each_window_hears_what_the_other_changed_and_not_its_own() {
+    let core = Core::new(Vec::new());
+    let preferences = open_preferences(&core);
+    let to_main = heard_by(&core.window, crate::events::SETTINGS_CHANGED);
+    let to_preferences = heard_by(&preferences, crate::events::SETTINGS_CHANGED);
+    let _: Value = ok(
+        &preferences,
+        "update_settings",
+        json!({ "change": { "font": "serif" } }),
+    );
+    // Only what changed, so a change of the main window's still on its way isn't undone.
+    assert_eq!(to_main.recv_timeout(LIMIT).expect("sent"), json!({ "font": "serif" }));
+    let _: Value = core.ok("update_settings", json!({ "change": { "theme": "dark" } }));
+    assert_eq!(
+        to_preferences.recv_timeout(LIMIT).expect("sent"),
+        json!({ "theme": "dark" }),
+        "its own change didn't come back first"
+    );
+    assert!(to_main.recv_timeout(Duration::from_millis(200)).is_err());
+    assert!(
+        core.call::<Value>("update_settings", json!({ "change": { "zoom": 105 } }))
+            .is_err()
+    );
+    assert!(
+        to_preferences.recv_timeout(Duration::from_millis(200)).is_err(),
+        "a change that's refused isn't heard of"
+    );
+}
+
+#[test]
+fn pref_1_3_both_windows_hear_the_defaults_restored() {
+    let core = Core::new(Vec::new());
+    let preferences = open_preferences(&core);
+    let _: Value = core.ok("update_settings", json!({ "change": { "theme": "dark", "zoom": 130 } }));
+    let to_main = heard_by(&core.window, crate::events::SETTINGS_CHANGED);
+    let to_preferences = heard_by(&preferences, crate::events::SETTINGS_CHANGED);
+    let defaults = crate::settings::SettingsChange::defaults();
+    crate::commands::change_settings(core._app.handle(), defaults, None).expect("stored");
+    let sent = json!({
+        "webImages": "ask", "width": "80", "theme": "system", "font": "sans", "reopenSession": true,
+    });
+    assert_eq!(to_main.recv_timeout(LIMIT).expect("sent"), sent);
+    assert_eq!(to_preferences.recv_timeout(LIMIT).expect("sent"), sent);
+    let stored: Value = core.ok("get_settings", json!({}));
+    assert_eq!(stored["settings"]["zoom"], 130, "the zoom isn't a setting");
+}

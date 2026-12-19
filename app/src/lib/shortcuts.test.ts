@@ -129,3 +129,8 @@ test('SRCH-1.4 the toggles are Alt+C and Alt+W, and ⌥⌘C and ⌥⌘W on the M
     expect(toggleFor(press('ç', { code: 'KeyC', altKey: true }), true)).toBeUndefined();
     expect(toggleFor(press('c', { altKey: true, ctrlKey: true }), false)).toBeUndefined();
 });
+
+test('PREF-1.1 Ctrl+, is Preferences…, and ⌘, is Settings… on the Mac', () => {
+    expect(shortcutFor(press(',', { ctrlKey: true }), false)).toBe('preferences');
+    expect(shortcutFor(press(',', { metaKey: true }), true)).toBe('preferences');
+});

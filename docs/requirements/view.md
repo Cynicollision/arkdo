@@ -20,7 +20,7 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 
 | ID | Requirement | Status |
 |---|---|---|
-| VIEW-2.1 | Documents shall be set in GitHub's style of typography using the system's fonts: Segoe UI Variable and Cascadia Mono on Windows, SF Pro and SF Mono on the Mac. Preferences can switch the body text and headings to the system's serif, New York on the Mac and Georgia on Windows (PREF-2.4, owner, 2026-12-19). | Partial |
+| VIEW-2.1 | Documents shall be set in GitHub's style of typography using the system's fonts: Segoe UI Variable and Cascadia Mono on Windows, SF Pro and SF Mono on the Mac. Preferences can switch the body text and headings to the system's serif, New York on the Mac and Georgia on Windows (PREF-2.4, owner, 2026-12-19). | Implemented |
 | VIEW-2.2 | **View → Width** (and Preferences, PREF-2.2) shall offer **Full**, which uses the whole width of the document area, or **Document** at 50%, 60%, 70%, 80% or 90% of it, centered, with its text never wider than 980 px at 100% zoom, so lines stay readable on a wide screen. The default is Document at 80% (owner, 2026-11-29, was VIEW-Q1). | Implemented |
 | VIEW-2.3 | Light and dark (APP-1.3) shall apply to the document, its code highlighting, math and diagrams. | Implemented |
 | VIEW-2.4 | A table or code block wider than the document shall scroll sideways within itself. The document itself never scrolls sideways. A diagram shrinks to fit instead (DIAG-1.5, owner, 2026-11-29). | Implemented |
@@ -43,7 +43,7 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 | VIEW-4.1 | The **Web images** setting shall be **Ask** (the default), **Always load** or **Never load** (PREF-2.5). | Implemented |
 | VIEW-4.2 | With **Ask**, a document's web images shall be held back and shown as placeholders with their alt text. A bar above the document says **This document has images from the web.** with **Load Images**, **Always Load** and **Don't Ask Again**. | Implemented |
 | VIEW-4.3 | **Load Images** shall load that document's web images for as long as its tab is open, reloads included. | Implemented |
-| VIEW-4.4 | **Always Load** shall set the setting to **Always load**, and **Don't Ask Again** shall set it to **Never load**. Both can be changed back in Preferences. | Partial |
+| VIEW-4.4 | **Always Load** shall set the setting to **Always load**, and **Don't Ask Again** shall set it to **Never load**. Both can be changed back in Preferences. | Implemented |
 | VIEW-4.5 | With **Never load**, web images shall show as placeholders and no bar shall appear. | Implemented |
 | VIEW-4.6 | No other content shall come from the web, whatever the setting: no fonts, styles, scripts or frames. | Implemented |
 
@@ -79,7 +79,6 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 
 ## Known gaps
 
-- **Preferences come in M03**, so until then **Web images** is changed back only from the web images bar, which shows while it's **Ask** (VIEW-4.4), and the body text has no serif (VIEW-2.1).
 - **A web image at an `http:` address loads over `https:`**, since the Content Security Policy lets only `https:` images in (VIEW-4.6). An image from a server without `https:` stays broken. GitHub shows it, through its own image proxy.
 - **A link or image on another computer** (`//server/a.md`, `file://server/a.png`) goes nowhere, unless the document is on that same share, so a document can't make the app reach the network (APP-5.2).
 - **A drive letter mapped to a share** counts as this computer, so a document's link or image there is followed like any other. The share is already connected, so no other computer is reached for it (APP-5.2).
