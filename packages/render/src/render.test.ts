@@ -55,9 +55,9 @@ describe('render', () => {
 
     test("VIEW-1.8 Markdown's own alerts, tasks, footnotes and code keep their classes beside such HTML", async () => {
         const { html } = await render(
-            '> [!NOTE]\n> A\n\n- [x] B[^1]\n\n`$x$`\n\n```mermaid\ngraph TD\n```\n\n<p class="x">C</p>\n\n[^1]: D',
+            '> [!NOTE]\n> A\n\n- [x] B[^1]\n\n$`x`$\n\n```js\nconst a = 1;\n```\n\n```mermaid\ngraph TD\n```\n\n<p class="x">C</p>\n\n[^1]: D',
         );
-        for (const name of ['markdown-alert-note', 'contains-task-list', 'footnotes', 'arkdo-mermaid'])
+        for (const name of ['markdown-alert-note', 'contains-task-list', 'footnotes', 'arkdo-mermaid', 'katex', 'pl-k'])
             expect(html).toContain(name);
         expect(html).not.toMatch(/class="x"|data-own/);
     });
@@ -188,6 +188,8 @@ describe('render', () => {
             'site: https://example.com.',
             'same: &same [a, 0x1F]',
             'again: *same',
+            'word: &word key',
+            '*word : value',
         ].join('\n');
         const { html } = await render(`---\n${yaml}\n---\n`);
         const list = '<table><tbody><tr><td><div>a</div></td><td><div>0x1F</div></td></tr></tbody></table>';
@@ -201,6 +203,8 @@ describe('render', () => {
             ['site', '<a href="https://example.com">https://example.com</a>.'],
             ['same', list],
             ['again', list],
+            ['word', 'key'],
+            ['key', 'value'],
         ].map(([key, value]) => `<tr><th>${key}</th><td>${value}</td></tr>`);
         expect(html).toBe(`<table data-line="1"><tbody>${rows.join('')}</tbody></table>`);
     });

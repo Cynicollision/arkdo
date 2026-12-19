@@ -76,7 +76,7 @@ Tauri, wry, `@tauri-apps/api`, `tauri-plugin-dialog`, `tauri-plugin-opener`, `ta
 - oniguruma-to-es: Copyright (c) 2024-2026 Steven Levithan
 - KaTeX and its fonts: Copyright (c) 2013-2020 Khan Academy and other contributors
 - remark-math: Junyoung Choi (its package names no copyright line)
-- unified, remark-parse, remark-gfm, remark-frontmatter, remark-gemoji (and gemoji), remark-rehype, rehype-raw, rehype-sanitize, hast-util-sanitize, rehype-stringify, unist-util-visit, mdast-util-to-string, hast-util-to-string, vfile, mdast-util-math, hast-util-from-html and decode-named-character-reference: Copyright (c) Titus Wormer
+- unified, remark-parse, remark-gfm, remark-frontmatter, remark-gemoji (and gemoji), remark-rehype, rehype-raw, rehype-sanitize, hast-util-sanitize, rehype-stringify, unist-util-visit, mdast-util-to-string, hast-util-to-string, vfile, mdast-util-math, mdast-util-gfm-autolink-literal, hast-util-from-html and decode-named-character-reference: Copyright (c) Titus Wormer
 
 The licence's text, the same for each:
 

@@ -50,7 +50,10 @@ function tableBody(yaml: string): ElementContent[] | undefined {
         document.toJS();
         const { contents } = document;
         const rows = contents.items.map(({ key, value }) =>
-            element('tr', [element('th', [text(keyText(key))]), element('td', cell(value, document, [contents]))]),
+            element('tr', [
+                element('th', [text(keyText(key, document))]),
+                element('td', cell(value, document, [contents])),
+            ]),
         );
         return [element('tbody', rows)];
     } catch {
@@ -71,7 +74,7 @@ function cell(value: unknown, document: Document, ancestors: readonly Node[]): E
         return element('td', content.some(isTable) ? content : [element('div', content)]);
     };
     if (isMap(node)) {
-        const keys = node.items.map(({ key }) => element('th', [text(keyText(key))]));
+        const keys = node.items.map(({ key }) => element('th', [text(keyText(key, document))]));
         const values = node.items.map(({ value }) => inner(value));
         return [element('table', [element('thead', [element('tr', keys)]), element('tbody', [element('tr', values)])])];
     }
@@ -83,8 +86,9 @@ function isTable(node: ElementContent): boolean {
     return node.type === 'element' && node.tagName === 'table';
 }
 
-function keyText(key: unknown): string {
-    return isScalar(key) ? scalarText(key) : String(key);
+function keyText(key: unknown, document: Document): string {
+    const node = isAlias(key) ? key.resolve(document) : key;
+    return isScalar(node) ? scalarText(node) : String(node);
 }
 
 /** A value as it's written, so `1.0` and `.inf` stay as they are, and nothing for an empty one. */
