@@ -16,6 +16,7 @@
         "allow-get-session",
         "allow-save-session",
         "allow-folder-session",
+        "allow-close-window",
         "allow-finish-closing",
         "allow-get-recents",
         "allow-note-recent-files",

@@ -110,6 +110,8 @@ let sessionNote: string | undefined;
 let folderSessions = new Map<string, Session | null>();
 let sessionSaves = 0;
 let closed = false;
+/** How many times the window asked to be closed (**Close Window**, APP-3.4). */
+let windowCloses = 0;
 /** The recent folders and files, the most recent first. */
 let recentFolders: string[] = [];
 let recentFiles: string[] = [];
@@ -210,6 +212,7 @@ export function installFakeCore(options: FakeCoreOptions = {}): void {
     );
     sessionSaves = 0;
     closed = false;
+    windowCloses = 0;
     recentFolders = [...(options.recentFolders ?? [])];
     recentFiles = [...(options.recentFiles ?? [])];
     diagramsLoad = true;
@@ -232,6 +235,16 @@ export function fakeSession(): { session: Session | null; endedEmpty: boolean; s
 /** Closes the window as its close button or Exit would, which the front end answers once it has saved (APP-4.5). */
 export async function closeFakeWindow(): Promise<void> {
     await emit('closing', null);
+}
+
+/** Closes the window as on the Mac, where it's only hidden and the app stays running (APP-8.4). */
+export async function hideFakeWindow(): Promise<void> {
+    await emit('window-closed', null);
+}
+
+/** How many times the window asked to be closed (APP-3.4). */
+export function fakeWindowCloses(): number {
+    return windowCloses;
 }
 
 /** The recent folders and files as the fake core keeps them (HOME-2). */
@@ -596,6 +609,9 @@ function answer(command: string, args: unknown): unknown {
             void emit('recents-changed', null).catch(() => undefined);
             return null;
         }
+        case 'close_window':
+            windowCloses++;
+            return null;
         case 'finish_closing':
             closed = true;
             return null;

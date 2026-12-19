@@ -620,3 +620,37 @@ fn diag_1_8_the_diagrams_window_hears_none_of_the_main_windows_events() {
     to_main.recv_timeout(LIMIT).expect("the main window hears it");
     assert!(to_diagrams.recv_timeout(Duration::from_millis(200)).is_err());
 }
+
+#[test]
+fn app_8_4_a_closed_window_saves_its_session_and_comes_back_on_the_mac() {
+    use tauri::Manager;
+    let core = Core::new(Vec::new());
+    let app = core._app.handle();
+    let saves = heard(&core._app, crate::events::WINDOW_CLOSED);
+    let quits = heard(&core._app, crate::events::CLOSING);
+    let closed = || {
+        app.state::<crate::commands::WindowClosed>()
+            .0
+            .lock()
+            .expect("lock")
+            .closed
+    };
+    // Each time it's closed, not only the first, and without starting to quit.
+    for _ in 0..2 {
+        crate::hide_main_window(app);
+        assert!(closed());
+        saves.recv_timeout(LIMIT).expect("the window is asked to save");
+        crate::show_main_window(app);
+        assert!(!closed());
+    }
+    assert!(quits.try_recv().is_err(), "closing the window never quits");
+    assert!(
+        app.get_webview_window("main").is_some(),
+        "the window is hidden, not destroyed"
+    );
+}
+
+#[test]
+fn app_8_4_only_the_mac_stays_running_without_a_window() {
+    assert_eq!(crate::STAYS_RUNNING, cfg!(target_os = "macos"));
+}

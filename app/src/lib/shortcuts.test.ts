@@ -56,6 +56,12 @@ test('TAB-4 Ctrl+W closes the tab, Ctrl+Tab and Ctrl+PageDown go to the next, Ct
     expect(shortcutFor(press('t', { ctrlKey: true }), false)).toBeUndefined();
 });
 
+test('APP-3.4 ⌘⇧W closes the window on the Mac, and nothing does elsewhere', () => {
+    expect(shortcutFor(press('W', { metaKey: true, shiftKey: true }), true)).toBe('close-window');
+    expect(shortcutFor(press('w', { metaKey: true }), true)).toBe('close-tab');
+    expect(shortcutFor(press('W', { ctrlKey: true, shiftKey: true }), false)).toBeUndefined();
+});
+
 test('TAB-5.3 Alt+← and Alt+→ are Back and Forward on Windows', () => {
     expect(shortcutFor(press('ArrowLeft', { altKey: true }), false)).toBe('back');
     expect(shortcutFor(press('ArrowRight', { altKey: true }), false)).toBe('forward');

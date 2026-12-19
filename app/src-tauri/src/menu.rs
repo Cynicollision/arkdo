@@ -17,6 +17,7 @@
 use crate::settings::{Settings, Theme, Width, ZOOM_DEFAULT, ZOOM_MAX, ZOOM_MIN};
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, LogicalPosition, Manager, Runtime, Window};
 
@@ -69,6 +70,8 @@ pub const RECENT_REVEAL: &str = "recent-reveal";
 const RECENT_FOLDER: &str = "recent-folder-";
 const RECENT_FILE: &str = "recent-file-";
 const CLEAR_RECENT: &str = "clear-recent";
+/// **Close Window**, on the Mac alone (APP-3.4).
+const CLOSE_WINDOW: &str = "close-window";
 const EXIT: &str = "exit";
 
 /// FILE-7.1's name for the system's file manager.
@@ -137,6 +140,9 @@ pub struct Menus<R: Runtime> {
     reveal: MenuItem<R>,
     close_tab: MenuItem<R>,
     close_folder: MenuItem<R>,
+    close_window: MenuItem<R>,
+    /// **Edit**'s, on the Mac alone.
+    select_all: MenuItem<R>,
     back: MenuItem<R>,
     forward: MenuItem<R>,
     next_tab: MenuItem<R>,
@@ -154,6 +160,13 @@ pub struct Menus<R: Runtime> {
     open_recent: Submenu<R>,
     /// The ☰ button's menu, where the window has no menu bar; on the Mac, the menu bar.
     app_menu: Menu<R>,
+    window: Mutex<WindowMenus>,
+}
+
+/// What the greyed-out items depend on: what the front end last said, and whether the window is open (APP-8.4).
+struct WindowMenus {
+    state: MenuState,
+    open: bool,
 }
 
 /// Builds the menus, showing `settings`: on the Mac as the menu bar, and elsewhere as the ☰ button's menu. `&` marks
@@ -164,6 +177,8 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
     let open_recent = Submenu::new(app, "Open Recen&t", true)?;
     let close_tab = MenuItem::with_id(app, CLOSE_TAB, "&Close Tab", false, Some("CmdOrCtrl+W"))?;
     let close_folder = MenuItem::with_id(app, CLOSE_FOLDER, "Close Fo&lder", false, None::<&str>)?;
+    let close_window = MenuItem::with_id(app, CLOSE_WINDOW, "Close Window", true, Some("CmdOrCtrl+Shift+W"))?;
+    let select_all = MenuItem::with_id(app, SELECT_ALL, "Select All", false, Some("CmdOrCtrl+A"))?;
     let reveal = MenuItem::with_id(app, REVEAL, REVEAL_LABEL, false, None::<&str>)?;
     let exit = MenuItem::with_id(app, EXIT, EXIT_ITEM.0, true, EXIT_ITEM.1)?;
 
@@ -221,9 +236,9 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
         let show_all = PredefinedMenuItem::show_all(app, None)?;
         let arkdo: [&[&dyn IsMenuItem<R>]; 3] = [&[&services], &[&hide, &hide_others, &show_all], &[&exit]];
         let arkdo = Submenu::with_items(app, "Arkdo", true, &with_lines(app, &arkdo)?.items())?;
-        let file = Submenu::with_items(app, "&File", true, &with_lines(app, &file[..3])?.items())?;
+        let file: [&[&dyn IsMenuItem<R>]; 3] = [file[0], &[&close_tab, &close_folder, &close_window], file[2]];
+        let file = Submenu::with_items(app, "&File", true, &with_lines(app, &file)?.items())?;
         let copy = PredefinedMenuItem::copy(app, None)?;
-        let select_all = MenuItem::with_id(app, SELECT_ALL, "Select All", true, Some("CmdOrCtrl+A"))?;
         let edit = Submenu::with_items(app, "Edit", true, &[&copy, &select_all])?;
         let view = Submenu::with_items(app, "&View", true, &with_lines(app, &view)?.items())?;
         let go = Submenu::with_items(app, "&Go", true, &with_lines(app, &go)?.items())?;
@@ -247,6 +262,8 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
         reveal,
         close_tab,
         close_folder,
+        close_window,
+        select_all,
         back,
         forward,
         next_tab,
@@ -262,6 +279,10 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
         themes,
         open_recent,
         app_menu,
+        window: Mutex::new(WindowMenus {
+            state: MenuState::default(),
+            open: true,
+        }),
     });
     sync(app, settings);
     Ok(())
@@ -379,10 +400,10 @@ fn fill_recents<R: Runtime>(
 }
 
 /// What the menu bar's greyed-out items depend on, as the front end says.
-#[derive(Debug, Clone, Copy, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MenuState {
-    /// A document is open: **Close Tab** and **Reveal in File Explorer** (FILE-7.1, TAB-4.1).
+    /// A document is open: **Close Tab**, the Mac's **Select All** and **Reveal in File Explorer** (FILE-7.1, TAB-4.1).
     pub document_open: bool,
     /// A folder is open: **Close Folder** (FILE-2.3), **Show Sidebar**, **Expand All** and **Collapse All** (TREE-2.3,
     /// TREE-2.6).
@@ -397,11 +418,37 @@ pub struct MenuState {
     pub can_go_forward: bool,
 }
 
-/// Greys out the menu bar's items that can't apply.
+impl WindowMenus {
+    /// What the items show: with the window closed, as if it had nothing open, so none acts on what can't be seen.
+    fn shown(&self) -> MenuState {
+        if self.open { self.state } else { MenuState::default() }
+    }
+}
+
+/// Greys out the menu bar's items that can't apply, as the front end says.
 pub fn set_state<R: Runtime>(app: &AppHandle<R>, state: MenuState) {
+    change_window_menus(app, |window| window.state = state);
+}
+
+/// The window closed with the app still running, or came back (APP-8.4). On the main thread, where the front end's
+/// changes are made too, so two at once never leave the older one showing.
+pub fn set_window_open<R: Runtime>(app: &AppHandle<R>, open: bool) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || change_window_menus(&handle, |window| window.open = open));
+}
+
+fn change_window_menus<R: Runtime>(app: &AppHandle<R>, change: impl FnOnce(&mut WindowMenus)) {
     let Some(menus) = app.try_state::<Menus<R>>() else {
         return;
     };
+    // The lock isn't held while the items change, which waits on the main thread, whose handlers take it.
+    let (state, open) = {
+        let mut window = menus.window.lock().expect("the menus' lock isn't poisoned");
+        change(&mut window);
+        (window.shown(), window.open)
+    };
+    let _ = menus.close_window.set_enabled(open);
+    let _ = menus.select_all.set_enabled(state.document_open);
     let _ = menus.reveal.set_enabled(state.document_open);
     let _ = menus.close_tab.set_enabled(state.document_open);
     let _ = menus.close_folder.set_enabled(state.folder_open);
@@ -597,6 +644,11 @@ pub fn handle<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
                 app.exit(0);
             }
         }
+        CLOSE_WINDOW => {
+            if let Some(window) = app.get_webview_window(crate::MAIN_WINDOW) {
+                let _ = window.close();
+            }
+        }
         // These take the session's lock, and clearing writes the session file, so they're done off the main thread.
         CLEAR_RECENT => {
             let app = app.clone();
@@ -606,6 +658,7 @@ pub fn handle<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
             let app = app.clone();
             tauri::async_runtime::spawn_blocking(move || {
                 if let Some(path) = crate::commands::recent_path(&app, list, index) {
+                    crate::show_main_window(&app);
                     let _ = app.emit_to(crate::MAIN_WINDOW, crate::events::OPEN_PATHS, vec![path]);
                 }
             });
@@ -625,6 +678,10 @@ pub fn handle<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
             });
         }
         id => {
+            // The dialogs belong to the window, so it comes back first if it's closed (APP-8.4).
+            if id == OPEN_FILE || id == OPEN_FOLDER {
+                crate::show_main_window(app);
+            }
             let _ = app.emit_to(crate::MAIN_WINDOW, crate::events::MENU, id);
         }
     }
@@ -660,6 +717,20 @@ mod tests {
         assert_eq!(width_id(Width::Share80), "width-80");
         assert_eq!(theme_id(Theme::System), "theme-system");
         assert_eq!(theme_id(Theme::Dark), "theme-dark");
+    }
+
+    #[test]
+    fn app_8_4_with_the_window_closed_the_menus_are_as_if_nothing_is_open() {
+        let state = MenuState {
+            document_open: true,
+            folder_open: true,
+            several_tabs: true,
+            closed_tabs: true,
+            can_go_back: true,
+            can_go_forward: true,
+        };
+        assert_eq!(WindowMenus { state, open: true }.shown(), state);
+        assert_eq!(WindowMenus { state, open: false }.shown(), MenuState::default());
     }
 
     #[test]

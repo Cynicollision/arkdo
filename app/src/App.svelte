@@ -8,6 +8,7 @@
     import DropOverlay from './lib/DropOverlay.svelte';
     import Home from './lib/Home.svelte';
     import {
+        closeWindow,
         finishClosing,
         getRecents,
         getSession,
@@ -20,6 +21,7 @@
         onMenu,
         onOpenPaths,
         onRecentsChanged,
+        onWindowClosed,
         pickDocuments,
         pickFolder,
         removeRecent,
@@ -123,7 +125,12 @@
                 void windowState.reveal();
                 return;
             case 'close-tab':
-                windowState.closeTab();
+                // On the Mac, ⌘W with no tab open closes the window, as it does in Mac apps (TAB-4.1).
+                if (isMac() && !windowState.active) void closeWindow().catch(() => undefined);
+                else windowState.closeTab();
+                return;
+            case 'close-window':
+                void closeWindow().catch(() => undefined);
                 return;
             case 'next-tab':
                 windowState.cycle(1);
@@ -528,6 +535,8 @@
                     .finally(() => finishClosing())
                     .catch(() => undefined);
             }),
+            // Closed on the Mac, the window is only hidden (APP-8.4), so it goes on as it was.
+            onWindowClosed(() => void windowState.saveSession()),
         ])
             .then(async (unlisten) => {
                 stops = unlisten;

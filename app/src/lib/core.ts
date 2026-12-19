@@ -87,6 +87,16 @@ export function onClosing(handler: () => void): Promise<UnlistenFn> {
     return listen('closing', () => handler());
 }
 
+/** The window closed and the app stays running, on the Mac: the session is saved (APP-8.4). */
+export function onWindowClosed(handler: () => void): Promise<UnlistenFn> {
+    return listen('window-closed', () => handler());
+}
+
+/** Closes the window, as its close button does (APP-3.4). */
+export function closeWindow(): Promise<void> {
+    return invoke('close_window');
+}
+
 /** The session is saved as the window closes: the window closes, or the app quits. */
 export function finishClosing(): Promise<void> {
     return invoke('finish_closing');
@@ -315,6 +325,7 @@ export type MenuItem =
     | 'open-file'
     | 'open-folder'
     | 'close-folder'
+    | 'close-window'
     | 'reveal'
     | 'zoom-in'
     | 'zoom-out'
