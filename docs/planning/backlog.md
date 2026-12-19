@@ -41,6 +41,7 @@ Nothing here now.
 
 ## Parked
 
+- **Try the window's place and scales on other screens** (APP-1.4, APP-1.6, `window_place.rs`), then mark both `Implemented` and drop their known gap. On Windows at 100% and 150%: the window comes back the same moved, resized and maximized, and text and icons are sharp, also when it's moved between screens of different scales. On the Mac with an external screen: it's sharp there, comes back there, and opens on the built-in screen once the external one is unplugged, also when it was closed maximized there. **Revisit when** v0.3.0 is released. (M03 T6; owner, 2026-12-19)
 - **Respect `.gitignore` in the tree**, as a setting, for folders slowed or cluttered by generated output. The `ignore` crate already supports it (TREE-1.3, FILE-5). **Revisit when** a folder the owner opens is slowed or cluttered by ignored files. (owner, 2026-11-29)
 - **One window per folder**, for reading several folders at once: a new window from **File → New Window**, and a document opened from outside going to the window whose folder holds it (FILE-4.1, M01 decision 10). **Revisit when** the owner misses it in daily reading (M03), or when planning after version 1. (planning, 2026-11-29)
 - **Code signing for Windows**, to remove SmartScreen's warning (APP-7.5), through Microsoft's cloud signing service at about $10 a month. **Revisit when** people other than the owner start using Arkdo. (planning, 2026-11-29)
