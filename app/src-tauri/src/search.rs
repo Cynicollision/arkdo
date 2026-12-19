@@ -254,6 +254,9 @@ struct Passage {
     unseen: Vec<Range<usize>>,
     /// The reader sees none of it: an address, an image's alt text or a diagram's source.
     hidden: bool,
+    /// It isn't written where it's noted, as a tag's attribute or an address that's defined elsewhere, so all of it is
+    /// at one place in the file: its link's, image's or tag's.
+    pinned: bool,
     /// Its line breaks are its own, as in code, so a match is shown with its line alone.
     lines: bool,
 }
@@ -268,7 +271,7 @@ impl Passage {
     fn source_offset(&self, at: usize) -> usize {
         let piece = self.pieces.partition_point(|(start, _)| *start <= at);
         let (start, offset) = self.pieces[piece.saturating_sub(1)];
-        offset + (at - start)
+        if self.pinned { offset } else { offset + (at - start) }
     }
 
     /// The match at `range`, with the text around it.
@@ -316,11 +319,11 @@ fn words_before(text: &str) -> String {
             } else {
                 word
             };
-            return format!("…{}", on_one_line(&words[from..], BEFORE));
+            return format!("…{}", on_one_line(&words[from..], usize::MAX));
         }
         kept = at;
     }
-    on_one_line(text.trim_start(), BEFORE)
+    on_one_line(text.trim_start(), usize::MAX)
 }
 
 /// The first `most` characters of `text` with each run of spaces and line breaks as one space, and a dot between cells.
@@ -409,8 +412,8 @@ struct Reading {
 enum Html {
     #[default]
     Text,
-    /// In a tag, with what's read of it so far.
-    Tag(String),
+    /// In a tag, with where it starts in the file and what's read of it so far.
+    Tag(usize, String),
     Comment(String),
     /// In a script or a style, which the renderer removes, until the tag that ends it.
     Removed(String),
@@ -443,6 +446,7 @@ impl Reading {
         }
         let mut passage = Passage {
             hidden: true,
+            pinned: true,
             ..Passage::default()
         };
         passage.push(text, offset);
@@ -535,16 +539,16 @@ impl Reading {
             match &mut self.html {
                 Html::Text if character == '<' => {
                     self.html_text(&html[text_from..at], offset + text_from);
-                    self.html = Html::Tag(String::new());
+                    self.html = Html::Tag(offset + at, String::new());
                 }
                 Html::Text => {}
-                Html::Tag(tag) if character == '>' => {
-                    let tag = std::mem::take(tag);
+                Html::Tag(start, tag) if character == '>' => {
+                    let (start, tag) = (*start, std::mem::take(tag));
                     self.html = Html::Text;
-                    self.tag(&tag, offset + at);
+                    self.tag(&tag, start);
                     text_from = at + 1;
                 }
-                Html::Tag(tag) => {
+                Html::Tag(_, tag) => {
                     tag.push(character);
                     if tag == "!--" {
                         self.html = Html::Comment(String::new());
@@ -788,6 +792,21 @@ mod tests {
         assert_eq!(lines(source, "pic.png"), [-3]);
         assert_eq!(lines("[a][b]\n\n[b]: x/manual.md", "manual"), [-1]);
         assert_eq!(lines(r#"<img src="manual.png" alt="The manual">"#, "manual"), [-1, -1]);
+        // What isn't written where it's found has the line of its link or tag, however long it is.
+        assert_eq!(
+            lines(
+                "x\n\n<img src=\"pic.png\"\nalt=\"A drawing of the manual\">\n\nAfter, the manual\n\nEnd",
+                "manual"
+            ),
+            [-3, 6]
+        );
+        assert_eq!(
+            lines(
+                "[a][b]\n\nOne\n\nTwo\n\n[b]: https://example.com/a/long/way/to/manual.md",
+                "manual"
+            ),
+            [-1]
+        );
         // An address that's its own text is found once, as text.
         assert_eq!(
             lines("<https://example.com> https://example.org", "https://example"),
@@ -829,6 +848,14 @@ mod tests {
         assert_eq!(
             only("```\none\n  two three\nfour\n```", "three"),
             parts("two ", "three", "")
+        );
+        assert_eq!(
+            only(
+                "| a | b | c | d | e | f |\n|---|---|---|---|---|---|\n| 2026-01-01 | 100 | 200 | 300 | 400 | needle |",
+                "needle"
+            )
+            .0,
+            "2026-01-01 · 100 · 200 · 300 · 400 · "
         );
         // A long one starts a few words before the match, at the start of a word.
         let long = only(

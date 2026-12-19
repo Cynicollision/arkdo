@@ -266,7 +266,7 @@ mod commands {
                     }
                     let watchers = std::mem::take(&mut *lock(&app));
                     drop(watchers);
-                    stop_searches(&app, None);
+                    stop_searches(&app);
                     // The page before the reload may have left drawings unanswered, numbered as the new page will
                     // number its own, so it draws in a new window.
                     diagrams::close(&app);
@@ -851,7 +851,8 @@ mod commands {
             .expect("the folder's lock isn't poisoned")
     }
 
-    /// The searches running, by the number the front end gave each, and what stops each one.
+    /// The searches running, by the number the front end gave each, and what stops each one. One stopped before it
+    /// started is here too, since commands can run out of order.
     #[derive(Default)]
     pub struct Searches(pub Mutex<HashMap<u64, Arc<AtomicBool>>>);
 
@@ -877,8 +878,7 @@ mod commands {
         query: search::Query,
         changed: bool,
     ) -> Result<(), String> {
-        let stop = Arc::new(AtomicBool::new(false));
-        search_lock(&app).insert(id, stop.clone());
+        let stop = search_lock(&app).entry(id).or_default().clone();
         let handle = app.clone();
         let searched = tauri::async_runtime::spawn_blocking(move || {
             let matcher = Matcher::new(&query)?;
@@ -915,15 +915,12 @@ mod commands {
     /// **Stop** (SRCH-2.6), or another search taking this one's place.
     #[tauri::command]
     pub fn stop_search<R: Runtime>(app: AppHandle<R>, id: u64) {
-        stop_searches(&app, Some(id));
+        search_lock(&app).entry(id).or_default().store(true, Ordering::Relaxed);
     }
 
-    /// Stops the search numbered `id`, or every one for none.
-    fn stop_searches<R: Runtime>(app: &AppHandle<R>, id: Option<u64>) {
-        for (_, stop) in search_lock(app)
-            .iter()
-            .filter(|(running, _)| id.is_none_or(|id| id == **running))
-        {
+    /// Stops every search, as the window is reloaded.
+    fn stop_searches<R: Runtime>(app: &AppHandle<R>) {
+        for stop in search_lock(app).values() {
             stop.store(true, Ordering::Relaxed);
         }
     }

@@ -754,6 +754,13 @@ fn srch_2_6_searches_run_beside_each_other_and_say_how_they_ended() {
         json!({ "id": 3, "paths": [], "query": empty, "changed": false }),
     );
     assert!(refused.is_err());
-    // Stopping one that has ended, or never ran, does nothing.
+    // Stopping one that has ended does nothing, and one can be stopped before it starts.
     core.ok::<()>("stop_search", json!({ "id": 1 }));
+    core.ok::<()>("stop_search", json!({ "id": 4 }));
+    core.ok::<()>(
+        "search_documents",
+        json!({ "id": 4, "paths": paths, "query": query, "changed": false }),
+    );
+    let end = searches.recv_timeout(LIMIT).expect("its end");
+    assert_eq!((&end["id"], &end["end"]), (&json!(4), &json!("stopped")));
 }
