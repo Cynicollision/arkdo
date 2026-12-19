@@ -17,7 +17,7 @@ The Preferences window and the settings it gathers. Each setting's behavior is s
 | PREF-2.1 | **Reopen last session at startup**: on (the default) or off (HOME-3.2, HOME-1.5). | Implemented |
 | PREF-2.2 | **Document width**: **Full**, or **Document** at 50% to 90% (VIEW-2.2). | Implemented |
 | PREF-2.3 | **Theme**: **System** (the default), **Light** or **Dark** (APP-1.3). | Implemented |
-| PREF-2.4 | **Document font**: **Sans-serif** (the default) or **Serif** (VIEW-2.1). | Planned |
+| PREF-2.4 | **Document font**: **Sans-serif** (the default) or **Serif**, for body text and headings (VIEW-2.1). | Planned |
 | PREF-2.5 | **Web images**: **Ask** (the default), **Always load** or **Never load** (VIEW-4). | Implemented |
 | PREF-2.6 | **Check for updates automatically**: on (the default) or off (APP-7.4). | Planned |
 
