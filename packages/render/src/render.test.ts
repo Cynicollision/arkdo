@@ -77,6 +77,13 @@ describe('render', () => {
         for (const other of ['50%', '0', '1px; color: red']) expect(await style(other), other).toBeUndefined();
     });
 
+    test('VIEW-1.8 an image on its own in HTML is a paragraph, and one inside other HTML is not', async () => {
+        expect((await render('<img src="a.png">\n<img src="b.png">')).html).toBe(
+            '<p data-line="1"><img src="a.png"></p>\n<p data-line="2"><img src="b.png"></p>',
+        );
+        expect((await render('<div><img src="a.png"></div>')).html).toBe('<div data-line="1"><img src="a.png"></div>');
+    });
+
     test("VIEW-1.8 <mark> and a list's type are kept", async () => {
         expect((await render('<mark>a</mark>')).html).toContain('<mark>a</mark>');
         expect((await render('<ol type="A"><li>a</li></ol>')).html).toContain('<ol type="A"');

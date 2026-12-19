@@ -11,10 +11,10 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 | VIEW-1.3 | Headings shall get the same anchor IDs GitHub gives them, so `#heading` links written for GitHub work. | Implemented |
 | VIEW-1.4 | Fenced code blocks shall be highlighted by their language in the current theme, plain when the language is unknown or missing, with a **Copy** button that copies the code. | Implemented |
 | VIEW-1.5 | Math shall render as GitHub renders it: inline `$…$` and `` $`…`$ ``, display `$$…$$`, and ```` ```math ```` blocks. An expression that fails to render shows its source, marked as an error. | Implemented |
-| VIEW-1.6 | YAML front matter shall show as a table at the top of the document, as GitHub shows it. Front matter that isn't valid YAML shows as a code block. | Partial |
+| VIEW-1.6 | YAML front matter shall show as a table at the top of the document, with a row per key, as GitHub shows it. Front matter that isn't valid YAML shows as a code block. | Implemented |
 | VIEW-1.7 | Emoji shortcodes (`:tada:`) shall render as emoji, as on GitHub. | Implemented |
-| VIEW-1.8 | HTML in a document shall render as GitHub allows it: `<details>` and `<summary>`, `<kbd>`, `<sup>`, `<sub>`, `<br>`, `<img>` with `width`, `height` and `align`, and the rest of GitHub's allowed set. Everything else is removed, and nothing can run (APP-5.3). | Implemented |
-| VIEW-1.9 | A set of test documents covering VIEW-1 and DIAG shall have their expected rendering checked in, each checked by eye against GitHub's rendering when it's written. A difference from GitHub is fixed, or listed under Known gaps when it's kept on purpose. GitHub is the reference for what's standard, not something the tests depend on: they never fetch from GitHub or store its HTML (owner, 2026-11-29). | Partial |
+| VIEW-1.8 | HTML in a document shall render as GitHub allows it: `<details>` and `<summary>`, `<kbd>`, `<sup>`, `<sub>`, `<br>`, `<img>` with `width`, `height` and `align`, and the rest of GitHub's allowed set. Its classes are removed, so it can't make an alert, math or a diagram. Everything else is removed, and nothing can run (APP-5.3). | Implemented |
+| VIEW-1.9 | A set of test documents covering VIEW-1 and DIAG shall have their expected rendering checked in, each checked by eye against GitHub's rendering when it's written. A difference from GitHub is fixed, or listed under Known gaps when it's kept on purpose. GitHub is the reference for what's standard, not something the tests depend on: they never fetch from GitHub or store its HTML (owner, 2026-11-29). | Implemented |
 
 ## VIEW-2 It's comfortable to read
 
@@ -83,7 +83,6 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 - **A web image at an `http:` address loads over `https:`**, since the Content Security Policy lets only `https:` images in (VIEW-4.6). An image from a server without `https:` stays broken. GitHub shows it, through its own image proxy.
 - **A link or image on another computer** (`//server/a.md`, `file://server/a.png`) goes nowhere, unless the document is on that same share, so a document can't make the app reach the network (APP-5.2).
 - **A drive letter mapped to a share** counts as this computer, so a document's link or image there is followed like any other. The share is already connected, so no other computer is reached for it (APP-5.2).
-- **Some front matter values differ from GitHub's**: `.inf` and `.nan` show as `null`, `1.0` as `1`, and keys that look like whole numbers come first, in numeric order (VIEW-1.6).
 - **A save that pauses partway**, with nothing written for as long as the file takes to read, is shown half-written until the next change. A file that changes while it's read is read again (VIEW-5.5), but a pause can't be told from a finished save.
 - **Other encodings are guessed only so far** (VIEW-7.2). UTF-32 with a byte-order mark, and UTF-16 without one whose text is mostly ASCII, are decoded as such; anything else not UTF-8, such as Windows-1252, is decoded as UTF-8 with what isn't valid replaced. Each shows the bar.
 - **Differences from GitHub, kept on purpose** (VIEW-1.9):
@@ -96,9 +95,16 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
   - An image at a protocol-relative address (`//example.com/a.png`) is a web image (VIEW-4). GitHub drops it.
   - GitHub's own emoji that aren't Unicode (`:octocat:`, `:shipit:`) stay as their shortcodes.
   - Front matter that isn't valid YAML shows as code, without GitHub's error message above it.
-  - Math is drawn by KaTeX, where GitHub uses MathJax. The few commands only MathJax knows show as errors, and the spacing differs slightly.
+  - Front matter's values show as they're written. GitHub does that for most, such as `1.0` and dates, but shows `.inf` as `Infinity`, `.nan` as `NaN`, `0x1F` as `31` and `yes` as `true`.
+  - Math is drawn by KaTeX, where GitHub uses MathJax. The few commands only MathJax knows show as errors, it's slightly larger, and the spacing differs slightly.
+  - Math that fails shows its source in red, with the reason when it's hovered. GitHub puts the reason in a box above the source.
+  - Math is read before Markdown's escapes and links. GitHub shows `\,` in `$$…$$` as a comma, and makes a web address in `$…$` a link rather than math.
   - Code is highlighted with VS Code's grammars, where GitHub uses its own. A language either one doesn't know is plain, and the colors of some tokens differ.
   - Comments in code are the darker grey of github.com's own pages, `#59636e`, rather than the editor theme's `#6e7781`, which is under WCAG AA on a code block (APP-9.1).
+  - A code block's **Copy** button shows while the block is hovered or the button is focused. GitHub's always shows.
+  - A diagram has one button, to expand it (DIAG-4.1), shown on hover, where GitHub's has buttons to pan and zoom it in place. A diagram's error shows without GitHub's heading and its link to help.
+  - A missing image, or a web image held back, is a labelled placeholder (VIEW-3.6, VIEW-4.2), rather than the browser's broken image.
+  - A web address inside HTML that's shown as text, such as an `<iframe>`'s, isn't a link.
 
 ## Open questions
 
