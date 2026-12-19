@@ -2,7 +2,7 @@ import { clearMocks } from '@tauri-apps/api/mocks';
 import { afterEach, expect, test } from 'vitest';
 import { cleanup, render } from 'vitest-browser-svelte';
 import App from './App.svelte';
-import { fakeContextMenus, installFakeCore, type FakeCoreOptions } from './fake/fake-core.ts';
+import { fakeContextMenus, fakeWindowCloses, installFakeCore, type FakeCoreOptions } from './fake/fake-core.ts';
 import { isMac } from './lib/shortcuts.ts';
 
 // The app stops listening to the core as it's unmounted, so it goes before the fake core does.
@@ -92,4 +92,27 @@ test.skipIf(isMac())('APP-3.5 Alt and F10 open the menu', async () => {
     window.dispatchEvent(new FocusEvent('blur'));
     key('keyup', 'Alt');
     expect(fakeContextMenus()).toHaveLength(2);
+});
+
+test.runIf(isMac())(
+    'TAB-4.1 APP-3.4 ⌘W closes the tab, then the window once no tab is open, and ⌘⇧W the window',
+    async () => {
+        const screen = await started({ startupPaths: [folder, path] });
+        await expect.element(screen.getByRole('heading', { name: 'Readme' })).toBeVisible();
+        key('keydown', 'w', { metaKey: true, shiftKey: true });
+        await expect.poll(fakeWindowCloses).toBe(1);
+        key('keydown', 'w', { metaKey: true });
+        await expect.element(screen.getByRole('heading', { name: 'Readme' })).not.toBeInTheDocument();
+        expect(fakeWindowCloses()).toBe(1);
+        // The folder is still open, with no tab.
+        key('keydown', 'w', { metaKey: true });
+        await expect.poll(fakeWindowCloses).toBe(2);
+    },
+);
+
+test.skipIf(isMac())('TAB-4.1 Ctrl+W with no tab open leaves the window open', async () => {
+    await started({ startupPaths: [] });
+    key('keydown', 'w', { ctrlKey: true });
+    await new Promise((done) => setTimeout(done, 100));
+    expect(fakeWindowCloses()).toBe(0);
 });

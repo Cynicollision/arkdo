@@ -10,6 +10,7 @@ import {
     fakeFolderSession,
     fakeOpenFolder,
     fakeSession,
+    hideFakeWindow,
     fakeStarted,
     fakeWatched,
     installFakeCore,
@@ -177,6 +178,22 @@ test('APP-4.5 closing the window saves what changed just before', async () => {
     await closeFakeWindow();
     await expect.poll(fakeClosed).toBe(true);
     expect(fakeSession()).toMatchObject({ endedEmpty: true });
+});
+
+test('APP-8.4 closing the window on the Mac saves the session, and the window goes on as it was', async () => {
+    const screen = await started({ startupPaths: ['C:\\loose.md'] });
+    await expect.element(screen.getByRole('heading', { name: 'Loose' })).toBeVisible();
+    await hideFakeWindow();
+    // Sooner than the next save, which comes every second.
+    await expect.poll(() => fakeSession().session?.tabs.length, { timeout: 500 }).toBe(1);
+    expect(fakeClosed()).toBe(false);
+    // Changes are still saved as they come once it's back, and it can be closed again.
+    await chooseFakeMenuItem('close-tab');
+    await expect.poll(() => fakeSession().endedEmpty, { timeout: 3000 }).toBe(true);
+    await chooseFakeMenuItem('reopen-tab');
+    await expect.element(screen.getByRole('heading', { name: 'Loose' })).toBeVisible();
+    await hideFakeWindow();
+    await expect.poll(() => fakeSession().endedEmpty, { timeout: 500 }).toBe(false);
 });
 
 test('HOME-3.4 a document opened with a folder stays in front of the folder’s own tabs', async () => {

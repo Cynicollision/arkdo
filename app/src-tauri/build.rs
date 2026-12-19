@@ -14,6 +14,7 @@ fn main() {
         "get_session",
         "save_session",
         "folder_session",
+        "close_window",
         "finish_closing",
         "get_recents",
         "note_recent_files",

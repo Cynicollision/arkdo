@@ -34,6 +34,7 @@ const SHORTCUTS: readonly Shortcut[] = [
     { key: 'a', action: 'select-all' },
     // The tabs (TAB-4).
     { key: 'w', action: 'close-tab' },
+    { key: 'w', shift: true, mac: true, action: 'close-window' },
     // On the Mac, ⌘Tab is the system's: Next Tab and Previous Tab are ⌃Tab and ⌃⇧Tab, and ⌘⇧] and ⌘⇧[ (APP-3.4).
     { key: 'tab', mac: false, action: 'next-tab' },
     { key: 'tab', shift: true, mac: false, action: 'previous-tab' },

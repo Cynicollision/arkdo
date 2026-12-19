@@ -6,6 +6,8 @@
 mod diagrams;
 mod document;
 mod folder;
+#[cfg(target_os = "macos")]
+mod full_screen;
 mod links;
 mod menu;
 mod paths;
@@ -60,6 +62,9 @@ pub mod events {
     /// The window is closing, or the app quitting: the front end saves the session, then calls `finish_closing`
     /// (APP-4.5). It has no payload.
     pub const CLOSING: &str = "closing";
+    /// The window closed and the app stays running, on the Mac (APP-8.4): the front end saves the session. It has no
+    /// payload.
+    pub const WINDOW_CLOSED: &str = "window-closed";
     /// The recent folders or files changed (HOME-2). It has no payload: the front end asks for them again.
     pub const RECENTS_CHANGED: &str = "recents-changed";
     /// To the diagrams window: a diagram to draw (DIAG-1.8). Its payload is [`crate::diagrams::Draw`].
@@ -102,6 +107,16 @@ mod commands {
     /// Whether the window is closing, and if so whether the app is quitting (**Exit**) or only the window closing.
     #[derive(Default)]
     pub struct Closing(pub Mutex<Option<bool>>);
+
+    /// Whether the window is closed while the app stays running, on the Mac (APP-8.4).
+    #[derive(Default)]
+    pub struct WindowClosed(pub Mutex<bool>);
+
+    /// Closes the window, as its close button does (APP-3.4).
+    #[tauri::command]
+    pub fn close_window<R: Runtime>(window: WebviewWindow<R>) -> Result<(), String> {
+        window.close().map_err(|error| error.to_string())
+    }
 
     /// The front end has saved the session as the window closes: the app quits, or the window closes.
     #[tauri::command]
@@ -987,12 +1002,17 @@ pub fn run() {
             menu::install(app.handle(), &settings)?;
             commands::recents_changed(app.handle());
             open_main_window(app, &settings)?;
+            #[cfg(target_os = "macos")]
+            if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+                let app = app.handle().clone();
+                full_screen::on_left(&window, move || hide_if_closed(&app))?;
+            }
             Ok(())
         })
         .on_menu_event(menu::handle)
         .on_window_event(|window, event| match event {
             tauri::WindowEvent::CloseRequested { api, .. }
-                if window.label() == "main" && ask_to_close(window.app_handle(), false) =>
+                if window.label() == MAIN_WINDOW && close_requested(window.app_handle()) =>
             {
                 api.prevent_close();
             }
@@ -1011,8 +1031,19 @@ pub fn run() {
             }
             _ => {}
         })
-        .run(tauri::generate_context!())
-        .expect("failed to run Arkdo");
+        .build(tauri::generate_context!())
+        .expect("failed to run Arkdo")
+        .run(|_app, _event| {
+            // Clicking Arkdo in the Dock, or opening it again in Finder, brings a closed or minimized window back.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen {
+                has_visible_windows: false,
+                ..
+            } = _event
+            {
+                show_main_window(_app);
+            }
+        });
 }
 
 /// The core's state and commands, on any runtime, so the commands can be tested as the window calls them.
@@ -1025,6 +1056,7 @@ fn with_commands<R: tauri::Runtime>(builder: tauri::Builder<R>, startup: Vec<std
         .manage(commands::Watchers::default())
         .manage(commands::OpenFolder::default())
         .manage(commands::Closing::default())
+        .manage(commands::WindowClosed::default())
         .manage(diagrams::Diagrams::default())
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
@@ -1039,6 +1071,7 @@ fn with_commands<R: tauri::Runtime>(builder: tauri::Builder<R>, startup: Vec<std
             commands::get_session,
             commands::save_session,
             commands::folder_session,
+            commands::close_window,
             commands::finish_closing,
             commands::get_recents,
             commands::note_recent_files,
@@ -1074,12 +1107,77 @@ fn manage_stores<R: tauri::Runtime>(app: &tauri::AppHandle<R>, config_dir: &std:
     settings
 }
 
+/// Whether the app stays running once its window closes, as Mac apps do (APP-8.4).
+const STAYS_RUNNING: bool = cfg!(target_os = "macos");
+
+/// The window was asked to close. Says whether it's kept: on the Mac it's only hidden, and the app stays running, and
+/// elsewhere it's kept until the session is saved.
+fn close_requested<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> bool {
+    if STAYS_RUNNING {
+        hide_main_window(app);
+        true
+    } else {
+        ask_to_close(app, false)
+    }
+}
+
+/// Closes the window with the app still running (APP-8.4). It's hidden rather than destroyed, so it comes back as it
+/// was: its size and place, its history and its closed tabs. Its page keeps running, and saves the session now.
+fn hide_main_window<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    use tauri::Emitter;
+    let Some(window) = app.get_webview_window(MAIN_WINDOW) else {
+        return;
+    };
+    *window_closed(app) = true;
+    let _ = app.emit_to(MAIN_WINDOW, events::WINDOW_CLOSED, ());
+    menu::set_window_open(app, false);
+    if window.is_fullscreen().unwrap_or(false) {
+        // Hidden in full screen, a window would leave its empty space on show, so it's hidden once it has left
+        // (`hide_if_closed`).
+        let _ = window.set_fullscreen(false);
+    } else {
+        hide_if_closed(app);
+    }
+}
+
+/// Hides the window if it's closed, unless it was brought back meanwhile.
+fn hide_if_closed<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    let closed = window_closed(app);
+    if *closed && let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+        let _ = window.hide();
+    }
+}
+
+/// Brings the window to the front, back from being closed (APP-8.4) or minimized.
+pub(crate) fn show_main_window<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    let Some(window) = app.get_webview_window(MAIN_WINDOW) else {
+        return;
+    };
+    {
+        let mut closed = window_closed(app);
+        *closed = false;
+        let _ = window.unminimize();
+        let _ = window.show();
+    }
+    let _ = window.set_focus();
+    menu::set_window_open(app, true);
+}
+
+fn window_closed<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> std::sync::MutexGuard<'_, bool> {
+    app.state::<commands::WindowClosed>()
+        .inner()
+        .0
+        .lock()
+        .expect("the closed window's lock isn't poisoned")
+}
+
 /// How long the front end has to save the session as the window closes, before it closes anyway.
 const CLOSING_WAIT: std::time::Duration = std::time::Duration::from_secs(1);
 
-/// The window is to close, or the app to quit (**Exit**). The first time, the front end is asked to save the session
-/// first (APP-4.5) and the window stays open until it's done, or until [`CLOSING_WAIT`] has passed, so a front end
-/// that's stuck can't keep it open. Says whether the window was kept open; asked again meanwhile, it isn't.
+/// The window is to close, where that quits, or the app to quit (**Exit**). The first time, the front end is asked to
+/// save the session first (APP-4.5) and the window stays open until it's done, or until [`CLOSING_WAIT`] has passed,
+/// so a front end that's stuck can't keep it open. Says whether the window was kept open; asked again meanwhile, it
+/// isn't.
 pub(crate) fn ask_to_close<R: tauri::Runtime>(app: &tauri::AppHandle<R>, quit: bool) -> bool {
     use tauri::Emitter;
     let Some(closing) = app.try_state::<commands::Closing>() else {
@@ -1124,11 +1222,7 @@ fn forward_paths(app: &tauri::AppHandle, args: Vec<String>, current_dir: String)
     use tauri::Emitter;
     let paths = paths::command_line_paths(args.into_iter().map(Into::into), std::path::Path::new(&current_dir));
     app.state::<shares::Shares>().note(paths.iter().map(PathBuf::as_path));
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
-    }
+    show_main_window(app);
     if paths.is_empty() {
         return;
     }
