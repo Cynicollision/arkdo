@@ -1,5 +1,5 @@
 /**
- * The interface's icons: GitHub's Octicons at 16 px, drawn in `currentColor` (M01-design.md). Octicons are
+ * The interface's icons: GitHub's Octicons at 16 px, drawn in `currentColor` (02-architecture.md). Octicons are
  * © GitHub Inc. under the MIT licence (CREDITS.md). From @primer/octicons 19.43.0.
  */
 export const icons = {

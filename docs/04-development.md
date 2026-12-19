@@ -84,7 +84,7 @@ The folders are in [02-architecture.md](02-architecture.md), Repository layout. 
 | `app/src-tauri/tauri.macos.conf.json`, `Info.plist` | What the Mac adds to it: bundling, the document types and signing, and what a Markdown file is for a Mac where no other app says |
 | `app/src-tauri/capabilities/` | Which commands the window may call |
 | `app/src-tauri/icons/` | The app's icons, made from `icon.svg` with `npx tauri icon src-tauri/icons/icon.svg` (run in `app/`). It also writes Android, iOS and Windows Store icons, which aren't kept: keep only the files `bundle.icon` in `tauri.conf.json` lists |
-| `app/src/theme.css` | The design tokens: colors for light and dark, fonts and sizes ([M01-design.md](planning/milestones/M01-design.md)) |
+| `app/src/theme.css` | The design tokens: colors for light and dark, fonts and sizes ([02-architecture.md](02-architecture.md), How the window looks) |
 | `app/diagram.html` | The page Mermaid draws diagrams in, in a hidden window of its own (`diagrams.rs`): the app's second page, which `app/vite.config.ts` builds beside `index.html` |
 | `packages/render/src/document.css` | How a rendered document looks, using the design tokens, with KaTeX's styles |
 | `packages/render/vite.ts` | `renderAliases`, which every Vite build that bundles the renderer uses, so it runs in a worker |

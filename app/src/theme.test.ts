@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from 'vitest';
 import './theme.css';
 
-// Every pairing of text and background the design uses (M01-design.md, Colors).
+// Every pairing of text and background the design uses (02-architecture.md, How the window looks).
 // A background with transparency is laid over the document's background first.
 const pairs: [text: string, background: string][] = [
     ['--ui-fg', '--ui-surface'],

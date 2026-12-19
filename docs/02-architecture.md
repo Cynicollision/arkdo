@@ -2,7 +2,7 @@
 
 Arkdo is a Tauri 2 desktop app. A small Rust core reads, scans, watches and searches files, and a Svelte 5 front end, running in the system's webview, draws the window and shows documents. Turning Markdown into HTML is the job of a framework-free package, `@arkdo/render`, so it can be tested on its own and reused by a later Android app.
 
-The repository, its checks and CI are built (M01 T1), and so are the renderer (T3), the window showing documents, live, in tabs (T4 to T6), and the open folder with its tree (T7a). The rest of this file is the intended design, which M01's tasks build. When code proves part of it wrong, fix this file in the same PR. Items marked **To confirm** are checked at the start of the task that needs them.
+This file describes the app as it's built. The little that's designed ahead names the milestone that builds it: search and the window's size and place (M03), and updates and the Windows installer (M04). When code proves part of this wrong, fix it in the same PR.
 
 ## Layers
 
@@ -73,6 +73,37 @@ Rendering runs off the main thread, in a Web Worker, so typing in the find bar o
 
 The worker renders one document at a time (`render-client.ts`), with a time limit of 10 seconds, so a render that never ends can't leave the document area blank or hold up the rest (APP-4.2). A render past its limit, or a worker that dies, fails that render, and the worker is ended; the next render starts a new one. A render that a newer one of the same document replaces is dropped while it waits, so quick saves never build a backlog; one already running finishes and its result is ignored, since ending its worker would lose the code languages it has loaded. **Render Anyway** renders in a second worker, with a limit of 2 minutes, so a large file never holds up another tab's render.
 
+## How the window looks
+
+From M01's design pass, which the owner approved in light and dark, and what changed in use since. The colors, fonts and sizes are tokens in `app/src/theme.css`, and each component's own styles hold the rest. What each part does is in the requirements.
+
+```
+┌───────────────────────────────────────────────────────────────┐
+│ ◆ file.md — folder — Arkdo                        ─   □   ✕  │ system title bar
+├──────────────┬────────────────────────────────────────────────┤
+│☰ folder   ⇳ ⋯│ 📌 roadmap.md  📌 01-vision.md                 │ pinned row (only with pins)
+│ ▾ docs       │ 02-architecture.md ×  README.md · docs        ▾│ tab row
+│   ▸ planning ├────────────────────────────────────────────────┤
+│   ▌02-arch…  │ bar (web images, deleted file …), when needed   │
+│   01-vision  │                                                 │
+│              │        the document, centered                   │
+│ sidebar      │                                                 │
+├──────────────┴────────────────────────────────────────────────┤
+│ C:\…\docs\02-architecture.md                            110%  │ status bar
+└───────────────────────────────────────────────────────────────┘
+```
+
+- **The window.** The title bar and every menu are the system's, and the app doesn't style them. A title bar of the app's own was rejected because it gives up Windows 11's Snap layouts (APP-1.4). A menu bar on Windows took a row for three menus, so a ☰ button opens one flat menu instead (APP-3.5). It starts the sidebar's header, or the status bar when there's no sidebar, and isn't in the tab row. The Mac has the system's menu bar and no ☰.
+- **Tabs** sit over the document only, since they belong to it and the sidebar to the folder. The active tab has the document's background and joins it below. Pinned tabs are chips with a pin and no ×, in a row that wraps rather than scrolls (TAB-2.4). The tab row has no **Back** and **Forward** buttons, which read as moving along the row. ‹ and › scroll it, and history is on the keys, the mouse, the trackpad and the Go menu.
+- **The sidebar's** active row is `--ui-selected` with an `--accent` bar at its left (TREE-3.1). One button in its header is **Collapse All** while a folder is open in the tree and **Expand All** when none is. Its foot shows only while a walk runs or after one stopped short (FILE-5).
+- **The document** is GitHub's typography and colors (VIEW-2.1), with h1 and h2 in `--font-display`, the one difference. Its column is a share of the area, 80% by default, and its text is never wider than 980 px at 100% zoom (VIEW-2.2): without that, 80% of a maximized 1920 px window runs to about 170 characters a line. A code block's Copy button and a diagram's expand button look alike, at the top right, and show on hover or focus. An image held back or missing is a dashed box with its alt text.
+- **Bars** sit between the tabs and the document, with an icon, a message and buttons, the first one primary. There are three kinds: inform (`--bar-info`: web images, too large to render), warn (`--bar-warn`: not UTF-8, deleted or moved) and failed (`--bar-danger`: can't be read). The drop overlay covers the document area inside a dashed `--accent` border (FILE-3.5).
+- **The status bar** shows the path, or a hovered link's address in its place, and the zoom when it isn't 100% (APP-2).
+- **Home** is one centered column, at most 600 px wide, with no sidebar or status bar, since nothing is open. A recent that's gone is dimmed with `--ui-muted`, never `--ui-faint`, so it still meets AA.
+- **Controls.** Icons are GitHub's Octicons at 16 px, in `currentColor`, matching the alerts in documents. Focus from the keyboard shows a 2 px `--focus` outline, hover a `--ui-hover` background, and what's clicked the hand cursor. One button in a group is primary at most (`--accent-emphasis`), the one that does the expected thing. Little animates, and nothing does under reduced motion (APP-9.3).
+- **Colors.** Each token is `light-dark(light, dark)`, following the system unless the root element's `data-theme` is set, which **View → Theme** does (APP-1.3): `--ui-*` for the window, `--accent*` for what's active and primary, `--doc-*`, `--alert-*` and `--code-*` for the document, in GitHub's colors, and `--bar-*`. `--ui-faint` is for icons and disabled controls only, never for text that has to be read. `theme.test.ts` checks every pairing of text and background against WCAG AA in both themes (APP-9.1), and **anything that pairs tokens in a new way adds the pair to it**.
+- **The icon** is the ark, a page carried in a blue hull, from `app/src-tauri/icons/icon.svg`.
+
 ## Watching and the tree
 
 - **Open folder** (`folder.rs`). `open_folder` starts one recursive watcher on the folder, then walks it on several threads, off the window's, sending what it finds every 100 ms as `folder-scan` events, so the tree fills in as it goes and the window stays responsive (FILE-5.1). The walk skips `.git`, `.claude` and `node_modules`, folders it can't read, and links and junctions, and keeps only `.md` and `.markdown` files. A folder that's missing or can't be read is refused before anything starts, and the window doesn't open it. It stops when **Stop** sets its flag, or after visiting 20,000 folders (FILE-5.4), and its last event says how it ended. The front end numbers each opening and closing, and every event carries the number, so a replaced folder's late events are dropped. The core keeps only the newest: an opening, closing or **Stop** numbered below the newest it has seen does nothing, since two can be on their way at once (two **Rescan**s, **Close Folder** during an opening). A reloaded window numbers from the start again, so `startup` closes the folder and the documents' watchers the window had before. It keeps the documents flat, by their names from the folder down, and makes the tree from them (`tree.ts`), so a folder shows only while a document is somewhere inside it (TREE-1.2). A batch from the walk can hold a document deleted since it was found, so while the walk goes on, the window keeps what the watcher reported gone and leaves it out of later batches unless it was reported added since. A path that isn't valid Unicode can't be sent to the window, so such a document is left out. Where the system refuses to watch the folder, it's walked again every 2 seconds on one thread instead, as the first walk is, and the documents found compared with those known (FILE-6.6). That starts only once the first walk has reached every folder, so never beside it or after a **Stop**, and ends if a walk reaches the folder limit; a folder that can't be read just then reports nothing rather than looking empty. A second watcher, on the folders above it like a document's, sees the folder itself deleted or put back (FILE-6.5): on Windows a folder being watched can't be deleted until its own watching stops. One that's put back is walked again. Opening another folder, or closing it, stops the walk and both watchers.
@@ -100,13 +131,13 @@ A document is untrusted input, since the app opens whatever is double-clicked.
 |---|---|---|
 | Settings | `settings.json` in the app config folder | PREF; applied live; versioned. Each file is written beside itself, flushed to the disk, then renamed into place (`storage::write`), so a crash or power cut leaves the old file or the new one. One that can't be read is moved to `settings.unreadable.json`, or `settings.unreadable-2.json` and on if that's taken, and never written over: if it can't be moved at startup, it's moved before the first write, which fails until it can be (PREF-3.1). Holds the zoom, and whether the sidebar shows and its width, too, which aren't in Preferences (VIEW-6.3, TREE-2.6) |
 | Recents and session | `session.json` | Versioned and written as the settings are, and one that can't be read is moved to `session.unreadable.json` (or `-2` and on) and never written over: if it can't be moved at startup, it's moved before the first write, which fails until it can be (HOME-3.6). The recent folders and files (HOME-2), with which **Open Recent** is made again whenever they change (`recents_changed`). The last session that wasn't empty, its folder, tabs in order with their pins and places, active tab and tree expansion, and whether the window was emptied since (HOME-3.2); the recent folders, each with its own session (HOME-3.4). A window opened for a document alone (`WindowState.alone`, HOME-3.3) sends nothing until a folder is opened in it, and keeps what it has in the page's `sessionStorage`, for **Reload Window** only. Otherwise the front end sends the session every second while it changes (`WindowState.saveSession`, APP-4.5), before a folder closes or is replaced, and as the window closes or **Exit** is chosen: the core holds the window open (`ask_to_close`) until the front end says it's saved, or a second has passed. On the Mac, closing only hides the window, so nothing waits (Platforms, Closing the window). A window left as it started sends nothing, and a folder's session isn't sent while the folder is still opening. A path counts as gone only when the drive or share it's on is there (`paths::is_missing`): otherwise `inspect_paths` says `unavailable` and `read_document` says it can't be read, so a session on a share that's offline comes back and isn't forgotten (HOME-3.2). Such a tab is watched once it can be read, and a folder brought back that can't be read stays open with its walk stopped. Each place is the document view's, which the core keeps without reading it, dropping one larger than 4 KB (`PLACE_LIMIT`); the view keeps only the first 200 characters of its block's text (`placeText`) |
-| Window size and place | `tauri-plugin-window-state` | |
+| Window size and place | `tauri-plugin-window-state` | Not built yet: M03 (APP-1.4) |
 
 The front end keeps the window's state (folder, tabs, tree) in one Svelte store per window. Nothing global assumes a single window, so one window per folder can be added later without a rewrite (M01, decision 10).
 
 ## Platforms
 
-| | Windows | Mac (M02) |
+| | Windows | Mac |
 |---|---|---|
 | File opened from Explorer or Finder | Path arrives as a command-line argument. A second launch is caught by `tauri-plugin-single-instance`, which hands its arguments to the running app: the core brings the window to the front and sends the paths as an `open-paths` event (`forward_paths`). The window's first `startup` call gets the paths the app started with; a later one, after **Reload Window**, gets none and says it's a reload (APP-4.4). `open-paths` events that arrive while the window starts wait until the session is back and the startup paths have opened (`openSent` in `App.svelte`). | Path arrives as an Apple Event, Tauri's `RunEvent::Opened`, as `file:` URLs (`paths::file_url_paths`), both at launch and while running, and goes the way a second launch's does (`open_paths` in `lib.rs`), which shows a closed window again. At launch it comes before the window is made, so it joins the startup paths. |
 | File associations | `bundle.fileAssociations`. The installer registers Arkdo for Open With. Windows itself asks the user to choose a default. | The same setting, in `tauri.macos.conf.json`, becomes `CFBundleDocumentTypes` in the bundle's `Info.plist`, for the type `net.daringfireball.markdown`, which `app/src-tauri/Info.plist` declares too. Its rank is `Alternate`, so Arkdo doesn't claim to be the default (APP-7.2); where none was ever chosen, macOS uses the app that last opened one. |
@@ -121,9 +152,9 @@ The front end keeps the window's state (folder, tabs, tree) in one Svelte store 
 [05-testing.md](05-testing.md) has the details. The outline:
 
 - **Renderer:** fixtures pair a Markdown file with its expected HTML, and are checked against what GitHub renders for the same file. They run under Vitest in Node, and the document view's behavior runs in Playwright's Chromium and WebKit.
-- **Rust core:** `cargo test` for decoding, the walk's pruning and limits, the watcher's event merging, and folder search.
+- **Rust core:** `cargo test` for decoding, the walk's pruning and limits, and the watcher's event merging.
 - **Front end:** component tests in a real browser, Chromium and WebKit, against the fake core that stands in for Tauri's commands and events (`@tauri-apps/api/mocks`). The same fake lets the front end run in a plain browser for quick previews.
-- **End to end:** a few smoke tests of the built Windows app over WebDriver (`tauri-driver`), such as opening a file and seeing a save show up.
+- **End to end:** none yet. Tests that drive the built app are a candidate for M04's hardening pass.
 
 ## Builds and releases
 

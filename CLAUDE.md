@@ -1,17 +1,17 @@
 # Arkdo
 
-A desktop Markdown viewer, and only a viewer: double-click a `.md` file and see it rendered as GitHub would, with Mermaid, live reload, tabs with pinning, and a tree of the open folder. It's a Tauri 2 app with a Rust core, a Svelte 5 front end, and a framework-free renderer package (`@arkdo/render`). Built on Windows first; the owner now reads mostly on the Mac, which M02 makes right. M01, the foundation, is closing: the window shows documents live in tabs, with a folder's tree, brings its session back, and has Home and the recents, and what the fresh-eyes reviews of each area found is being fixed (T10a to T10f) before M02 makes it right on the Mac and M03 makes it the owner's daily viewer.
+A desktop Markdown viewer, and only a viewer: double-click a `.md` file and see it rendered as GitHub would, with Mermaid, live reload, tabs with pinning, and a tree of the open folder. It's a Tauri 2 app with a Rust core, a Svelte 5 front end, and a framework-free renderer package (`@arkdo/render`). Built on Windows first; the owner now reads mostly on the Mac, where each feature is built and tried first, with Windows kept working. M01, the foundation, and M02, which made it right on the Mac, are released. The window shows documents live in tabs, with a folder's tree, brings its session back, and has Home and the recents. M03 makes it the owner's daily viewer, with search and preferences.
 
 Read the doc that fits the task before starting. The top-level docs are numbered in reading order:
 
 - [docs/01-vision.md](docs/01-vision.md): what Arkdo is and isn't, and the design principles every decision is checked against
-- [docs/02-architecture.md](docs/02-architecture.md): layers, repository layout, tech stack, how a document is shown and reloaded, watching, security, storage, platforms
+- [docs/02-architecture.md](docs/02-architecture.md): layers, repository layout, tech stack, how the window looks, how a document is shown and reloaded, watching, security, storage, platforms
 - [docs/03-conventions.md](docs/03-conventions.md): how code is written, beyond what the formatter and linters check
 - [docs/04-development.md](docs/04-development.md): setup, running the app and the front end, the checks, and gotchas
 - [docs/05-testing.md](docs/05-testing.md): what's tested where, the fake core, and how tests are named
 - [docs/06-releasing.md](docs/06-releasing.md): cutting a release, installing the Mac's app, and trying a bundle
 - [docs/requirements/](docs/requirements/README.md): requirements by domain, with stable IDs and each domain's open questions
-- [docs/planning/](docs/planning/roadmap.md): the roadmap (one line per milestone), the backlog, and one file per milestone in `milestones/`. The current one is [M01](docs/planning/milestones/M01-foundation.md), and how its window looks is in [M01-design.md](docs/planning/milestones/M01-design.md). [M02](docs/planning/milestones/M02-the-mac.md), the Mac, is next, then [M03](docs/planning/milestones/M03-daily-viewer.md), the daily viewer
+- [docs/planning/](docs/planning/roadmap.md): the roadmap (one line per milestone), the backlog, and one file per milestone in `milestones/`. The current one is [M03](docs/planning/milestones/M03-daily-viewer.md), the daily viewer. [M01](docs/planning/milestones/M01-foundation.md) and [M02](docs/planning/milestones/M02-mac-native.md) are closed
 - [CREDITS.md](CREDITS.md): everything third-party that ships, with its licence notices
 
 ## Workflow

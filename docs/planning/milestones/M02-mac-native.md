@@ -1,6 +1,6 @@
-# M02 — The Mac
+# M02 — Mac Native
 
-Status: planned. Release: v0.2.0, a tag with a release note and the Mac's app, unsigned, for the owner (decision 2).
+Status: released 2026-12-19 as v0.2.0, a tag with a release note and the Mac's app, unsigned, for the owner (decision 2).
 
 # Plan
 
@@ -61,20 +61,55 @@ From the replanning session of 2026-12-12 (owner). Each is cheap to change befor
   - *Changed while doing it:* The window is hidden rather than destroyed and opened again, so it comes back at once with its history, closed tabs, size and place, which a new window would lose; the cost is that it keeps its memory and its watching while it's closed (APP-8.4). The owner chose **Close Window** (⌘⇧W) in **File**, and ⌘W closing the window when no tab is open (TAB-4.1, 2026-12-18). Closing no longer goes through `ask_to_close` on the Mac, so nothing is left waiting to quit. Tauri says a window has left full screen as soon as it starts to, and one hidden then comes back, so `full_screen.rs` listens for the system's own notification, with `objc2` and `block2`, which Tauri brings already. Tried in a bundled app on the Mac: the Dock's reopening, a second launch, ⌘⇧W, ⌘W, ⌘O and ⌘Q, full screen, and a document changed while the window was closed. **T4 must call `show_main_window` for `RunEvent::Opened`, since a file opened from Finder may find the window closed.**
 - [x] **T4 — Finder, the bundle and the release.** FILE-1.1 and APP-8.1 on the Mac, APP-1.1 and APP-7.1 to APP-7.3 as far as the Mac's bundle goes, and decisions 2 and 3. Bundling on for the Mac (the `.app` and a `.dmg`), `.md` and `.markdown` as document types, files from Finder through `RunEvent::Opened` at launch and while running, the release workflow building the unsigned app on a version tag and attaching it to a GitHub Release, and `06-releasing.md`, linked from `CLAUDE.md`. *Done when:* a pre-release tag puts the `.dmg` on GitHub Releases; the owner installs it, allows it once, sets Arkdo as the default for `.md` in Finder; and double-clicking a document opens it within a second, with Arkdo closed and with it running.
   - *Changed while doing it:* The Mac's bundle settings are in `tauri.macos.conf.json`, so Windows still builds without an installer, and CI builds the bundle on the Mac. "Unsigned" is an ad-hoc signature, which needs no account, so that macOS offers **Open Anyway** rather than calling the download damaged. `RunEvent::Opened` comes before the window is made when a document starts Arkdo, so it joins the startup paths. Arkdo ranks itself `Alternate` for Markdown, but macOS still makes it the default, where none was ever chosen, once it has opened a document. The dev build got an identifier of its own, since it would hand over to an installed Arkdo and quit, so its session and settings start afresh. Pre-releases can be tagged on a PR's branch, to be tried before merging. Measured in a bundled release build, from the request to the document painted: 0.5 s with Arkdo closed (0.8 s the first time), and 0.1 to 0.2 s with it running, its window open or closed. v0.2.0-beta.1 was tagged on the PR's branch, and the owner installed it, allowed it and opened documents from Finder with it (2026-12-19).
-- [ ] **T5 — What's still off on the Mac.** The Question. From the start of the milestone the owner reads on the Mac, in the dev build and then the built app, and notes here what's wrong or un-Mac-like, and the renderer's fixtures are looked over by eye in the app against GitHub's rendering. Bugs are fixed as they're found (decision 5); the rest goes to M03's plan or the backlog, with the owner's agreement. *Done when:* the owner says nothing in scope is off on the Mac, and this task's list is empty.
+- [x] **T5 — What's still off on the Mac.** The Question. From the start of the milestone the owner reads on the Mac, in the dev build and then the built app, and notes here what's wrong or un-Mac-like, and the renderer's fixtures are looked over by eye in the app against GitHub's rendering. Bugs are fixed as they're found (decision 5); the rest goes to M03's plan or the backlog, with the owner's agreement. *Done when:* the owner says nothing in scope is off on the Mac, and this task's list is empty.
   - *Found so far:* ⌘C didn't copy, since the menu bar had no Edit menu (fixed in PR 36). On the Mac a right-click selects the word under it, as Safari does, which VIEW-6.4's test didn't expect (fixed in PR 35). From the owner's first use of the beta (2026-12-19), both fixed in one PR: with only pinned tabs open, an empty tab row showed under them (TAB-2.2). And a document double-clicked while Arkdo was closed brought the whole last session back around it; it now opens alone, on Windows too, and the last session stays for the next start (HOME-3.3, APP-8.4).
   - *The rendering check (2026-12-19):* all 12 fixtures were compared with github.com in WebKit, light and dark, by eye, by their HTML's structure and by their computed styles. The owner agreed what to fix and what to keep (view.md, Known gaps). Fixed in one PR: front matter has a row per key, its keys in order, its values as written and its addresses as links, and invalid front matter keeps its `---` lines (VIEW-1.6); a document's own HTML loses its classes, so it can't make alerts, math or diagrams, `<pre lang>` is highlighted, and `<mark>` and a list's `type` are kept (VIEW-1.8); an image wider than the document with a height set isn't squashed, and one on its own in HTML is spaced as a paragraph; and nested lists, table cells, footnotes, the error box of a diagram, rules, code in headings, footnote numbers, checkboxes and dark mode's text color are as GitHub has them (VIEW-2.1). All the kinds of diagram matched.
   - *A last check for what's un-Mac-like (2026-12-19):* the code was read against the Mac's conventions and the owner tried what it turned up. Fixed in one PR: a tab, the sidebar's edge or an expanded diagram stuck to the pointer after a ⌃-click; pinching did nothing to a document, and swiping the trackpad didn't go back or forward (APP-3.3); scrolling with two fingers zoomed an expanded diagram rather than moving it (DIAG-4.1); and the bundle said it ran on macOS 10.13, where its colors need 14.5, and now asks for 15 (APP-8.2). The same PR fixes T2's leftover, two Unicode forms of one accented name taken for two files (FILE-1.4). Trying it, the owner found that double-clicking or ⌃-clicking a tab selected its label, fixed there too (VIEW-6.1), and that swiping did nothing because the Mac's **Swipe between pages** was off, which Arkdo follows.
 
 ## Definition of done
 
-- [ ] Every sub-requirement in scope is `Implemented`, or `Retired` or moved to a later milestone or the backlog, with the reason in its row and in Changes to the plan.
-- [ ] T5's list is empty: each item fixed, or moved with the owner's agreement.
-- [ ] Every bug found during the milestone is fixed, or deferred by the owner with a backlog item.
-- [ ] CI passes on `main`, Windows included, and no test is known to fail now and then.
-- [ ] `02-architecture.md`, `03-conventions.md`, `04-development.md` and `05-testing.md` describe the app as built, on both platforms, and `06-releasing.md` describes the release.
-- [ ] v0.2.0 is tagged with its Mac app on GitHub Releases, the Outcome is filled in, the roadmap says released, and M03's file is up to date.
+- [x] Every sub-requirement in scope is `Implemented`, or `Retired` or moved to a later milestone or the backlog, with the reason in its row and in Changes to the plan.
+- [x] T5's list is empty: each item fixed, or moved with the owner's agreement.
+- [x] Every bug found during the milestone is fixed, or deferred by the owner with a backlog item.
+- [x] CI passes on `main`, Windows included, and no test is known to fail now and then.
+- [x] `02-architecture.md`, `03-conventions.md`, `04-development.md` and `05-testing.md` describe the app as built, on both platforms, and `06-releasing.md` describes the release.
+- [x] v0.2.0 is tagged with its Mac app on GitHub Releases, the Outcome is filled in, the roadmap says released, and M03's file is up to date.
 
 # Outcome
 
-Written when the milestone closes.
+Written on 2026-12-19.
+
+## Answer
+
+Yes. The owner opens documents in it from Finder, and it acts as a Mac app does. A document is on screen about half a second after it's opened with Arkdo closed, and within 0.2 s with it running (T4). The owner found nothing else off in scope, having been a Mac user for about ten days, so T5 also checked the app against the Mac's conventions rather than by feel alone.
+
+Only Apple silicon with macOS 26 has been tried by hand. macOS 15, the oldest the bundle allows, hasn't.
+
+## What was built
+
+- **Menus and keys:** the app, Edit and Window menus, ⌘ shortcuts, and ⌃Tab between tabs.
+- **The app's life:** closing the window leaves Arkdo running, and the Dock brings it back as it was.
+- **Finder:** Arkdo opens `.md` and `.markdown` files, whether it's running or not, and can be their default.
+- **The trackpad:** pinching zooms, and swiping goes back and forward where **Swipe between pages** is on.
+- **A release on a tag:** the workflow builds the app and its `.dmg`, unsigned, and puts them on GitHub Releases.
+- **Closer to GitHub:** every fixture compared with github.com, and what differed fixed or listed.
+
+## What we learned
+
+- **A Windows-first app misses the Mac's input first.** The menus, keys and Dock were planned and went well. What was left for last was all in the hands: a ⌃-click is the main button pressed with Control held, a pinch is a wheel event with Control held, and a swipe needs the system's own events.
+- **WebKit fails quietly.** It ignored `user-select` without its prefix, so tab names could be selected, and nothing said so. A test that does what the user does, in WebKit, catches this.
+- **Follow the system's settings, and say so.** Swiping seemed broken to the owner because their Mac had it turned off.
+- **A beta helped.** One pre-release, tagged on T4's branch, found two faults on the day the owner installed it.
+
+## Changes to the plan
+
+- **Renamed** from The Mac to Mac Native (owner, 2026-12-19).
+- **Not in the plan:** the trackpad, macOS 15 as the oldest, and comparing every fixture with GitHub, all from T5.
+- **In scope and not finished here:**
+  - **Settings…** comes with the Preferences window in M03 and **About Arkdo** in M04, so APP-3.4 and APP-8.2 stay `Partial`.
+  - FILE-1.1, APP-1.1, APP-7.2 and APP-7.5 are done for the Mac, and `Partial` until Windows' installer in M04. The rest of APP-7.1 to APP-7.3, and APP-8.1, are Windows' alone.
+
+## Follow-ups
+
+- **M03:** find, search, Quick Open, Preferences and the window's size and place, built on the Mac first.
+- **M04:** VoiceOver and Full Keyboard Access, and whether to sign and notarize the Mac's app.

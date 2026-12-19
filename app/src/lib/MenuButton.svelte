@@ -1,7 +1,7 @@
 <!--
-    The ☰ button that opens the app's menu, the items of File, View and Go, where the window has no menu bar (APP-3.5,
-    M01-design.md, The window). The window shows one at a time: in the sidebar's header, else in the status bar, or on
-    the start screen. Alt and F10 open the menu from the keyboard, under the button shown (`appMenuAnchor`).
+    The ☰ button that opens the app's menu, the items of File, View and Go, where the window has no menu bar
+    (APP-3.5). The window shows one at a time: in the sidebar's header, else in the status bar, or on the start screen.
+    Alt and F10 open the menu from the keyboard, under the button shown (`appMenuAnchor`).
 -->
 <script lang="ts" module>
     /** Where the menu opens for a ☰ button: its left, and its bottom, or its top for one at the window's foot. */

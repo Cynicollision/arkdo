@@ -1,5 +1,5 @@
 <!--
-    The tabs over the document (M01-design.md, Tabs): the pinned row, shown while a tab is pinned, and the row of the
+    The tabs over the document: the pinned row, shown while a tab is pinned, and the row of the
     rest, shown while one isn't, which scrolls sideways, with ‹ and › at its ends while its tabs don't fit, and ends with ▾ (TAB-1, TAB-2). A
     tab is dragged within its row or to the other one with the pointer, since the window's file drop takes the
     webview's own drag and drop on Windows.
@@ -438,7 +438,7 @@
         scroll-padding-inline: 4px;
     }
 
-    /* The last tab in view fades out at the row's edge when there are more that way (M01-design.md, Tabs). */
+    /* The last tab in view fades out at the row's edge when there are more that way. */
     .scroller.more-right {
         mask-image: linear-gradient(to right, black calc(100% - 32px), transparent);
     }

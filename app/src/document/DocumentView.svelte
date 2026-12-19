@@ -411,7 +411,7 @@
     }
 
     /*
-     * The column as M01-design.md sets it: its share of the area, padded, with its text never wider than 980 px at
+     * The column as 02-architecture.md sets it: its share of the area, padded, with its text never wider than 980 px at
      * 100% zoom, or the whole area for Full (VIEW-2.2). The document in it is zoomed (VIEW-6.3), so the cap grows
      * with the zoom.
      */
@@ -440,7 +440,7 @@
     }
 
     /*
-     * An image held back (VIEW-4.2) or missing (VIEW-3.6) is a placeholder (M01-design.md, Document): a dashed box
+     * An image held back (VIEW-4.2) or missing (VIEW-3.6) is a placeholder: a dashed box
      * with an icon and the alt text, inline, or a block 140 px high when the image has a paragraph of its own.
      */
     article :global(.arkdo-image-placeholder) {

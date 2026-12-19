@@ -1,5 +1,5 @@
 <!--
-    The drop overlay (FILE-3.5, M01-design.md, Bars): while something is dragged over the window, it covers the
+    The drop overlay (FILE-3.5): while something is dragged over the window, it covers the
     document area and says what dropping it will do.
 -->
 <script lang="ts">

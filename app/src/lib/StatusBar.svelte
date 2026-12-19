@@ -1,5 +1,5 @@
 <!--
-    The status bar under the document (M01-design.md, Status bar): where the window has no menu bar and no sidebar, the
+    The status bar under the document: where the window has no menu bar and no sidebar, the
     ☰ button that opens the app's menus (APP-3.5); the document's full path, which a click copies
     (APP-2.2) and a right-click offers a menu for (APP-2.3); where a hovered link goes, in its place (APP-2.4); and
     the zoom when it isn't 100%, which a click resets (APP-2.5).

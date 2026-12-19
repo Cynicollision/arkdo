@@ -1,6 +1,6 @@
 # M01 — Foundation
 
-Status: in progress. Release: v0.1.0, a tag with a release note and no installer (decision 15).
+Status: released 2026-12-19 as v0.1.0, a tag with a release note and no installer (decision 15).
 
 # Plan
 
@@ -74,7 +74,7 @@ From the replanning session of 2026-12-12 (owner), when the owner's Mac came ear
 - [x] **T1 — Repository and CI.** Decisions 3, 4, 7, 8 and 11. The npm workspaces, the Tauri 2 app with a Svelte 5 front end, the `@arkdo/render` package, the fake back end for running the front end in a browser, Prettier, ESLint, `rustfmt`, `clippy`, Vitest, Playwright and `cargo test`, and a GitHub Actions workflow that runs every check and builds the app on Windows and the Mac. Add `LICENSE` and `CREDITS.md`. Write `03-conventions.md`, `04-development.md` and `05-testing.md`, and link them from `CLAUDE.md`. *Done when:* a PR's CI runs lint, type check, format, a unit test in the renderer (in Node, and in Chromium and WebKit), a Rust test and both builds, and passes; and the dev build opens an empty window on the owner's computer.
   - *Changed while doing it:* TypeScript is held at 6.0, since typescript-eslint and svelte-check don't support 7 yet. The browser tests are Vitest's browser mode with Playwright's Chromium and WebKit, rather than Playwright's own test runner. A root Cargo workspace lets every check run from the root. The core has one command, `app_info`, which the empty window calls to show the name and version, so the plumbing from window to core and the fake core are both tested. Each command is granted to the window through `capabilities/main.json`, and the window has no other permissions. The bundle identifier is `net.seannormoyle.arkdo` (owner, 2026-11-29). Prettier leaves Markdown alone. CI builds the app without an installer (`bundle.active` is off). **T2 replaces the placeholder icon (`app/src-tauri/icons/placeholder.svg`, then `npx tauri icon`). T3 replaces the placeholder `render` in `@arkdo/render`, which shows the source as escaped text. T3b, T4 and T5 widen the Content Security Policy in `tauri.conf.json` only as far as they need: inline styles for Shiki and KaTeX, the asset protocol and `https:` images. T9 turns bundling on and builds the installer in CI.**
 - [x] **T2 — Design pass.** APP-1.2, APP-1.4, APP-9.1, VIEW-2.1 to VIEW-2.3, and APP-Q1, APP-Q2 and VIEW-Q1 decided. Static mockups of the window in light and dark: the menus, the pinned and unpinned tab rows, the sidebar and tree, the status bar, Home, the bars and banners (web images, deleted file), and real documents set in the chosen typography at each width. Also the icon. *Done when:* the owner has approved the mockups and decided the three questions.
-  - *Changed while doing it:* The mockups were a private page for review, not files in the repository. Their outcome is in [M01-design.md](M01-design.md), and in `app/src/theme.css`, whose colors, fonts and sizes the app now uses. The documents in them were this repository's own, rendered by GitHub's Markdown API. The owner chose the menu bar (now APP-3.5) and the ark icon. For the width, the owner chose Document at 80% with the text never wider than 980 px at 100% zoom (VIEW-2.2), since a share alone makes very long lines on a wide screen. A test checks every pairing of text and background against WCAG AA in both themes (APP-9.1). Not in the plan, and part of the approved design: **Back** and **Forward** at the start of the tab row, pinned tabs as chips in a row of their own, GitHub's Octicons for the interface's icons, and no sidebar or status bar on Home. **T3 checks Shiki's colors against AA on the code block background. T4 builds the window from M01-design.md and credits Octicons with the first one it ships. View → Theme sets the root element's `data-theme`.**
+  - *Changed while doing it:* The mockups were a private page for review, not files in the repository. Their outcome is in [02-architecture.md, How the window looks](../../02-architecture.md), and in `app/src/theme.css`, whose colors, fonts and sizes the app now uses. The documents in them were this repository's own, rendered by GitHub's Markdown API. The owner chose the menu bar (now APP-3.5) and the ark icon. For the width, the owner chose Document at 80% with the text never wider than 980 px at 100% zoom (VIEW-2.2), since a share alone makes very long lines on a wide screen. A test checks every pairing of text and background against WCAG AA in both themes (APP-9.1). Not in the plan, and part of the approved design: **Back** and **Forward** at the start of the tab row, pinned tabs as chips in a row of their own, GitHub's Octicons for the interface's icons, and no sidebar or status bar on Home. **T3 checks Shiki's colors against AA on the code block background. T4 builds the window from M01-design.md and credits Octicons with the first one it ships. View → Theme sets the root element's `data-theme`.**
 - [x] **T3a — Renderer: the pipeline.** VIEW-1.1 to VIEW-1.3, VIEW-1.6 to VIEW-1.8 and VIEW-2.4. `@arkdo/render` with GFM, alerts, anchors, front matter, emoji and GitHub's HTML sanitization, every block carrying its source line, Mermaid placeholders and held-back web images; the document's styles; the fixture set (VIEW-1.9); and a preview page for comparing with GitHub before the app shows documents. *Done when:* the fixtures pass in Node, Chromium and WebKit, and each matches GitHub or lists its differences under Known gaps.
   - *Changed while doing it:* T3 was split into T3a and T3b before its first PR, since it was more than one session. The fixtures are Arkdo's own expected HTML, checked by eye against GitHub when written, and the tests never fetch from GitHub (VIEW-1.9, owner, 2026-11-29). The preview is a page on the dev server only, `/preview.html` (owner, 2026-11-29). Not in the plan: GFM's tag filter, so `<script>` and the like show as text as on GitHub; anchors made from a heading's text as written, so `:tada:` in a heading gives GitHub's id; Windows paths in links and images as `file:` URLs; `accesskey` removed; and other `<input>`s than checkboxes removed. Every id has GitHub's `user-content-` prefix while links keep `#heading`. Octicons are credited, with the alerts' icons. **T4's link handling looks up `#x` as `user-content-x`, resolves relative paths and `file:` URLs against the document, and loads `data-src` and `data-srcset` only when web images are allowed. T4 imports `@arkdo/render/document.css` and replaces the preview page.**
 - [x] **T3b — Renderer: code and math.** VIEW-1.4, VIEW-1.5 and VIEW-Q2 decided. Highlighted code with Copy, in light and dark, with its colors checked against AA on the code block's background; math; their fixtures. Check architecture's **To confirm** about running in a worker. *Done when:* the fixtures pass in Node, Chromium and WebKit, and the owner has compared three of their own documents with GitHub side by side.
@@ -178,13 +178,53 @@ From the replanning session of 2026-12-12 (owner), when the owner's Mac came ear
 
 ## Definition of done
 
-- [ ] Every sub-requirement in scope is `Implemented`, or `Retired` or moved to a later milestone or the backlog, with the reason in its row and in Changes to the plan.
-- [ ] The renderer's fixtures pass in Node, Chromium and WebKit, and every difference from GitHub they show is fixed or listed under Known gaps (VIEW-1.9).
-- [ ] Every area has been reviewed (T9), and each finding is fixed (T10) or in a later milestone's plan or the backlog.
-- [ ] CI passes on `main`, including the Mac build, and no test is known to fail now and then.
-- [ ] `02-architecture.md`, `03-conventions.md`, `04-development.md` and `05-testing.md` describe the app as built.
-- [ ] v0.1.0 is tagged with a GitHub Release note, the Outcome is filled in, and the roadmap says released.
+- [x] Every sub-requirement in scope is `Implemented`, or `Retired` or moved to a later milestone or the backlog, with the reason in its row and in Changes to the plan.
+- [x] The renderer's fixtures pass in Node, Chromium and WebKit, and every difference from GitHub they show is fixed or listed under Known gaps (VIEW-1.9).
+- [x] Every area has been reviewed (T9), and each finding is fixed (T10) or in a later milestone's plan or the backlog.
+- [x] CI passes on `main`, including the Mac build, and no test is known to fail now and then.
+- [x] `02-architecture.md`, `03-conventions.md`, `04-development.md` and `05-testing.md` describe the app as built.
+- [x] v0.1.0 is tagged with a GitHub Release note, the Outcome is filled in, and the roadmap says released.
 
 # Outcome
 
-Written when the milestone closes.
+Written on 2026-12-19, when M02 closed too. M01's last task was merged on 2026-12-12, and the owner went straight on to the Mac.
+
+## Answer
+
+Yes. What M01 built was solid enough to build on: M02 made it right on the Mac without having to rework any of it. Every area was reviewed with fresh eyes, and every finding was fixed, deferred with the owner's agreement, or turned down by the owner.
+
+The one check that came late is the renderer's. Its fixtures had each been compared with GitHub when they were written, but comparing all 12 side by side in M02 (T5, PR 43) found more differences. They're fixed, or listed in view.md's Known gaps.
+
+## What was built
+
+- **The repository:** npm workspaces, the Rust crate, and CI that runs every check and builds the app on Windows and the Mac.
+- **`@arkdo/render`:** GitHub's Markdown, with alerts, front matter, highlighted code and math, sanitized as GitHub does.
+- **One document, live:** a reload changes only what changed and keeps the reader's place, with links, local images, and web images only when allowed.
+- **Mermaid** as GitHub draws it, in a hidden window that's a process of its own, with an expanded view.
+- **Tabs,** pinned and not, with one history for the window.
+- **The folder and its tree,** walked in the background and kept up to date.
+- **Sessions, Home and recents,** and a single running Arkdo.
+
+## What we learned
+
+- **Reviews with fresh eyes paid for themselves.** Five reviews made 53 findings, and every one held up against the code. Two were security holes in the diagrams. Most of the rest were about overlapping or failing work: folder openings, reloads, renders, shares that go offline. The tests written with each feature hadn't looked there.
+- **The daily viewer was too much for a first milestone.** M01 grew until it was replanned as the foundation (decision 14). Closing on what was built, made solid, worked better than adding search to it.
+- **The webview decides a lot.** It takes key presses before Windows' menus do, gives a hidden window a process of its own, and takes drag and drop for itself. Trying each early, in a small check, saved building on a wrong guess.
+- **Building for the Mac from the start was cheap.** CI's Mac build and WebKit tests kept it working there from the first task. What they couldn't show, such as how the keys and menus feel, waited for M02.
+
+## Changes to the plan
+
+- **Replanned twice:** as the foundation, with search, Preferences and the installer moved out (decisions 14 to 17), and then with the Mac before the daily viewer (decision 18).
+- **Tasks split:** T3, T4, T6, T7 and T8 each became two or three, and T10 became eleven, since each was more than one session.
+- **In scope and not finished here,** since the rest belongs to a later feature:
+  - APP-3.1's remaining menu items: Find, Quick Open and Preferences in M03, and Help in M04.
+  - APP-4.1's searching: M03.
+  - VIEW-2.1's serif and VIEW-4.4's Preferences: M03.
+- **The design doc** is folded into [02-architecture.md, How the window looks](../../02-architecture.md) and deleted.
+- **v0.1.0 is tagged after the fact,** on T10f's merge (`511e61d`), the last commit before the Mac was planned. It has a release note and no app.
+
+## Follow-ups
+
+- **M02:** what the reviews found on the Mac, all fixed there.
+- **M03:** on Windows, an open document or folder stops the folders above it being moved (T7's list).
+- **The backlog:** two findings parked until something needs them, micromark's slowdown on long documents, and TypeScript 7.
