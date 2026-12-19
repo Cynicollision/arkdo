@@ -4,9 +4,9 @@
 //! Recent**'s items: a recent is sent to be opened as a second Arkdo's paths are ([`crate::events::OPEN_PATHS`]), and
 //! **Clear Recently Opened** is done here (HOME-2.3).
 //!
-//! On the Mac, **File**, **View** and **Go** are the system's menu bar, with the app menu, **Edit** for ⌘C, and
-//! **Window**, and **Exit** is the app menu's **Quit Arkdo** (APP-3.4). Elsewhere the
-//! window has no menu bar: their items are one menu, in groups split by lines, that the window's ☰ button opens
+//! On the Mac, **File**, **View** and **Go** are the system's menu bar, with the app menu, **Edit** for the clipboard's
+//! keys and Find, and **Window**, and **Exit** is the app menu's **Quit Arkdo** (APP-3.4). Elsewhere the
+//! window has no menu bar: their items and **Find…** are one menu, in groups split by lines, that the window's ☰ button opens
 //! ([`ContextMenu::AppMenu`]), which saves the menu bar's row and keeps the system's title bar (APP-3.5).
 //!
 //! The menus show the settings they change: **Width** and **Theme** check the one chosen, **Show Sidebar** is
@@ -31,6 +31,8 @@ pub const ZOOM_OUT: &str = "zoom-out";
 pub const ACTUAL_SIZE: &str = "actual-size";
 pub const COPY: &str = "copy";
 pub const SELECT_ALL: &str = "select-all";
+/// The document menu's **Select All**, which selects the document whatever has the keyboard.
+pub const SELECT_DOCUMENT: &str = "select-document";
 pub const COPY_LINK: &str = "copy-link";
 pub const COPY_PATH: &str = "copy-path";
 pub const REVEAL_PATH: &str = "reveal-path";
@@ -39,6 +41,9 @@ pub const CLOSE_TAB: &str = "close-tab";
 pub const NEXT_TAB: &str = "next-tab";
 pub const PREVIOUS_TAB: &str = "previous-tab";
 pub const REOPEN_TAB: &str = "reopen-tab";
+pub const FIND: &str = "find";
+pub const FIND_NEXT: &str = "find-next";
+pub const FIND_PREVIOUS: &str = "find-previous";
 pub const BACK: &str = "back";
 pub const FORWARD: &str = "forward";
 pub const TAB_CLOSE: &str = "tab-close";
@@ -143,6 +148,10 @@ pub struct Menus<R: Runtime> {
     close_window: MenuItem<R>,
     /// **Edit**'s, on the Mac alone.
     select_all: MenuItem<R>,
+    find: MenuItem<R>,
+    /// **Edit**'s, on the Mac alone: elsewhere they're on the find bar and F3 (APP-3.5).
+    find_next: MenuItem<R>,
+    find_previous: MenuItem<R>,
     back: MenuItem<R>,
     forward: MenuItem<R>,
     next_tab: MenuItem<R>,
@@ -176,7 +185,7 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
     let open_folder = MenuItem::with_id(app, OPEN_FOLDER, "Open &Folder…", true, Some("CmdOrCtrl+Shift+O"))?;
     let open_recent = Submenu::new(app, "Open Recen&t", true)?;
     let close_tab = MenuItem::with_id(app, CLOSE_TAB, "&Close Tab", false, Some("CmdOrCtrl+W"))?;
-    let close_folder = MenuItem::with_id(app, CLOSE_FOLDER, "Close Fo&lder", false, None::<&str>)?;
+    let close_folder = MenuItem::with_id(app, CLOSE_FOLDER, "Clo&se Folder", false, None::<&str>)?;
     let close_window = MenuItem::with_id(app, CLOSE_WINDOW, "Close Window", true, Some("CmdOrCtrl+Shift+W"))?;
     let select_all = MenuItem::with_id(app, SELECT_ALL, "Select All", false, Some("CmdOrCtrl+A"))?;
     let reveal = MenuItem::with_id(app, REVEAL, REVEAL_LABEL, false, None::<&str>)?;
@@ -199,11 +208,15 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
                 .map(|item| (theme, item))
         })
         .collect::<tauri::Result<Vec<_>>>()?;
-    let show_sidebar = CheckMenuItem::with_id(app, SHOW_SIDEBAR, "Show &Sidebar", false, true, Some("CmdOrCtrl+B"))?;
-    let expand_all = MenuItem::with_id(app, EXPAND_ALL, "Expan&d All", false, None::<&str>)?;
+    let show_sidebar = CheckMenuItem::with_id(app, SHOW_SIDEBAR, "S&how Sidebar", false, true, Some("CmdOrCtrl+B"))?;
+    let expand_all = MenuItem::with_id(app, EXPAND_ALL, "Expand A&ll", false, None::<&str>)?;
     let collapse_all = MenuItem::with_id(app, COLLAPSE_ALL, "Colla&pse All", false, None::<&str>)?;
     let width = Submenu::with_items(app, "&Width", true, &items(&widths))?;
     let theme = Submenu::with_items(app, "The&me", true, &items(&themes))?;
+
+    let find = MenuItem::with_id(app, FIND, "Fin&d…", false, Some("CmdOrCtrl+F"))?;
+    let find_next = MenuItem::with_id(app, FIND_NEXT, "Find Next", false, Some("CmdOrCtrl+G"))?;
+    let find_previous = MenuItem::with_id(app, FIND_PREVIOUS, "Find Previous", false, Some("CmdOrCtrl+Shift+G"))?;
 
     let back = MenuItem::with_id(app, BACK, "&Back", false, Some(BACK_KEYS.0))?;
     let forward = MenuItem::with_id(app, FORWARD, "Forwa&rd", false, Some(BACK_KEYS.1))?;
@@ -228,8 +241,9 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
         // The Mac's menu bar: the app menu, File, Edit, View, Go and Window (APP-3.4). The app menu has the system's
         // own items and the app's Quit, which saves the session first as Exit does; File has no Exit.
         // ⌘C reaches the webview only through Edit's Copy, the system's own item, since WKWebView copies when the menu
-        // bar sends it `copy:`; Windows' webview takes Ctrl+C itself. Select All is the app's, which selects the
-        // document alone (VIEW-6.2).
+        // bar sends it `copy:`; Windows' webview takes Ctrl+C itself. Cut and Paste are there the same way, for the
+        // find bar's box. Select All is the app's, which selects the document alone (VIEW-6.2), or the box's text.
+        // Find is in Edit, where Mac apps keep it (APP-3.4).
         let services = PredefinedMenuItem::services(app, None)?;
         let hide = PredefinedMenuItem::hide(app, None)?;
         let hide_others = PredefinedMenuItem::hide_others(app, None)?;
@@ -239,7 +253,13 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
         let file: [&[&dyn IsMenuItem<R>]; 3] = [file[0], &[&close_tab, &close_folder, &close_window], file[2]];
         let file = Submenu::with_items(app, "&File", true, &with_lines(app, &file)?.items())?;
         let copy = PredefinedMenuItem::copy(app, None)?;
-        let edit = Submenu::with_items(app, "Edit", true, &[&copy, &select_all])?;
+        let cut = PredefinedMenuItem::cut(app, None)?;
+        let paste = PredefinedMenuItem::paste(app, None)?;
+        let edit: [&[&dyn IsMenuItem<R>]; 2] = [
+            &[&cut, &copy, &paste, &select_all],
+            &[&find, &find_next, &find_previous],
+        ];
+        let edit = Submenu::with_items(app, "Edit", true, &with_lines(app, &edit)?.items())?;
         let view = Submenu::with_items(app, "&View", true, &with_lines(app, &view)?.items())?;
         let go = Submenu::with_items(app, "&Go", true, &with_lines(app, &go)?.items())?;
         // The system lists the windows in the Window menu, after its own items.
@@ -254,8 +274,10 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
         app.set_menu(bar.clone())?;
         bar
     } else {
-        // The ☰ button's menu: every item, File's first, then View's and Go's, with Exit last.
-        let groups = [&file[..3], &view[..], &go[..], &file[3..]].concat();
+        // The ☰ button's menu: File's items first, with Find after the ones that open something, then View's and Go's,
+        // with Exit last.
+        let find: [&[&dyn IsMenuItem<R>]; 1] = [&[&find]];
+        let groups = [&file[..1], &find[..], &file[1..3], &view[..], &go[..], &file[3..]].concat();
         Menu::with_items(app, &with_lines(app, &groups)?.items())?
     };
     app.manage(Menus {
@@ -264,6 +286,9 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
         close_folder,
         close_window,
         select_all,
+        find,
+        find_next,
+        find_previous,
         back,
         forward,
         next_tab,
@@ -403,7 +428,7 @@ fn fill_recents<R: Runtime>(
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MenuState {
-    /// A document is open: **Close Tab**, the Mac's **Select All** and **Reveal in File Explorer** (FILE-7.1, TAB-4.1).
+    /// A document is open: **Close Tab**, **Find…** and its steps (SRCH-1), the Mac's **Select All** and **Reveal in File Explorer** (FILE-7.1, TAB-4.1).
     pub document_open: bool,
     /// A folder is open: **Close Folder** (FILE-2.3), **Show Sidebar**, **Expand All** and **Collapse All** (TREE-2.3,
     /// TREE-2.6).
@@ -449,6 +474,9 @@ fn change_window_menus<R: Runtime>(app: &AppHandle<R>, change: impl FnOnce(&mut 
     };
     let _ = menus.close_window.set_enabled(open);
     let _ = menus.select_all.set_enabled(state.document_open);
+    for item in [&menus.find, &menus.find_next, &menus.find_previous] {
+        let _ = item.set_enabled(state.document_open);
+    }
     let _ = menus.reveal.set_enabled(state.document_open);
     let _ = menus.close_tab.set_enabled(state.document_open);
     let _ = menus.close_folder.set_enabled(state.folder_open);
@@ -517,7 +545,7 @@ pub fn popup<R: Runtime>(window: &Window<R>, menu: ContextMenu) -> tauri::Result
             diagram,
         } => {
             let copy = MenuItem::with_id(app, COPY, "&Copy", selection, None::<&str>)?;
-            let select_all = MenuItem::with_id(app, SELECT_ALL, "Select &All", true, None::<&str>)?;
+            let select_all = MenuItem::with_id(app, SELECT_DOCUMENT, "Select &All", true, None::<&str>)?;
             let separator = PredefinedMenuItem::separator(app)?;
             let copy_link = MenuItem::with_id(app, COPY_LINK, "Copy &Link", true, None::<&str>)?;
             let copy_source = MenuItem::with_id(app, COPY_SOURCE, "Copy &Source", true, None::<&str>)?;

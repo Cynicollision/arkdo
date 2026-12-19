@@ -9,11 +9,23 @@ export function documentElement(root: ParentNode = document): HTMLElement | null
     return root.querySelector<HTMLElement>('article.arkdo-document');
 }
 
-/** Selects the whole document and nothing outside it (VIEW-6.2). */
+/**
+ * **Select All**, from the keyboard or the Mac's **Edit** menu: a text box's text while one has the focus, or else the
+ * document.
+ */
+export function selectAll(): void {
+    const field = document.activeElement;
+    if (field instanceof HTMLInputElement && field.type === 'text') field.select();
+    else selectDocument();
+}
+
+/** Selects the whole document and nothing outside it (VIEW-6.2). A text box gives up the focus, so Ctrl+C copies it. */
 export function selectDocument(root: ParentNode = document): boolean {
     const article = documentElement(root);
     const selection = window.getSelection();
     if (!article || !selection) return false;
+    const field = document.activeElement;
+    if (field instanceof HTMLInputElement) field.blur();
     selection.selectAllChildren(article);
     return true;
 }

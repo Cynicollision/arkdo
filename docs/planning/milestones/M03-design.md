@@ -4,24 +4,9 @@ How M03's new parts look and behave, from the design pass (T1), which the owner 
 
 Everything uses the tokens in `app/src/theme.css` and the controls the app already has, unless this says otherwise.
 
-## Match colors
+## Match colors and the find bar (T2)
 
-The same in the document and in the search results. Two new pairs of tokens, which `theme.test.ts` checks for AA:
-
-| | Background, light | Background, dark | Text, light | Text, dark |
-|---|---|---|---|---|
-| A match | `#ffe08a` | `#6a5310` | `#1f2328` | `#ffffff` |
-| The current match | `#ff9d4d` | `#ffb366` | `#1f2328` | `#1f2328` |
-
-A match sets its text's color too, so one inside highlighted code or a link still reads. A match is only a background and a color, with no outline or rounded corners, so T2 can try the CSS Custom Highlight API, which leaves the document's HTML alone for the live reload's patching.
-
-## The find bar (T2)
-
-- **A box floating at the top right of the document**, under the tabs and any bars, 8 px from the top and 20 px from the right: `--ui-surface`, a `--ui-border` border, `--radius-panel` and a shadow. The document doesn't move when it opens or closes. A row under the tabs was drawn too, and the owner chose the floating box.
-- **It never hides the current match.** A match that would be under the box is scrolled clear of it.
-- **In it, in order:** the text box, about 270 px wide, holding the count and the **Match Case** (`Aa`) and **Whole Word** (`ab`, underlined) toggles; **Previous Match** and **Next Match**; and **Close**. In a narrow window the text box shrinks and the rest stay.
-- **With nothing found,** the count says **No results** in `--alert-caution`, and the box's border is that color.
-- It stays open when the tab changes, and searches the document now shown.
+Built, and described in [02-architecture.md](../../02-architecture.md), How the window looks and How a document is shown. The search results use the same match colors.
 
 ## The search panel (T3)
 

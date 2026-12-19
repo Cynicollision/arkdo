@@ -354,6 +354,7 @@ export type MenuItem =
     | `theme-${Theme}`
     | 'copy'
     | 'select-all'
+    | 'select-document'
     | 'copy-link'
     | 'copy-path'
     | 'reveal-path'
@@ -364,6 +365,9 @@ export type MenuItem =
     | 'reopen-tab'
     | 'back'
     | 'forward'
+    | 'find'
+    | 'find-next'
+    | 'find-previous'
     | 'tab-close'
     | 'tab-close-others'
     | 'tab-close-right'
@@ -393,7 +397,7 @@ export type MenuItem =
  * (DIAG-4.3); the status bar path's (APP-2.3); a tab's (TAB-3), with **Close Others** and **Close to the Right**
  * greyed out when there's nothing to close; the ▾ list of the unpinned row's tabs (TAB-1.8), under the button at `x`
  * and `y` in the window, with the active one checked; a row of the tree's (TREE-2.5); and the sidebar header's ⋯
- * menu (TREE-2.7), under its button; a recent's on Home (HOME-1.3); and the ☰ button's menu, every item of **File**, **View** and **Go**, at `x`
+ * menu (TREE-2.7), under its button; a recent's on Home (HOME-1.3); and the ☰ button's menu, the app's items in one, at `x`
  * and `y` (APP-3.5). `relative` offers **Copy Relative Path**, for a document in the open folder.
  */
 export type ContextMenu =
@@ -413,7 +417,7 @@ export function showContextMenu(menu: ContextMenu): Promise<void> {
 
 /** What the menu bar's greyed-out items depend on. */
 export interface MenuState {
-    /** A document is open, for **Close Tab**, **Reveal in File Explorer** and the tab items (FILE-7.1, TAB-4). */
+    /** A document is open, for **Close Tab**, **Find…** and its steps, **Reveal in File Explorer** and the tab items (FILE-7.1, TAB-4). */
     documentOpen: boolean;
     /** A folder is open, for **Close Folder**, **Show Sidebar**, **Expand All** and **Collapse All** (FILE-2.3, TREE-2). */
     folderOpen: boolean;

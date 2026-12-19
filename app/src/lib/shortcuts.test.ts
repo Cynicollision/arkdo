@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { shortcutFor } from './shortcuts.ts';
+import { shortcutFor, toggleFor } from './shortcuts.ts';
 
 function press(key: string, modifiers: KeyboardEventInit = {}): KeyboardEvent {
     return new KeyboardEvent('keydown', { key, ...modifiers });
@@ -99,4 +99,27 @@ test('APP-3.4 on the Mac, Control is held alone only for the tab keys', () => {
     expect(shortcutFor(press('o', { ctrlKey: true }), true)).toBeUndefined();
     expect(shortcutFor(press('Tab', { ctrlKey: true, altKey: true }), true)).toBeUndefined();
     expect(shortcutFor(press('Tab', { ctrlKey: true, metaKey: true }), true)).toBeUndefined();
+});
+
+test('SRCH-1.3 Ctrl+F finds and F3 goes on, and ⌘F, ⌘G and F3 do on the Mac', () => {
+    expect(shortcutFor(press('f', { ctrlKey: true }), false)).toBe('find');
+    expect(shortcutFor(press('f', { metaKey: true }), true)).toBe('find');
+    for (const mac of [false, true]) {
+        expect(shortcutFor(press('F3'), mac)).toBe('find-next');
+        expect(shortcutFor(press('F3', { shiftKey: true }), mac)).toBe('find-previous');
+        expect(shortcutFor(press('F3', { ctrlKey: true }), mac)).toBeUndefined();
+    }
+    expect(shortcutFor(press('g', { metaKey: true }), true)).toBe('find-next');
+    expect(shortcutFor(press('G', { metaKey: true, shiftKey: true }), true)).toBe('find-previous');
+    expect(shortcutFor(press('g', { ctrlKey: true }), false)).toBeUndefined();
+});
+
+test('SRCH-1.4 the toggles are Alt+C and Alt+W, and ⌥⌘C and ⌥⌘W on the Mac, where ⌥ changes the letter', () => {
+    expect(toggleFor(press('c', { altKey: true }), false)).toBe('matchCase');
+    expect(toggleFor(press('W', { altKey: true }), false)).toBe('wholeWord');
+    expect(toggleFor(press('ç', { code: 'KeyC', altKey: true, metaKey: true }), true)).toBe('matchCase');
+    expect(toggleFor(press('∑', { code: 'KeyW', altKey: true, metaKey: true }), true)).toBe('wholeWord');
+    // ⌥C types a letter on the Mac, and AltGr does elsewhere.
+    expect(toggleFor(press('ç', { code: 'KeyC', altKey: true }), true)).toBeUndefined();
+    expect(toggleFor(press('c', { altKey: true, ctrlKey: true }), false)).toBeUndefined();
 });

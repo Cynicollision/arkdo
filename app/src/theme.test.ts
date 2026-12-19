@@ -6,7 +6,6 @@ import './theme.css';
 const pairs: [text: string, background: string][] = [
     ['--ui-fg', '--ui-surface'],
     ['--ui-fg', '--ui-sidebar'],
-    ['--ui-fg', '--ui-raised'],
     ['--ui-fg', '--ui-hover'],
     ['--ui-fg', '--ui-selected'],
     ['--ui-fg', '--button'],
@@ -44,6 +43,12 @@ const pairs: [text: string, background: string][] = [
     ['--code-invalid', '--doc-subtle'],
     ['--alert-caution', '--doc-subtle'],
     ['--alert-caution', '--doc-code-inline'],
+    ['--match-fg', '--match'],
+    ['--match-current-fg', '--match-current'],
+    // The find bar's box: its text, its count, and No results.
+    ['--ui-fg', '--ui-raised'],
+    ['--ui-muted', '--ui-raised'],
+    ['--alert-caution', '--ui-raised'],
     ['--ui-fg', '--bar-info'],
     ['--ui-fg', '--bar-warn'],
     ['--ui-fg', '--bar-danger'],

@@ -2,10 +2,12 @@
     import { onMount } from 'svelte';
     import { MediaQuery } from 'svelte/reactivity';
     import DocumentView from './document/DocumentView.svelte';
-    import { copySelection, selectDocument } from './document/selection.ts';
+    import { Find } from './document/find.svelte.ts';
+    import { copySelection, selectAll, selectDocument } from './document/selection.ts';
     import Bar from './lib/Bar.svelte';
     import { dropMessage, type DropMessage } from './lib/drop.ts';
     import DropOverlay from './lib/DropOverlay.svelte';
+    import FindBar from './lib/FindBar.svelte';
     import Home from './lib/Home.svelte';
     import {
         closeWindow,
@@ -50,6 +52,10 @@
     import { WindowState, type Tab } from './lib/window-state.svelte.ts';
 
     const windowState = new WindowState(new Settings());
+    /** Find in the document, which the window keeps as its tabs change (SRCH-1.7). */
+    const find = new Find();
+    /** The height of the bars over the document, which the find bar is under. */
+    let barsHeight = $state(0);
     /** Why the window couldn't start, if it couldn't. */
     let coreFailed = $state<string>();
 
@@ -153,6 +159,15 @@
             case 'forward':
                 void windowState.goBy(1);
                 return;
+            case 'find':
+                if (findable()) find.ask();
+                return;
+            case 'find-next':
+                if (findable()) find.step(1);
+                return;
+            case 'find-previous':
+                if (findable()) find.step(-1);
+                return;
             case 'zoom-in':
                 void windowState.zoom(1);
                 return;
@@ -163,6 +178,9 @@
                 void windowState.zoom(undefined);
                 return;
             case 'select-all':
+                selectAll();
+                return;
+            case 'select-document':
                 selectDocument();
                 return;
             case 'copy':
@@ -211,6 +229,16 @@
                 }
                 return;
         }
+    }
+
+    /** Whether an expanded diagram, or anything else that takes over the window, covers it. */
+    function covered(): boolean {
+        return document.querySelector('[aria-modal="true"]') !== null;
+    }
+
+    /** Whether there's a document on screen to find in. */
+    function findable(): boolean {
+        return windowState.document !== undefined && !covered();
     }
 
     /** A tab menu's item, for the tab it was opened on (TAB-3). */
@@ -334,6 +362,12 @@
         if (menuButton && event.key === 'F10' && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
             event.preventDefault();
             openAppMenu();
+            return;
+        }
+        // Esc closes the find bar wherever the focus is (SRCH-1.6), unless something over it or in it takes it first.
+        if (event.key === 'Escape' && find.open && !event.defaultPrevented && !event.isComposing && !covered()) {
+            event.preventDefault();
+            find.close();
             return;
         }
         const action = shortcutFor(event);
@@ -603,8 +637,7 @@
             // Swiping the Mac's trackpad is Back and Forward (APP-3.3), unless it scrolled something sideways, or an
             // expanded diagram covers the window.
             onSwipe(({ by, duration }) => {
-                const covered = document.querySelector('[aria-modal="true"]') !== null;
-                if (!covered && !scrolledDuring(duration)) void windowState.goBy(by);
+                if (!covered() && !scrolledDuring(duration)) void windowState.goBy(by);
             }),
         ])
             .then(async (unlisten) => {
@@ -730,36 +763,43 @@
                         />
                     {/if}
                     {#if windowState.active && windowState.document}
-                        {#key windowState.document}
-                            <DocumentView
-                                document={windowState.document}
-                                place={windowState.active.place}
-                                oncapture={(reader, gone) => {
-                                    if (reader) windowState.reader = reader;
-                                    else if (windowState.reader === gone) windowState.reader = undefined;
-                                }}
-                                onclose={() => windowState.closeTab()}
-                                onfollow={(target) => void windowState.follow(target)}
-                                onheading={(id) => windowState.goToHeading(id)}
-                                onwebimages={(value) => void windowState.setWebImages(value)}
-                                onreveal={() => void windowState.reveal()}
-                                onretry={() => void windowState.retry()}
-                                zoom={windowState.settings.zoom}
-                                width={windowState.settings.width}
-                                theme={shownTheme}
-                                onhover={(address) => (windowState.hoveredLink = address)}
-                                oncontextmenu={({ link, selection, diagram }) => {
-                                    windowState.menuLink = link;
-                                    windowState.menuDiagram = diagram;
-                                    void showContextMenu({
-                                        kind: 'document',
-                                        selection,
-                                        link: link !== undefined,
-                                        diagram: diagram !== undefined,
-                                    }).catch(() => undefined);
-                                }}
-                            />
-                        {/key}
+                        <div class="document-pane">
+                            {#key windowState.document}
+                                <DocumentView
+                                    {find}
+                                    onbars={(height) => (barsHeight = height)}
+                                    document={windowState.document}
+                                    place={windowState.active.place}
+                                    oncapture={(reader, gone) => {
+                                        if (reader) windowState.reader = reader;
+                                        else if (windowState.reader === gone) windowState.reader = undefined;
+                                    }}
+                                    onclose={() => windowState.closeTab()}
+                                    onfollow={(target) => void windowState.follow(target)}
+                                    onheading={(id) => windowState.goToHeading(id)}
+                                    onwebimages={(value) => void windowState.setWebImages(value)}
+                                    onreveal={() => void windowState.reveal()}
+                                    onretry={() => void windowState.retry()}
+                                    zoom={windowState.settings.zoom}
+                                    width={windowState.settings.width}
+                                    theme={shownTheme}
+                                    onhover={(address) => (windowState.hoveredLink = address)}
+                                    oncontextmenu={({ link, selection, diagram }) => {
+                                        windowState.menuLink = link;
+                                        windowState.menuDiagram = diagram;
+                                        void showContextMenu({
+                                            kind: 'document',
+                                            selection,
+                                            link: link !== undefined,
+                                            diagram: diagram !== undefined,
+                                        }).catch(() => undefined);
+                                    }}
+                                />
+                            {/key}
+                            {#if find.open}
+                                <FindBar {find} top={barsHeight} />
+                            {/if}
+                        </div>
                     {/if}
                 </div>
             </div>
@@ -843,6 +883,13 @@
         flex-direction: column;
         min-width: 0;
         background: var(--doc-bg);
+    }
+
+    /* What the find bar floats over. */
+    .document-pane {
+        position: relative;
+        flex: 1;
+        min-height: 0;
     }
 
     .home-area {

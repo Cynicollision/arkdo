@@ -13,8 +13,10 @@ interface Shortcut {
     key: string;
     /** Whether Shift is held, or either for a key that some keyboards need Shift to type (`+`). */
     shift?: boolean | 'either';
-    /** The key held with it: the command key (Ctrl, or ⌘ on the Mac) unless it's Alt or, on the Mac, Control alone. */
-    with?: 'command' | 'alt' | 'control';
+    /**
+     * The key held with it: the command key (Ctrl, or ⌘ on the Mac) unless it's Alt, Control alone on the Mac, or none.
+     */
+    with?: 'command' | 'alt' | 'control' | 'none';
     /** Only on the Mac, or only elsewhere, for a shortcut the Mac has its own of (APP-3.4). */
     mac?: boolean;
     action: Action;
@@ -52,6 +54,12 @@ const SHORTCUTS: readonly Shortcut[] = [
     { key: 'arrowright', with: 'alt', mac: false, action: 'forward' },
     { key: '[', mac: true, action: 'back' },
     { key: ']', mac: true, action: 'forward' },
+    // Find (SRCH-1). F3 is everywhere, and the Mac has its own ⌘G too (APP-3.4).
+    { key: 'f', action: 'find' },
+    { key: 'f3', with: 'none', action: 'find-next' },
+    { key: 'f3', shift: true, with: 'none', action: 'find-previous' },
+    { key: 'g', mac: true, action: 'find-next' },
+    { key: 'g', shift: true, mac: true, action: 'find-previous' },
 ];
 
 export function isMac(): boolean {
@@ -94,9 +102,8 @@ export function shortcutFor(event: KeyboardEvent, mac = isMac()): Action | undef
     const command = commandHeld(event, mac) && !event.altKey;
     const alt = altHeld(event);
     const control = mac && controlHeld(event);
-    if (!command && !alt && !control) return undefined;
     const key = event.key.toLowerCase();
-    const held = { command, alt, control };
+    const held = { command, alt, control, none: !event.ctrlKey && !event.metaKey && !event.altKey };
     return SHORTCUTS.find(
         (shortcut) =>
             shortcut.key === key &&
@@ -104,4 +111,17 @@ export function shortcutFor(event: KeyboardEvent, mac = isMac()): Action | undef
             (shortcut.mac ?? mac) === mac &&
             (shortcut.shift === 'either' || (shortcut.shift ?? false) === event.shiftKey),
     )?.action;
+}
+
+/**
+ * The toggle a key press asks for in a search box (SRCH-1.4): Alt+C for **Match Case** and Alt+W for **Whole Word**,
+ * or ⌥⌘C and ⌥⌘W on the Mac, where ⌥ alone types another letter. ⌥ changes the letter there with ⌘ held too, so then
+ * the key's place tells.
+ */
+export function toggleFor(event: KeyboardEvent, mac = isMac()): 'matchCase' | 'wholeWord' | undefined {
+    const held = mac ? event.altKey && event.metaKey && !event.ctrlKey : altHeld(event);
+    if (!held || event.shiftKey) return undefined;
+    const typed = event.key.toLowerCase();
+    const key = /^[a-z]$/.test(typed) ? typed : event.code.replace(/^Key/, '').toLowerCase();
+    return key === 'c' ? 'matchCase' : key === 'w' ? 'wholeWord' : undefined;
 }
