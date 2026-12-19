@@ -24,3 +24,14 @@ button:not(:disabled),
 [role='tab'] {
     cursor: pointer;
 }
+
+/* What find found in the document (SRCH-1.2), highlighted by `find.svelte.ts`. The text's color is set too, so a match in highlighted code or a link is read as easily. */
+::highlight(arkdo-find) {
+    color: var(--match-fg);
+    background-color: var(--match);
+}
+
+::highlight(arkdo-find-current) {
+    color: var(--match-current-fg);
+    background-color: var(--match-current);
+}

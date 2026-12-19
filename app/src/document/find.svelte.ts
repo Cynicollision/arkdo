@@ -1,0 +1,328 @@
+/**
+ * Find in the document (SRCH-1): what's searched for, which the window keeps as its tabs change, and the matches in
+ * the document shown, highlighted through the CSS Custom Highlight API. That leaves the document's elements as they
+ * are, so reloads patch them as ever (`patch.ts`). The find bar (`FindBar.svelte`) shows it.
+ */
+import { DocumentText, type Match } from './find-text.ts';
+import { capturePlace, restorePlace } from './place.ts';
+import { hasSelection } from './selection.ts';
+
+/** The highlights' names in `app.css`'s `::highlight()` rules. */
+const ALL = 'arkdo-find';
+const CURRENT = 'arkdo-find-current';
+
+/** A document on screen: what scrolls, and the document in it. */
+export interface Shown {
+    scroller: HTMLElement;
+    article: HTMLElement;
+}
+
+/** The longest selection that fills the bar. Anything longer is text being copied, not something to find. */
+const LONGEST_SELECTION = 200;
+
+/**
+ * The most matches highlighted at once, those nearest the current one. They're given to the highlight in one call, since
+ * WebKit takes ever longer to add each one to a highlight that has many, and a call takes about 65,000 at most. Only a
+ * letter or two in a very long document is found more often.
+ */
+const MOST_HIGHLIGHTED = 50_000;
+
+/** How far a match stays from the edges of what's in view, and from the bar over it, in pixels. */
+const MARGIN = 8;
+
+export class Find {
+    open = $state(false);
+    /** What's searched for, kept when the bar closes, for **Find Next** to bring back. */
+    query = $state('');
+    matchCase = $state(false);
+    wholeWord = $state(false);
+    /** How many matches there are. */
+    count = $state(0);
+    /** The current match's number, from 1, or 0 for none. */
+    current = $state(0);
+    /** Counts the times the bar was asked for, so its box takes the focus each time (SRCH-1.1). */
+    asked = $state(0);
+    /** How far the bar is moved down, to uncover a match that can't be scrolled from under it. */
+    lowered = $state(0);
+    /** The bar, while it shows. */
+    bar: HTMLElement | undefined;
+
+    #shown: Shown | undefined;
+    #text: DocumentText | undefined;
+    #matches: Match[] = [];
+    /** Where the current match is, as a range the page's changes move, so a reload finds it again (SRCH-1.6). */
+    #anchor: Range | undefined;
+    /** The anchor's offset as it was set: text that's replaced, as a reload does, moves the range to its start. */
+    #offset = 0;
+    /** The first match that's highlighted, or nothing when they've yet to be. */
+    #highlighted: number | undefined;
+    /** The current match was chosen without the reader being taken to it, so the next step goes to it first. */
+    #unseen = false;
+
+    /** **Find…**: opens the bar, filled with the selected text if there is any. */
+    ask(): void {
+        const selected = this.#selection();
+        if (selected) {
+            this.query = selected.text;
+            this.#anchor = selected.at;
+            this.#offset = selected.at.startOffset;
+        } else if (!this.open) this.#anchor = undefined;
+        this.open = true;
+        this.asked++;
+        this.#search();
+    }
+
+    /** Closes the bar and clears the highlights. */
+    close(): void {
+        this.open = false;
+        this.lowered = 0;
+        this.#anchor = undefined;
+        this.#search();
+    }
+
+    /** The text or a toggle changed: goes to the first match from the current one on. */
+    change(change: { query?: string; matchCase?: boolean; wholeWord?: boolean }): void {
+        this.query = change.query ?? this.query;
+        this.matchCase = change.matchCase ?? this.matchCase;
+        this.wholeWord = change.wholeWord ?? this.wholeWord;
+        this.#search();
+        this.#reveal();
+    }
+
+    /** **Find Next** and **Find Previous**, wrapping around the document. With the bar closed, they open it again. */
+    step(by: 1 | -1): void {
+        if (this.query === '') {
+            this.ask();
+            return;
+        }
+        if (!this.open) {
+            this.#anchor = undefined;
+            this.open = true;
+            this.asked++;
+            this.#search();
+            this.#unseen = true;
+        }
+        if (this.count === 0) return;
+        if (!this.#unseen || by < 0) this.#choose((this.current - 1 + by + this.count) % this.count);
+        this.#reveal();
+    }
+
+    /** A document is on screen, or what's on screen changed. The reader stays where they are. */
+    show(shown: Shown): void {
+        const same = this.#shown?.article === shown.article;
+        if (!same) {
+            this.#shown?.article.removeEventListener('toggle', this.#toggled, true);
+            shown.article.addEventListener('toggle', this.#toggled, true);
+        }
+        this.#shown = shown;
+        this.#text = undefined;
+        if (!same) {
+            this.#anchor = undefined;
+            this.lowered = 0;
+        }
+        if (!this.open) return;
+        this.#search();
+        const match = same ? this.#currentRange() : undefined;
+        if (!match || !closedAround(match.startContainer).length) return;
+        // A reload closes a `<details>` the document doesn't open, the current match's included.
+        const place = capturePlace(shown.scroller, shown.article);
+        this.#openAround(match);
+        if (place) restorePlace(shown.scroller, shown.article, place);
+    }
+
+    /** The document isn't on screen any more. Another one shown meanwhile stays. */
+    gone(article: HTMLElement): void {
+        if (this.#shown?.article !== article) return;
+        article.removeEventListener('toggle', this.#toggled, true);
+        this.#shown = undefined;
+        this.#text = undefined;
+        this.#anchor = undefined;
+        this.#search();
+    }
+
+    /** The document's selected text, if it's short and on one line. */
+    #selection(): { text: string; at: Range } | undefined {
+        const article = this.#shown?.article;
+        const selection = window.getSelection();
+        if (!article || !selection || !hasSelection(article)) return undefined;
+        const text = selection.toString().trim();
+        if (text === '' || text.length > LONGEST_SELECTION || text.includes('\n')) return undefined;
+        const at = selection.getRangeAt(0).cloneRange();
+        return article.contains(at.startContainer) ? { text, at } : undefined;
+    }
+
+    /** Finds every match and highlights them, with the first from where the reader was as the current one. */
+    #search(): void {
+        this.#matches = [];
+        const shown = this.#shown;
+        if (shown && this.open) {
+            this.#text ??= new DocumentText(shown.article);
+            this.#matches = this.#text.matches(this.query, this);
+        }
+        this.count = this.#matches.length;
+        this.#highlighted = undefined;
+        this.#choose(this.count === 0 ? undefined : this.#first());
+        const match = this.#currentRange();
+        this.#unseen = shown !== undefined && match !== undefined && !inView(shown, match);
+    }
+
+    /** The first match from the anchor on, or from the top of what's in view with none, or else the document's first. */
+    #first(): number {
+        const shown = this.#shown;
+        const text = this.#text;
+        if (!shown || !text) return 0;
+        let first: number;
+        if (this.#anchor) {
+            const { startContainer, startOffset } = this.#anchor;
+            const offset = startOffset === 0 ? this.#offset : startOffset;
+            const place = text.placeOf(startContainer, offset) ?? text.placeFrom(this.#anchor);
+            first = firstWhere(this.#matches, (match) => match.start >= place);
+        } else {
+            const top = shown.scroller.getBoundingClientRect().top;
+            first = firstWhere(this.#matches, (match) => {
+                const range = text.range(match);
+                return range === undefined || boxOf(range).bottom > top;
+            });
+        }
+        return first < this.#matches.length ? first : 0;
+    }
+
+    #choose(index: number | undefined): void {
+        this.current = index === undefined ? 0 : index + 1;
+        const match = this.#currentRange();
+        highlight(CURRENT, [match], 1);
+        this.#highlightAround(index ?? 0);
+        // With no match, the anchor stays, so taking back a letter goes back to the match there was.
+        if (!match) return;
+        this.#anchor = liveRange(match);
+        this.#offset = match.startOffset;
+    }
+
+    /** Highlights the matches, or the nearest to one of them when there are too many for them all. */
+    #highlightAround(index: number): void {
+        const article = this.#shown?.article;
+        const last = Math.max(0, this.count - MOST_HIGHLIGHTED);
+        const from = Math.min(last, Math.max(0, index - MOST_HIGHLIGHTED / 2));
+        if (this.#highlighted === from) return;
+        this.#highlighted = from;
+        const ranges = this.#matches.slice(from, from + MOST_HIGHLIGHTED).map((match) => this.#text?.range(match));
+        // WebKit paints a match hidden in a closed `<details>` over its summary.
+        const hides = article?.querySelector('details:not([open])') != null;
+        highlight(ALL, hides ? ranges.filter((range) => range && !closedAround(range.startContainer).length) : ranges);
+    }
+
+    /** A `<details>` opened or closed, showing or hiding the matches in it. */
+    readonly #toggled = (): void => {
+        this.#highlighted = undefined;
+        this.#highlightAround(Math.max(0, this.current - 1));
+    };
+
+    #openAround(match: StaticRange): void {
+        const closed = closedAround(match.startContainer);
+        for (const details of closed) details.open = true;
+        if (closed.length > 0) this.#toggled();
+    }
+
+    #currentRange(): StaticRange | undefined {
+        const match = this.#matches[this.current - 1];
+        return match && this.#text?.range(match);
+    }
+
+    /** Brings the current match into view, opening every `<details>` around it and clear of the bar. */
+    #reveal(): void {
+        const shown = this.#shown;
+        const match = this.#currentRange();
+        this.lowered = 0;
+        if (!shown || !match) return;
+        this.#unseen = false;
+        this.#openAround(match);
+        scrollSideways(shown, match);
+        const { scroller } = shown;
+        const area = scroller.getBoundingClientRect();
+        const covered = this.#covered();
+        const isCovered = (box: DOMRect) =>
+            covered !== undefined &&
+            box.top < covered.bottom + MARGIN &&
+            box.bottom > covered.top &&
+            box.right > covered.left - MARGIN &&
+            box.left < covered.right;
+        let box = boxOf(match);
+        if (box.top < area.top + MARGIN || box.bottom > area.bottom - MARGIN || isCovered(box)) {
+            const under = covered ? covered.bottom - area.top + MARGIN : MARGIN;
+            scroller.scrollTop += box.top - area.top - Math.max(under, area.height / 3);
+            box = boxOf(match);
+        }
+        // At the document's very top there's nowhere to scroll it to, so the bar moves instead.
+        if (covered && isCovered(box)) this.lowered = box.bottom + MARGIN - covered.top;
+    }
+
+    /** Where the bar is when it isn't lowered. */
+    #covered(): { top: number; bottom: number; left: number; right: number } | undefined {
+        const bar = this.bar;
+        if (!bar) return undefined;
+        const { top, bottom, left, right } = bar.getBoundingClientRect();
+        // The page may not have moved it back yet, so it's asked how far down it is.
+        const lowered = parseFloat(getComputedStyle(bar).getPropertyValue('--lowered')) || 0;
+        return { top: top - lowered, bottom: bottom - lowered, left, right };
+    }
+}
+
+/** Highlights these ranges, or nothing for none. */
+function highlight(name: string, ranges: (StaticRange | undefined)[], priority = 0): void {
+    const highlighted = new Highlight(...ranges.filter((range) => range !== undefined));
+    highlighted.priority = priority;
+    if (highlighted.size === 0) CSS.highlights.delete(name);
+    else CSS.highlights.set(name, highlighted);
+}
+
+function liveRange({ startContainer, startOffset, endContainer, endOffset }: StaticRange): Range {
+    const range = document.createRange();
+    range.setStart(startContainer, startOffset);
+    range.setEnd(endContainer, endOffset);
+    return range;
+}
+
+/** The index of the first item that passes, when every item after it does too, or the length for none. */
+function firstWhere<T>(items: readonly T[], passes: (item: T) => boolean): number {
+    let [low, high] = [0, items.length];
+    while (low < high) {
+        const middle = (low + high) >> 1;
+        const item = items[middle];
+        if (item !== undefined && passes(item)) high = middle;
+        else low = middle + 1;
+    }
+    return low;
+}
+
+/** The closed `<details>` that hide a node, outermost first. One whose own summary holds it doesn't. */
+function closedAround(node: Node): HTMLDetailsElement[] {
+    const closed: HTMLDetailsElement[] = [];
+    for (let element = node.parentElement; element; element = element.parentElement) {
+        if (!(element instanceof HTMLDetailsElement) || element.open) continue;
+        if (!element.querySelector(':scope > summary')?.contains(node)) closed.unshift(element);
+    }
+    return closed;
+}
+
+/** Where a match is on screen, or where the closed `<details>` that hides it is. */
+function boxOf(match: StaticRange): DOMRect {
+    const hidden = closedAround(match.startContainer)[0];
+    return hidden ? hidden.getBoundingClientRect() : liveRange(match).getBoundingClientRect();
+}
+
+function inView({ scroller }: Shown, match: StaticRange): boolean {
+    if (closedAround(match.startContainer).length > 0) return false;
+    const area = scroller.getBoundingClientRect();
+    const box = boxOf(match);
+    return box.top >= area.top && box.bottom <= area.bottom && box.left >= area.left && box.right <= area.right;
+}
+
+/** Scrolls the code block or table a match is in sideways, if the match is outside what it shows (VIEW-2.4). */
+function scrollSideways({ article }: Shown, match: StaticRange): void {
+    for (let part = match.startContainer.parentElement; part && part !== article; part = part.parentElement) {
+        if (part.scrollWidth <= part.clientWidth || getComputedStyle(part).overflowX === 'visible') continue;
+        const [area, box] = [part.getBoundingClientRect(), boxOf(match)];
+        if (box.left < area.left + MARGIN) part.scrollLeft += box.left - area.left - area.width / 3;
+        else if (box.right > area.right - MARGIN) part.scrollLeft += box.right - area.right + area.width / 3;
+    }
+}

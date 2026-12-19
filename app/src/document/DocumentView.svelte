@@ -14,6 +14,7 @@
     import { drawDiagrams, drawingOf, sourceOf, type DiagramTheme, type Drawing } from './diagrams.ts';
     import './diagrams.css';
     import { patchDocument } from './patch.ts';
+    import type { Find } from './find.svelte.ts';
     import { capturePlace, restorePlace, type Place } from './place.ts';
     import { hasSelection } from './selection.ts';
 
@@ -30,6 +31,8 @@
         zoom,
         width,
         theme,
+        find,
+        onbars,
         onhover,
         oncontextmenu,
     }: {
@@ -44,6 +47,10 @@
         width: Width;
         /** Light or dark, as the window shows it, for the diagrams (DIAG-1.3). */
         theme: DiagramTheme;
+        /** What's being found in the document (SRCH-1). */
+        find?: Find;
+        /** The bars over the document take up this height, in pixels. */
+        onbars?: (height: number) => void;
         /** The pointer moved onto a link, with where it goes, or off one (APP-2.4). */
         onhover: (address: string | undefined) => void;
         /**
@@ -129,6 +136,20 @@
             if (first) noteTop();
             else followTop();
         });
+    });
+
+    // What's found follows the document shown, once it's patched in (SRCH-1.6). A file too large or empty has nothing
+    // to find in.
+    $effect(() => {
+        const kind = open.shown?.kind;
+        if (!find || !article || !scroller || (kind !== 'rendered' && kind !== 'plain')) return;
+        const [finder, shown] = [find, { scroller, article }];
+        untrack(() => finder.show(shown));
+    });
+    $effect(() => {
+        if (!find || !article) return;
+        const [finder, shown] = [find, article];
+        return () => finder.gone(shown);
     });
 
     // The diagrams are drawn after each patch, and again in the other theme when it changes (DIAG-1.3, DIAG-3.1).
@@ -297,7 +318,7 @@
 </script>
 
 <div class="area">
-    <div class="bars">
+    <div class="bars" bind:clientHeight={() => undefined, (height) => onbars?.(height ?? 0)}>
         {#if open.deleted}
             <Bar
                 kind="warn"

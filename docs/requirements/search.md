@@ -6,13 +6,13 @@ Finding text in the document being read, searching every document in the folder,
 
 | ID | Requirement | Status |
 |---|---|---|
-| SRCH-1.1 | **Find…** (Ctrl+F) shall open a find bar, a small box floating at the document's top right, filled with the selected text if there is any, and select what's in the box. It never hides the current match (owner, 2026-12-19). | Planned |
-| SRCH-1.2 | As the user types, every match shall be highlighted, the current one differently from the rest, with a count (**3 of 12**, or **No results**). | Planned |
-| SRCH-1.3 | Enter and F3 shall go to the next match, and Shift+Enter and Shift+F3 to the previous one, wrapping around the document. On the Mac, ⌘G and ⌘⇧G do too. With the bar closed, the keys open it again with the last text (owner, 2026-12-19). | Planned |
-| SRCH-1.4 | **Match Case** and **Whole Word** toggles shall be on the bar, and on Alt+C and Alt+W while it's focused, or ⌥⌘C and ⌥⌘W on the Mac, where ⌥ with a letter types another (owner, 2026-12-19). | Planned |
-| SRCH-1.5 | Find shall search the document's rendered text, tables, code and alerts included, and open a collapsed `<details>` when the current match is inside it. It doesn't search the text inside diagrams. | Planned |
-| SRCH-1.6 | Esc shall close the bar and clear the highlights. While it's open, the highlights follow live reloads. | Planned |
-| SRCH-1.7 | The text being searched for shall carry over when switching tabs, so Ctrl+F then F3 works in each document in turn. | Planned |
+| SRCH-1.1 | **Find…** (Ctrl+F) shall open a find bar, a small box floating at the document's top right, filled with the selected text if there is any, and select what's in the box. It never hides the current match: the document scrolls it clear, or the bar moves down where it can't, at the very top (owner, 2026-12-19). | Implemented |
+| SRCH-1.2 | As the user types, every match shall be highlighted, the current one differently from the rest, with a count (**3 of 12**, or **No results**). | Implemented |
+| SRCH-1.3 | Enter and F3 shall go to the next match, and Shift+Enter and Shift+F3 to the previous one, wrapping around the document. On the Mac, ⌘G and ⌘⇧G do too. With the bar closed, the keys open it again with the last text (owner, 2026-12-19). | Implemented |
+| SRCH-1.4 | **Match Case** and **Whole Word** toggles shall be on the bar, and on Alt+C and Alt+W while it's focused, or ⌥⌘C and ⌥⌘W on the Mac, where ⌥ with a letter types another (owner, 2026-12-19). | Implemented |
+| SRCH-1.5 | Find shall search the document's rendered text, tables, code and alerts included, and open a collapsed `<details>` when the current match is inside it. It doesn't search the text inside diagrams. | Implemented |
+| SRCH-1.6 | Esc shall close the bar and clear the highlights. While it's open, the highlights follow live reloads. | Implemented |
+| SRCH-1.7 | The text being searched for shall carry over when switching tabs, so Ctrl+F then F3 works in each document in turn. | Implemented |
 
 ## SRCH-2 The user can search the whole folder
 
@@ -34,6 +34,11 @@ Finding text in the document being read, searching every document in the folder,
 | SRCH-3.2 | Before anything is typed, the box shall list the recently opened documents, newest first, without the one being read (owner, 2026-12-19). | Planned |
 | SRCH-3.3 | The first document in the list is chosen to begin with. ↑ and ↓ choose, Enter opens, and Esc closes. | Planned |
 | SRCH-3.4 | With no folder open, Quick Open shall list the open tabs and the recent files (HOME-2). | Planned |
+
+## Known gaps
+
+- **Only the nearest 50,000 matches are highlighted** (SRCH-1.2), though all are counted and can be gone to. Only a letter or two in a very long document is found more often.
+- **Math is found only in pieces** (SRCH-1.5), since what's searched is how it's laid out, not its source.
 
 ## Open questions
 
