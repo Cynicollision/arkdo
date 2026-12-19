@@ -50,6 +50,8 @@ export class Settings {
     sidebarWidth = $state(SIDEBAR_DEFAULT);
     /** **Reopen last session at startup** (PREF-2.1, HOME-3.2). */
     reopenSession = $state(true);
+    /** **Smooth scrolling with a mouse wheel**, on the Mac, which the core does (PREF-2.7). */
+    smoothScrolling = $state(true);
 
     /** What the other window changed while the settings are being read, which can be older than it. */
     #changedMeanwhile: Partial<Stored> | undefined;
@@ -81,6 +83,7 @@ export class Settings {
         if (change.sidebar !== undefined) this.sidebar = change.sidebar;
         if (change.sidebarWidth !== undefined) this.sidebarWidth = change.sidebarWidth;
         if (change.reopenSession !== undefined) this.reopenSession = change.reopenSession;
+        if (change.smoothScrolling !== undefined) this.smoothScrolling = change.smoothScrolling;
     }
 
     /** Changes **Web images** (VIEW-4.4). Rejects if it couldn't be stored, though it holds anyway. */
@@ -111,6 +114,12 @@ export class Settings {
     async setReopenSession(value: boolean): Promise<void> {
         this.reopenSession = value;
         await this.#store({ reopenSession: value });
+    }
+
+    /** **Smooth scrolling with a mouse wheel** (PREF-2.7). */
+    async setSmoothScrolling(value: boolean): Promise<void> {
+        this.smoothScrolling = value;
+        await this.#store({ smoothScrolling: value });
     }
 
     /** **View → Show Sidebar** (TREE-2.6). */

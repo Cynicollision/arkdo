@@ -72,6 +72,7 @@ const defaultSettings: Settings = {
     sidebar: true,
     sidebarWidth: 260,
     reopenSession: true,
+    smoothScrolling: true,
 };
 let settings: Settings = { ...defaultSettings };
 let settingsNote: string | undefined;
@@ -816,8 +817,10 @@ function answer(command: string, args: unknown): unknown {
         case 'restore_defaults': {
             defaultsQuestions++;
             if (!confirmDefaults) return null;
-            const { webImages, width, theme, font, reopenSession } = defaultSettings;
-            void changeFakeSettings({ webImages, width, theme, font, reopenSession }).catch(() => undefined);
+            const { webImages, width, theme, font, reopenSession, smoothScrolling } = defaultSettings;
+            void changeFakeSettings({ webImages, width, theme, font, reopenSession, smoothScrolling }).catch(
+                () => undefined,
+            );
             if (settingsFail !== undefined) throw settingsFail;
             return null;
         }

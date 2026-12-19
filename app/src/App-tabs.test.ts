@@ -454,3 +454,17 @@ test('APP-3.3 DIAG-4.1 over an expanded diagram, swiping and pinching leave the 
     await swipeFakeTrackpad(-1);
     await expect.element(screen.getByRole('heading', { name: 'a' })).toBeVisible();
 });
+
+test('the active tab covers the line under the row, and joins its document', async () => {
+    await started();
+    const row = document.querySelector<HTMLElement>('.tab-row');
+    const scroller = row?.querySelector<HTMLElement>('.scroller');
+    if (!row || !scroller) throw new Error('no tab row');
+    const bottom = (element: Element) => element.getBoundingClientRect().bottom;
+    expect(bottom(tabElement('c'))).toBe(bottom(row));
+    expect(bottom(row)).toBe(documentArea().getBoundingClientRect().top);
+    expect(bottom(tabElement('a'))).toBe(bottom(row) - 1);
+    // The part that scrolls cuts off what's past its edge.
+    expect(bottom(scroller)).toBe(bottom(row));
+    expect(scroller.scrollHeight).toBe(scroller.clientHeight);
+});

@@ -356,6 +356,8 @@ export interface Settings {
     sidebarWidth: number;
     /** **Reopen last session at startup** (PREF-2.1, HOME-3.2). */
     reopenSession: boolean;
+    /** **Smooth scrolling with a mouse wheel**, on the Mac (PREF-2.7). */
+    smoothScrolling: boolean;
 }
 
 /** The stored settings, and a note if the file couldn't be read, given the first time they're asked for (PREF-3.1). */

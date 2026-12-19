@@ -34,7 +34,10 @@ const changed = {
     theme: 'dark',
     font: 'serif',
     reopenSession: false,
+    smoothScrolling: false,
 } as const;
+
+const SMOOTH = 'Smooth scrolling with a mouse wheel';
 
 test('PREF-2 the window shows each setting as it’s stored', async () => {
     const screen = await opened({ settings: changed });
@@ -60,6 +63,21 @@ test('PREF-1.2 each setting is stored as it’s changed', async () => {
     await expect.poll(() => fakeSettings().reopenSession).toBe(false);
 });
 
+test.runIf(isMac())('PREF-2.7 smooth scrolling is a setting on the Mac', async () => {
+    const screen = await opened();
+    const smooth = screen.getByRole('checkbox', { name: SMOOTH });
+    await expect.element(smooth).toBeChecked();
+    await smooth.click();
+    await expect.poll(() => fakeSettings().smoothScrolling).toBe(false);
+    await screen.getByRole('button', { name: 'Restore Defaults…' }).click();
+    await expect.element(smooth).toBeChecked();
+});
+
+test.skipIf(isMac())('PREF-2.7 elsewhere there is no setting for smooth scrolling', async () => {
+    const screen = await opened();
+    expect(screen.getByRole('checkbox', { name: SMOOTH }).query()).toBeNull();
+});
+
 test('PREF-1.2 a setting changed in the main window shows here too', async () => {
     const screen = await opened();
     await changeFakeSettings({ width: 'full', theme: 'light' });
@@ -69,7 +87,10 @@ test('PREF-1.2 a setting changed in the main window shows here too', async () =>
 
 test('PREF-1.1 the page fits its window, which isn’t resizable', async () => {
     const screen = await opened();
-    const [, width, height] = /SIZE: \(f64, f64\) = \(([\d.]+), ([\d.]+)\)/.exec(core) ?? [];
+    // The Mac's is the first.
+    const sizes = [...core.matchAll(/SIZE: \(f64, f64\) = \(([\d.]+), ([\d.]+)\)/g)];
+    expect(sizes).toHaveLength(2);
+    const [, width, height] = sizes[isMac() ? 0 : 1] ?? [];
     expect(Number(height)).toBeGreaterThan(0);
     screen.container.style.cssText = `width:${width}px;height:${height}px`;
     const page = screen.container.querySelector('.preferences');

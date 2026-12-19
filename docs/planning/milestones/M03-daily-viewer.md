@@ -20,7 +20,7 @@ Can the owner read the Markdown they work with in Arkdo every day, without openi
 
 In:
 
-- Requirements: SRCH; PREF-1 and PREF-2 except updates (PREF-2.6); VIEW-2.1's serif and VIEW-4.4's Preferences; APP-1.4 and APP-1.6; APP-3.1's **Find** menu and **Preferences…**; APP-4.1's searching.
+- Requirements: SRCH; PREF-1 and PREF-2 except updates (PREF-2.6); APP-3.6; VIEW-2.1's serif and VIEW-4.4's Preferences; APP-1.4 and APP-1.6; APP-3.1's **Find** menu and **Preferences…**; APP-4.1's searching.
 - What the owner finds missing for daily reading, within the vision's principles (T7).
 
 Out (and where it goes instead):
@@ -46,6 +46,11 @@ From the replanning session of 2026-12-12 (owner):
 From T6 (owner, 2026-12-19):
 
 7. **The window's place and scales are tried on other screens after v0.3.0.** T6 is done as built and tried on the Mac's own screen. Trying it on Windows, on an external screen and between scales is in the backlog's Parked, and doesn't hold up this milestone or its release. APP-1.4 and APP-1.6 stay `Partial` until then.
+
+From T7 (owner, 2026-12-19):
+
+8. **T7 is its three items, in two PRs.** Nothing else is missing for daily reading, so T7 is done when they are: the Mac's wheel scrolling with the active tab's line, then Windows' folders. Windows' fix is proven by the tests on CI's Windows, and tried by hand after v0.3.0, as decision 7's are.
+9. **Smooth wheel scrolling is a setting on the Mac only, on by default**, and off while the Mac's **Reduce Motion** is on. The core does it, for everything that scrolls, since WebKit has no working switch for it. Trackpads are left alone, and so is Windows, whose webview does its own.
 
 ## How to work on a task
 
@@ -73,8 +78,7 @@ From T6 (owner, 2026-12-19):
 - [ ] **T7 — What's still missing.** The Question. From the start of the milestone the owner reads in the released app and the dev build, and notes here what's missing, wrong or slow. Bugs are fixed as they're found (decision 5); missing pieces within the vision are built as their own PRs, after the owner agrees they're in scope, and the rest go to the backlog. *Done when:* the owner says nothing in scope is missing for daily reading, and this task's list is empty.
   - *Found so far:*
     - **On Windows, an open document or folder stops the folders above it being moved or renamed.** Windows refuses to move a folder while a folder inside it is watched, and says it's in use, so renaming a project's parent folder in File Explorer fails while one of its documents is open in Arkdo. Every watcher holds its folder open: a document's (`watch_chain` in `watch.rs`) and the open folder's (`watch_with` in `folder.rs`). Watching from higher up, or letting go of the folders a rename needs, are the ways round it; FILE's known gaps say so meanwhile. (noticed in M01 T10b2, moved here at the end of M01, owner, 2026-12-06)
-    - **Smooth scrolling with a mouse wheel.** A wheel with notches scrolls the document in jumps on the Mac, where Firefox and VS Code glide. Arkdo leaves wheel scrolling to the webview and adds nothing of its own (`wheel` in `App.svelte`). To check first: whether WKWebView can be asked to ease it, or Arkdo would have to. The owner would like it as an option, in Preferences if it's built (T5). (owner, 2026-12-19)
-    - **A thin line separates the active tab from its document.** The tab has the document's background and is meant to join it below (`02-architecture.md`, How the window looks), as VS Code's does, but the tab row's bottom border shows under it, in dark at least. (`TabRows.svelte`; owner, 2026-12-19, trying T5)
+  - *Changed while doing it:* Smooth wheel scrolling (APP-3.6, PREF-2.7) is the core's, which sends each notch on as small steps, since none of WebKit's own switches eases it. The line under the active tab showed because the part of the row that scrolls cut off the pixel that was to cover it, so the line is now drawn behind the tabs.
 
 ## Definition of done
 
