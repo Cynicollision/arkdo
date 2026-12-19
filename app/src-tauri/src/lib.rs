@@ -20,6 +20,7 @@ mod storage;
 #[cfg(target_os = "macos")]
 mod swipe;
 mod watch;
+mod window_place;
 
 #[cfg(test)]
 mod command_tests;
@@ -1172,7 +1173,9 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(forward_paths))
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
-            let settings = manage_stores(app.handle(), &app.path().app_config_dir()?);
+            let config_dir = app.path().app_config_dir()?;
+            let settings = manage_stores(app.handle(), &config_dir);
+            window_place::manage(app.handle(), config_dir.join("window.json"));
             menu::install(app.handle(), &settings)?;
             commands::recents_changed(app.handle());
             open_main_window(app, &settings)?;
@@ -1194,6 +1197,13 @@ pub fn run() {
                 if window.label() == MAIN_WINDOW && close_requested(window.app_handle()) =>
             {
                 api.prevent_close();
+            }
+            tauri::WindowEvent::Moved(_)
+            | tauri::WindowEvent::Resized(_)
+            | tauri::WindowEvent::ScaleFactorChanged { .. }
+                if window.label() == MAIN_WINDOW =>
+            {
+                window_place::changed(window.app_handle());
             }
             // The diagrams window is hidden, so it would keep the app running once the main window has closed, and
             // so would the Preferences window, which goes with it.
@@ -1339,6 +1349,7 @@ fn hide_main_window<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     // Hidden in full screen, a window would leave its empty space on show, so it's hidden once it has left
     // (`left_full_screen`).
     if !wait {
+        window_place::save(app);
         let _ = window.hide();
     }
 }
@@ -1378,6 +1389,9 @@ pub(crate) fn show_main_window_with<R: tauri::Runtime>(
         let closed = std::mem::take(&mut window_closed(&handle).closed);
         if closed || !paths.is_empty() {
             let _ = handle.emit_to(MAIN_WINDOW, events::OPEN_PATHS, commands::OpenPaths { paths, closed });
+        }
+        if closed {
+            window_place::bring_on_screen(&window);
         }
         let _ = window.unminimize();
         let _ = window.show();
@@ -1432,6 +1446,7 @@ fn finish_closing<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
         .try_state::<commands::Closing>()
         .and_then(|closing| *closing.0.lock().expect("the closing lock isn't poisoned"))
         .unwrap_or(true);
+    window_place::save(app);
     match app.get_webview_window("main") {
         Some(window) if !quit => {
             let _ = window.destroy();
@@ -1470,7 +1485,7 @@ fn open_paths<R: tauri::Runtime>(app: &tauri::AppHandle<R>, paths: Vec<PathBuf>)
 /// Opens the main window from its configuration, which doesn't create it itself (`create: false`), so it can be
 /// guarded: the window only ever shows the app's own pages, and a document can't open another window (APP-5.5).
 /// The document view handles every link itself, so this only catches what gets past it. It opens in the theme set,
-/// so it never flashes the other one (APP-1.3).
+/// so it never flashes the other one (APP-1.3), and shows once it's back in its place (APP-1.4).
 fn open_main_window<R: tauri::Runtime>(app: &tauri::App<R>, settings: &settings::Settings) -> tauri::Result<()> {
     let config = app
         .config()
@@ -1481,12 +1496,15 @@ fn open_main_window<R: tauri::Runtime>(app: &tauri::App<R>, settings: &settings:
         .cloned()
         .expect("tauri.conf.json configures the main window");
     let dev_server = app.config().build.dev_url.clone().filter(|_| tauri::is_dev());
-    WebviewWindowBuilder::from_config(app.handle(), &config)?
+    let window = WebviewWindowBuilder::from_config(app.handle(), &config)?
         .theme(window_theme(settings.theme))
+        .visible(false)
         .on_navigation(move |url| links::is_app_page(url, dev_server.as_ref(), &links::MAIN_PAGES))
         .on_new_window(|_, _| NewWindowResponse::Deny)
         .build()?;
-    Ok(())
+    window_place::restore(&window);
+    window.show()?;
+    window.set_focus()
 }
 
 /// The window's own theme, for its title bar and menus, and the webview's light or dark: the system's unless set
