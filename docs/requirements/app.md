@@ -89,7 +89,7 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 
 ## Known gaps
 
-- **The window's place and scales aren't tried everywhere** (APP-1.4, APP-1.6). They're built for both systems and tried on the Mac's own screen. Windows at 100% and 150%, and screens of different scales side by side, haven't been tried (M03 T6).
+- **The window's place and scales aren't tried everywhere** (APP-1.4, APP-1.6). They're built for both systems and tried on the Mac's own screen. Windows at 100% and 150%, and screens of different scales side by side, haven't been tried. They're in the [backlog](../planning/backlog.md)'s Parked.
 - **The menus aren't complete** (APP-3.1). They have **Open File…**, **Open Folder…**, **Open Recent**, **Close Tab**, **Close Folder**, **Reveal in File Explorer** and **Exit**; the zoom, **Width**, **Theme**, **Show Sidebar**, **Expand All** and **Collapse All**; **Back**, **Forward**, **Next Tab**, **Previous Tab** and **Reopen Closed Tab**; and **Find…**, **Find Next**, **Find Previous**, **Search Folder…** and **Quick Open…**; and **Preferences…** (the Mac's **Settings…**). The Help menu and **About Arkdo** arrive with M04 (APP-3.4).
 - **Installing is the Mac's alone so far.** The Windows installer, its file association and its place on the release come with M04 (APP-7.2, APP-7.5), and the time to open a document has been measured only on the Mac: about half a second with Arkdo closed and 150 ms with it running, on an Apple silicon laptop (APP-1.1).
 - **The Mac's app menu isn't complete** (APP-8.2, by APP-3.4, above).
