@@ -10,6 +10,7 @@
     import MenuButton from './MenuButton.svelte';
     import type { Folder } from './folder.svelte.ts';
     import { SIDEBAR_MAX, SIDEBAR_MIN, sidebarWidth } from './settings.svelte.ts';
+    import { mainPress } from './shortcuts.ts';
     import type { TreeRow } from './tree.ts';
 
     let {
@@ -109,7 +110,7 @@
         const from = typed.length === 1 ? at + 1 : at;
         for (let step = 0; step < rows.length; step++) {
             const row = rows[(from + step) % rows.length];
-            if (row?.name.toLowerCase().startsWith(typed)) {
+            if (row?.name.normalize().toLowerCase().startsWith(typed)) {
                 focusRow(row.key);
                 return;
             }
@@ -173,7 +174,7 @@
     const shownWidth = $derived(dragged ?? width);
 
     function edgeDown(event: PointerEvent): void {
-        if (event.button !== 0) return;
+        if (!mainPress(event)) return;
         event.preventDefault();
         // A narrow window may draw it narrower than its stored width, so the drag starts from the width drawn.
         const drawn = (event.currentTarget as HTMLElement).parentElement?.offsetWidth ?? width;

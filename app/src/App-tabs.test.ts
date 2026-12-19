@@ -8,8 +8,10 @@ import {
     deleteFakeFile,
     fakeContextMenus,
     fakeMenuState,
+    fakeSettings,
     fakeTitle,
     installFakeCore,
+    swipeFakeTrackpad,
 } from './fake/fake-core.ts';
 import { isMac } from './lib/shortcuts.ts';
 
@@ -368,4 +370,87 @@ test('TAB-5.2 a #heading link adds to the history, so Back returns to where it w
     await expect.poll(() => documentArea().scrollTop).toBe(0);
     pressHistory('forward');
     await expect.poll(() => Math.abs(documentArea().scrollTop - far)).toBeLessThan(2);
+});
+
+test('TAB-1.5 a ⌃-click on the Mac, whose menu takes the release, never starts a drag', async () => {
+    vi.spyOn(Navigator.prototype, 'platform', 'get').mockReturnValue('MacIntel');
+    await started();
+    const tab = tabElement('a.md');
+    const { left, top } = tab.getBoundingClientRect();
+    const [x, y] = [left + 10, top + 10];
+    tab.dispatchEvent(
+        new PointerEvent('pointerdown', {
+            bubbles: true,
+            pointerId: 1,
+            button: 0,
+            ctrlKey: true,
+            clientX: x,
+            clientY: y,
+        }),
+    );
+    tab.dispatchEvent(pointer('pointermove', x + 60, y));
+    await frame();
+    expect(document.querySelector('.dragged')).toBeNull();
+    expect(tabNames()).toEqual(['a.md', 'b.md', 'c.md *']);
+});
+
+test('VIEW-6.1 double-clicking a tab selects none of its name, and double-clicking the document selects a word', async () => {
+    const screen = await started();
+    await userEvent.dblClick(tabElement('c.md'));
+    expect(window.getSelection()?.toString()).toBe('');
+    await userEvent.dblClick(screen.getByText('Paragraph 0 of c.'), { position: { x: 12, y: 8 } });
+    expect(window.getSelection()?.toString().trim()).toBe('Paragraph');
+});
+
+test('APP-3.3 TAB-5.3 swiping the Mac’s trackpad goes Back and Forward, unless it scrolls something sideways', async () => {
+    const wide = `# a\n\n\`\`\`\n${'wide '.repeat(400)}\n\`\`\``;
+    installFakeCore({ files: { [a]: wide, [b]: '# b' }, startupPaths: [b, a] });
+    const screen = await render(App);
+    await expect.element(screen.getByRole('heading', { name: 'a' })).toBeVisible();
+    await screen.getByRole('tab', { name: 'b.md' }).click();
+    await expect.element(screen.getByRole('heading', { name: 'b' })).toBeVisible();
+    await swipeFakeTrackpad(-1);
+    await expect.element(screen.getByRole('heading', { name: 'a' })).toBeVisible();
+
+    // The code block can go right, so the swipe is its scrolling. It can't go left, so that swipe is Back or Forward.
+    const code = document.querySelector('article pre code');
+    const scroll = (deltaX: number) => code?.dispatchEvent(new WheelEvent('wheel', { deltaX, bubbles: true }));
+    expect(code).not.toBeNull();
+    // From the text itself, as well as the element it's in.
+    code?.firstChild?.dispatchEvent(new WheelEvent('wheel', { deltaX: 50, bubbles: true }));
+    await swipeFakeTrackpad(1);
+    await frame();
+    expect(tabNames()).toEqual(['b.md', 'a.md *']);
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    // WebKit scrolls for a wheel event made here, so it's put back at its edge.
+    if (code?.parentElement) code.parentElement.scrollLeft = 0;
+    scroll(-50);
+    await swipeFakeTrackpad(1);
+    await expect.element(screen.getByRole('heading', { name: 'b' })).toBeVisible();
+});
+
+test('APP-3.3 DIAG-4.1 over an expanded diagram, swiping and pinching leave the document behind it alone', async () => {
+    vi.spyOn(Navigator.prototype, 'platform', 'get').mockReturnValue('MacIntel');
+    installFakeCore({ files: { [a]: '# a', [b]: '# b\n\n```mermaid\ngraph LR\n  A-->B\n```' }, startupPaths: [a, b] });
+    const screen = await render(App);
+    await expect.element(screen.getByRole('heading', { name: 'b' })).toBeVisible();
+    await chooseFakeMenuItem('previous-tab');
+    await expect.element(screen.getByRole('heading', { name: 'a' })).toBeVisible();
+    await chooseFakeMenuItem('next-tab');
+    await expect.poll(() => document.querySelector('.arkdo-expand'), { timeout: 10_000 }).toBeTruthy();
+    document.querySelector<HTMLElement>('.arkdo-expand')?.click();
+    await expect.element(screen.getByRole('dialog', { name: 'Diagram' })).toBeInTheDocument();
+
+    await swipeFakeTrackpad(-1);
+    await frame();
+    expect(tabNames()).toEqual(['a.md', 'b.md *']);
+    const close = document.querySelector('[role="dialog"] [aria-label="Close"]');
+    close?.dispatchEvent(new WheelEvent('wheel', { deltaY: -50, ctrlKey: true, bubbles: true, cancelable: true }));
+    await frame();
+    expect(fakeSettings().zoom).toBe(100);
+
+    document.querySelector<HTMLElement>('[role="dialog"] [aria-label="Close"]')?.click();
+    await expect.element(screen.getByRole('dialog', { name: 'Diagram' })).not.toBeInTheDocument();
+    await swipeFakeTrackpad(-1);
+    await expect.element(screen.getByRole('heading', { name: 'a' })).toBeVisible();
 });

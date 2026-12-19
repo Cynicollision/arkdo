@@ -7,6 +7,7 @@
 <script lang="ts">
     import { MediaQuery } from 'svelte/reactivity';
     import Icon from './Icon.svelte';
+    import { mainPress } from './shortcuts.ts';
     import { tabLabels, type TabLabel } from './tabs.ts';
     import type { Tab } from './window-state.svelte.ts';
 
@@ -52,7 +53,7 @@
     function pointerdown(event: PointerEvent, tab: Tab): void {
         // A middle click closes the tab (auxclick), and never starts the webview's scrolling.
         if (event.button === 1) event.preventDefault();
-        if (event.button !== 0 || (event.target as Element).closest('.close')) return;
+        if (!mainPress(event) || (event.target as Element).closest('.close')) return;
         onactivate(tab);
         drag = { tab, x: event.clientX, y: event.clientY, moving: false };
         (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
@@ -370,7 +371,6 @@
         flex: none;
         font-size: var(--ui-text);
         background: var(--ui-surface);
-        user-select: none;
     }
 
     /* The pinned row wraps rather than scrolls, so every pinned tab is in view (TAB-2.4). */

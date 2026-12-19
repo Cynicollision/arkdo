@@ -53,7 +53,7 @@ Arkdo isn't a web browser: a tab keeps its document for as long as it's open, an
 |---|---|---|
 | TAB-5.1 | A tab shall keep its document for as long as it's open. Clicking a link to another document, in a pinned tab or not, shall open it in a new tab (TAB-1.4), or switch to the tab that has it open (FILE-1.4). Ctrl+click and a middle click do what a click does (owner, 2026-11-30). | Implemented |
 | TAB-5.2 | Showing another tab, by any means, shall add it to the window's history, and so shall following a `#heading` link within the document. | Implemented |
-| TAB-5.3 | **Back** and **Forward** (Alt+← and Alt+→, the mouse's back and forward buttons, and the Go menu) shall step through the window's history, each step showing its tab at the scroll place it was left at. A step to a document whose tab has closed opens it again, pinned and where it was if **Reopen Closed Tab** still has it (TAB-4.3). | Implemented |
+| TAB-5.3 | **Back** and **Forward** (Alt+← and Alt+→, the mouse's back and forward buttons, swiping the Mac's trackpad (APP-3.3), and the Go menu) shall step through the window's history, each step showing its tab at the scroll place it was left at. A step to a document whose tab has closed opens it again, pinned and where it was if **Reopen Closed Tab** still has it (TAB-4.3). | Implemented |
 | TAB-5.4 | The history shall last while the window is open, up to its last 100 steps. It isn't saved with the session. | Implemented |
 
 ## Known gaps

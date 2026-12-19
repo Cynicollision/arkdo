@@ -751,6 +751,28 @@ mod tests {
         );
     }
 
+    /// An é of one character, renamed to an e with an accent after it, which the Mac finds by either name.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn tree_1_5_a_rename_that_changes_only_how_an_accent_is_written_keeps_only_the_new_name() {
+        let dir = tempfile::tempdir().expect("dir");
+        let root = dir.path();
+        let (old, new) = ("caf\u{e9}.md", "cafe\u{301}.md");
+        write(root, old);
+        let known = Known::default();
+        known.add(&[found(root, &root.join(old)).expect("inside")]);
+        fs::rename(root.join(old), root.join(new)).expect("rename");
+        let changed = changes(
+            &Root::new(root),
+            [(root.join(old), true), (root.join(new), true)],
+            &AtomicBool::new(false),
+            &known,
+        );
+        let added: Vec<String> = changed.added.iter().map(|found| found.parts.join("/")).collect();
+        assert_eq!(added, [new]);
+        assert_eq!(changed.removed, vec![vec![old.to_string()]]);
+    }
+
     #[cfg(any(target_os = "windows", target_os = "macos"))]
     #[test]
     fn tree_1_5_a_rename_that_changes_only_case_keeps_only_the_new_name() {

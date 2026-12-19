@@ -26,11 +26,11 @@ serde_json = "1.0.154"
 ignore = "0.4.35"
 tauri-plugin-single-instance = "2.5.5"
 
-# The versions Tauri uses, to hear when the window has left full screen (`full_screen.rs`).
+# The versions Tauri uses, to hear when the window has left full screen (`full_screen.rs`) and of swipes (`swipe.rs`).
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6"
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3", default-features = false, features = ["NSResponder", "NSWindow"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["NSEvent", "NSResponder", "NSWindow", "block2", "objc2-core-foundation"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["block2", "NSNotification", "NSOperation", "NSString"] }
 
 [dev-dependencies]

@@ -819,6 +819,7 @@ test('DIAG-4.1 the expand button opens the diagram filling the window, which zoo
 });
 
 test('DIAG-4.1 dragging pans the expanded diagram, and the wheel zooms it', async () => {
+    vi.spyOn(Navigator.prototype, 'platform', 'get').mockReturnValue('Win32');
     const { scroller } = await show(flowchart('Start'));
     await drawn(scroller, 1);
     scroller.querySelector<HTMLElement>('.arkdo-expand')?.click();
@@ -848,6 +849,46 @@ test('DIAG-4.1 dragging pans the expanded diagram, and the wheel zooms it', asyn
     await tick();
     expect(wheel.defaultPrevented).toBe(true);
     expect(svg()?.width).toBeGreaterThan(width);
+});
+
+test('DIAG-4.1 on the Mac, scrolling pans the expanded diagram, pinching or ⌘ + wheel zooms it, and a ⌃-click never drags it', async () => {
+    vi.spyOn(Navigator.prototype, 'platform', 'get').mockReturnValue('MacIntel');
+    const { scroller } = await show(flowchart('Start'));
+    await drawn(scroller, 1);
+    scroller.querySelector<HTMLElement>('.arkdo-expand')?.click();
+    await tick();
+    const stage = expandedView().querySelector<HTMLElement>('.stage');
+    if (!stage) throw new Error('no stage');
+    const rect = () => {
+        const drawing = stage.querySelector('.canvas > svg');
+        if (!drawing) throw new Error('no drawing');
+        return drawing.getBoundingClientRect();
+    };
+    const wheel = async (init: WheelEventInit) => {
+        stage.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, ...init }));
+        await tick();
+    };
+    const start = rect();
+    await wheel({ deltaX: 30, deltaY: 20 });
+    expect(rect().left - start.left).toBeCloseTo(-30, 0);
+    expect(rect().top - start.top).toBeCloseTo(-20, 0);
+    expect(rect().width).toBeCloseTo(start.width, 0);
+
+    await wheel({ deltaY: -10, ctrlKey: true });
+    const pinched = rect().width;
+    expect(pinched).toBeGreaterThan(start.width);
+    await wheel({ deltaY: -100, metaKey: true });
+    expect(rect().width).toBeGreaterThan(pinched);
+
+    const before = rect();
+    const at = (type: string, x: number, init: PointerEventInit = {}) =>
+        stage.dispatchEvent(
+            new PointerEvent(type, { bubbles: true, pointerId: 1, button: 0, clientX: x, clientY: 100, ...init }),
+        );
+    at('pointerdown', 100, { ctrlKey: true });
+    at('pointermove', 160);
+    await tick();
+    expect(rect().left).toBeCloseTo(before.left, 0);
 });
 
 test('DIAG-4.2 the expanded view updates when the diagram changes on disk', async () => {

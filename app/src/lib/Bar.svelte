@@ -79,6 +79,8 @@
 
     .message {
         overflow-wrap: anywhere;
+        -webkit-user-select: text;
+        user-select: text;
     }
 
     button {

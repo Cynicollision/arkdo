@@ -236,6 +236,21 @@ test('APP-3.3 Ctrl + mouse wheel zooms the document', async () => {
     await expect.element(screen.getByRole('button', { name: '110%' })).toBeVisible();
 });
 
+test('APP-3.3 pinching the Mac’s trackpad zooms the document, a step at most for each event', async () => {
+    vi.spyOn(Navigator.prototype, 'platform', 'get').mockReturnValue('MacIntel');
+    const screen = await opened();
+    const pinch = (deltaY: number) => {
+        const event = new WheelEvent('wheel', { deltaY, ctrlKey: true, bubbles: true, cancelable: true });
+        document.querySelector('article')?.dispatchEvent(event);
+        return event;
+    };
+    expect(pinch(-6).defaultPrevented).toBe(true);
+    pinch(-6);
+    await expect.element(screen.getByRole('button', { name: '110%' })).toBeVisible();
+    pinch(-500);
+    await expect.element(screen.getByRole('button', { name: '120%' })).toBeVisible();
+});
+
 test('VIEW-6.3 the zoom is the one stored, so it’s the same after a restart', async () => {
     const screen = await start({ files: { [path]: '# Notes' }, startupPaths: [path], settings: { zoom: 130 } });
     await expect.element(screen.getByRole('button', { name: '130%' })).toBeVisible();
