@@ -1179,13 +1179,14 @@ fn left_full_screen<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     }
 }
 
-/// Brings the window to the front, back from being closed (APP-8.4) or minimized, on the main thread.
+/// [`show_main_window_with`] nothing to open, for the Mac's Dock.
+#[cfg(any(target_os = "macos", test))]
 pub(crate) fn show_main_window<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     show_main_window_with(app, Vec::new(), |_| {});
 }
 
-/// [`show_main_window`], to open `paths` in it. The front end hears of them, and of the window having been closed,
-/// before it shows, so it can hide what it had. `then` runs once it shows, so what it sends always comes after.
+/// Brings the window to the front, back from being closed (APP-8.4) or minimized, on the main thread, to open `paths` in
+/// it. The front end hears of them, and of the window having been closed, before it shows, so it can hide what it had. `then` runs once it shows, so what it sends always comes after.
 pub(crate) fn show_main_window_with<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     paths: Vec<PathBuf>,
