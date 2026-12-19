@@ -143,8 +143,12 @@
     $effect(() => {
         const kind = open.shown?.kind;
         if (!find || !article || !scroller || (kind !== 'rendered' && kind !== 'plain')) return;
-        const [finder, shown] = [find, { scroller, article }];
+        const [finder, shown] = [find, { scroller, article, path: open.path, reading: () => open.reading }];
         untrack(() => finder.show(shown));
+    });
+    // A result of the folder's search waits for a reload, which may end with nothing new shown (SRCH-2.5).
+    $effect(() => {
+        if (find && !open.reading) untrack(() => find.settled());
     });
     $effect(() => {
         if (!find || !article) return;

@@ -5,7 +5,7 @@
 import { SvelteSet } from 'svelte/reactivity';
 import type { FolderChanged, FolderScan, Found, ScanEnd } from './core.ts';
 import { currentSystem, namesOf, pathKey, type System } from './tabs.ts';
-import { folderKeys, makeTree, noDocuments, partsKey, treeRows, withAdded, withRemoved } from './tree.ts';
+import { documentsOf, folderKeys, makeTree, noDocuments, partsKey, treeRows, withAdded, withRemoved } from './tree.ts';
 
 /** How the walk is going: running, with how many documents found so far, or how it ended (FILE-5). */
 export type ScanState = { state: 'scanning'; documents: number } | { state: ScanEnd; documents: number };
@@ -107,6 +107,11 @@ export class Folder {
         const parts = this.partsOf(path);
         const key = parts && partsKey(parts, this.#system);
         return key !== undefined && this.#documents.has(key) ? key : undefined;
+    }
+
+    /** Its documents, in the tree's order, each as it was last found, which is anew each time it's saved (SRCH-2.7). */
+    found(): Found[] {
+        return documentsOf(this.tree).flatMap(({ key }) => this.#documents.get(key) ?? []);
     }
 
     /** Expands the folders above a document in the tree, so its row shows (TREE-3.1). */

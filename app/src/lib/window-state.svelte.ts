@@ -26,6 +26,7 @@ import {
     stopFolderScan,
     type FolderChanged,
     type FolderScan,
+    type Found,
     inspectPaths,
     isReadError,
     noteRecentFiles,
@@ -40,6 +41,7 @@ import {
     type Width,
 } from './core.ts';
 import { Folder } from './folder.svelte.ts';
+import { targetsOf, type SearchScope, type SearchTargets } from './search.svelte.ts';
 import { Settings } from './settings.svelte.ts';
 import { namesOf, pathKey, withoutTrailing } from './tabs.ts';
 import type { TreeRow } from './tree.ts';
@@ -68,6 +70,8 @@ export class OpenDocument {
     deleted = $state(false);
     /** Why the last read failed, with the content before it kept (VIEW-7.5). */
     readError = $state<string>();
+    /** It's being read, so what's shown may be about to change. */
+    reading = $state(false);
     /** The reader asked to render a file over the limit, which holds for as long as it's open. */
     renderAnyway = $state(false);
     /** The reader chose **Load Images**, which holds for as long as it's open, reloads included (VIEW-4.3). */
@@ -144,6 +148,7 @@ export class OpenDocument {
     /** Reads the file and shows it. With `reload`, a file caught mid-save is read again (VIEW-5.5). */
     async load(reload: boolean): Promise<void> {
         const version = ++this.#version;
+        this.reading = true;
         try {
             const { text, size, notUtf8 } = await readDocument(this.path, reload);
             if (version !== this.#version) return;
@@ -161,6 +166,8 @@ export class OpenDocument {
                 this.deleted = false;
                 this.readError = isReadError(error) && error.kind === 'unreadable' ? error.message : String(error);
             }
+        } finally {
+            if (version === this.#version) this.reading = false;
         }
     }
 
@@ -170,6 +177,7 @@ export class OpenDocument {
      */
     markDeleted(): void {
         this.#version++;
+        this.reading = false;
         this.deleted = true;
         this.readError = undefined;
     }
@@ -218,6 +226,8 @@ export class OpenDocument {
         // A settling of the previous HTML that's still running is outdated by this.
         this.#settling++;
         this.shown = shown;
+        // With what's shown, so the two are seen to change at once.
+        this.reading = false;
     }
 
     async #prepare({ html, hasWebImages }: { html: string; hasWebImages: boolean }): Promise<Shown> {
@@ -236,6 +246,8 @@ export class Tab {
     /** A tab keeps its document for as long as it's open (TAB-5.1). */
     readonly document: OpenDocument;
     pinned = $state(false);
+    /** Another object each time its file changes on disk, so its search is kept up to date (SRCH-2.7). */
+    revision = $state.raw<object>({});
     /** Where the reader left it, so switching back returns there (TAB-1.3). */
     place: Place | undefined;
     /** Its file changed while another tab was shown, so it reloads when it's shown (VIEW-5.4). */
@@ -669,6 +681,23 @@ export class WindowState {
             if (folder.scan.state === 'scanning') folder.missed = true;
             else if (folder.scan.state === 'complete') void this.#walk(folder);
         }
+    }
+
+    /** The documents a search looks in (SRCH-2.2): the folder's, in the tree's order, or the open ones, in the tabs'. */
+    searchTargets(scope: SearchScope): SearchTargets {
+        const folder = this.folder;
+        const open = this.tabs.map((tab): [string, object] => [tab.document.path, tab.revision]);
+        if (!folder || scope === 'open') return targetsOf('open', open);
+        if (folder.gone) return targetsOf(folder, []);
+        // A folder that's only checked every 2 seconds says nothing of a document saved, but an open one's tab does. The
+        // tab's path can be written another way than the folder's.
+        const saved = folder.polling ? this.tabs.map((tab) => ({ key: pathKey(tab.document.path), tab })) : [];
+        const tokenOf = (document: Found) => {
+            const key = saved.length > 0 && pathKey(document.path);
+            return saved.find((open) => open.key === key)?.tab.revision ?? document;
+        };
+        const found = folder.found().map((document): [string, object] => [document.path, tokenOf(document)]);
+        return targetsOf(folder, found, folder.scan.state !== 'scanning');
     }
 
     /** The tab that has this file open, if one does (FILE-1.4). */
@@ -1250,6 +1279,7 @@ export class WindowState {
         const tab = this.tabs.find((open) => open.document.path === path);
         if (!tab) return;
         const changed = tab.document;
+        tab.revision = {};
         if (!exists) changed.markDeleted();
         else if (tab === this.active || changed.deleted) await changed.load(true);
         else tab.stale = true;

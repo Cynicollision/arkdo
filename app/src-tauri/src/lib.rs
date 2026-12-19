@@ -11,6 +11,7 @@ mod full_screen;
 mod links;
 mod menu;
 mod paths;
+mod search;
 mod session;
 mod settings;
 mod shares;
@@ -58,6 +59,8 @@ pub mod events {
     /// Something changed in the open folder, or the folder itself went or came back. Its payload is
     /// [`crate::commands::FolderChanged`].
     pub const FOLDER_CHANGED: &str = "folder-changed";
+    /// A search of documents found some, or ended. Its payload is [`crate::commands::SearchFound`].
+    pub const SEARCH: &str = "search";
     /// Paths opened from outside the window, or from **Open Recent**, or the window coming back from being closed on the
     /// Mac. Its payload is [`crate::commands::OpenPaths`].
     pub const OPEN_PATHS: &str = "open-paths";
@@ -90,6 +93,7 @@ mod commands {
     use crate::folder::{self, Changes, FolderWatcher, Found, Report, ScanEnd};
     use crate::links::{self, ImageAccess};
     use crate::paths::{self, InspectedPath};
+    use crate::search::{self, Matcher, SearchEnd};
     use crate::session::{self, LastSession, RecentList, Session};
     use crate::settings::{self, Settings, SettingsChange};
     use crate::shares::{self, Shares};
@@ -262,6 +266,7 @@ mod commands {
                     }
                     let watchers = std::mem::take(&mut *lock(&app));
                     drop(watchers);
+                    stop_searches(&app);
                     // The page before the reload may have left drawings unanswered, numbered as the new page will
                     // number its own, so it draws in a new window.
                     diagrams::close(&app);
@@ -846,6 +851,88 @@ mod commands {
             .expect("the folder's lock isn't poisoned")
     }
 
+    /// The searches running, by the number the front end gave each, and what stops each one. One stopped before it
+    /// started is here too, since commands can run out of order.
+    #[derive(Default)]
+    pub struct Searches(pub Mutex<HashMap<u64, Arc<AtomicBool>>>);
+
+    /// What a search found: documents with matches in them, and how many it has searched so far; or, as its last word,
+    /// how it ended.
+    #[derive(Debug, Clone, Serialize)]
+    pub struct SearchFound {
+        pub id: u64,
+        pub found: Vec<search::Found>,
+        pub searched: usize,
+        pub end: Option<SearchEnd>,
+    }
+
+    /// Searches the documents at `paths` (SRCH-2), off the main thread (APP-4.1), sending what it finds as
+    /// [`super::events::SEARCH`] events numbered `id`, the last one saying how it ended. With `changed`, they've just
+    /// changed on disk, so one caught mid-save is read again. It answers once it's done. Like `read_document`, it
+    /// reads only documents, and none on a computer the user opened nothing from (APP-5.2).
+    #[tauri::command]
+    pub async fn search_documents<R: Runtime>(
+        app: AppHandle<R>,
+        id: u64,
+        paths: Vec<String>,
+        query: search::Query,
+        changed: bool,
+    ) -> Result<(), String> {
+        let stop = search_lock(&app).entry(id).or_default().clone();
+        let handle = app.clone();
+        let searched = tauri::async_runtime::spawn_blocking(move || {
+            let matcher = Matcher::new(&query)?;
+            let shares = handle.state::<Shares>();
+            let paths: Vec<String> = paths
+                .into_iter()
+                .filter(|path| shares.allows(Path::new(path)))
+                .collect();
+            let send = |found, searched, end| {
+                let found = SearchFound {
+                    id,
+                    found,
+                    searched,
+                    end,
+                };
+                let _ = handle.emit_to(crate::MAIN_WINDOW, super::events::SEARCH, found);
+            };
+            let end = search::search(
+                &paths,
+                &matcher,
+                changed,
+                &stop,
+                search::MATCH_LIMIT,
+                |found, searched| send(found, searched, None),
+            );
+            send(Vec::new(), paths.len(), Some(end));
+            Ok(())
+        })
+        .await;
+        search_lock(&app).remove(&id);
+        searched.map_err(|error| error.to_string())?
+    }
+
+    /// **Stop** (SRCH-2.6), or another search taking this one's place.
+    #[tauri::command]
+    pub fn stop_search<R: Runtime>(app: AppHandle<R>, id: u64) {
+        search_lock(&app).entry(id).or_default().store(true, Ordering::Relaxed);
+    }
+
+    /// Stops every search, as the window is reloaded.
+    fn stop_searches<R: Runtime>(app: &AppHandle<R>) {
+        for stop in search_lock(app).values() {
+            stop.store(true, Ordering::Relaxed);
+        }
+    }
+
+    fn search_lock<R: Runtime>(app: &AppHandle<R>) -> MutexGuard<'_, HashMap<u64, Arc<AtomicBool>>> {
+        app.state::<Searches>()
+            .inner()
+            .0
+            .lock()
+            .expect("the searches' lock isn't poisoned")
+    }
+
     /// The system's folder dialog, for **Open Folder…** (FILE-2.2). Nothing chosen is nothing, and so is a folder
     /// whose path isn't valid Unicode, which the window can't be sent.
     #[tauri::command]
@@ -1082,6 +1169,7 @@ fn with_commands<R: tauri::Runtime>(builder: tauri::Builder<R>, startup: Vec<std
         .manage(commands::StartupPaths(Mutex::new(Some(startup))))
         .manage(commands::Watchers::default())
         .manage(commands::OpenFolder::default())
+        .manage(commands::Searches::default())
         .manage(commands::Closing::default())
         .manage(commands::WindowClosed::default())
         .manage(diagrams::Diagrams::default())
@@ -1113,6 +1201,8 @@ fn with_commands<R: tauri::Runtime>(builder: tauri::Builder<R>, startup: Vec<std
             commands::close_folder,
             commands::pick_folder,
             commands::confirm_open_folder,
+            commands::search_documents,
+            commands::stop_search,
             commands::open_diagrams,
             commands::draw_diagram,
             commands::close_diagrams,

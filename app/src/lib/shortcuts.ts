@@ -56,6 +56,8 @@ const SHORTCUTS: readonly Shortcut[] = [
     { key: ']', mac: true, action: 'forward' },
     // Find (SRCH-1). F3 is everywhere, and the Mac has its own ⌘G too (APP-3.4).
     { key: 'f', action: 'find' },
+    // Search Folder… (SRCH-2.1).
+    { key: 'f', shift: true, action: 'search-folder' },
     { key: 'f3', with: 'none', action: 'find-next' },
     { key: 'f3', shift: true, with: 'none', action: 'find-previous' },
     { key: 'g', mac: true, action: 'find-next' },

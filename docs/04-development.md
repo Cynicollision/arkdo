@@ -68,6 +68,8 @@ Run before opening a PR. CI runs the same on every PR.
 
 `npm run check` runs them all in that order and stops at the first failure.
 
+`cargo test --release -- --ignored --nocapture srch_2_6` times a search of 2,000 documents (SRCH-2.6). It isn't one of the checks.
+
 CI (`.github/workflows/ci.yml`) runs the format, lint, type and test checks on Linux, and the Rust checks and the app's release build on Windows and the Mac, with the Mac's bundle.
 
 ## Where things are

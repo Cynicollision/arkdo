@@ -557,3 +557,21 @@ test('FILE-4.2 replacing a folder saves its session, then closes and unwatches i
     expect(fakeWatched().has(readme)).toBe(false);
     expect(fakeFolderSession(repo)?.tabs).toEqual([{ path: readme, pinned: true }]);
 });
+
+test('SRCH-2.7 in a folder that’s polled, an open document is searched once, however its path is written', async () => {
+    installFakeCore({ files: { 'C:\\docs\\notes.md': 'Notes' } });
+    const state = new WindowState();
+    await state.openFolder('C:\\docs');
+    const folder = state.folder!;
+    folder.polling = true;
+    state.scanned({
+        id: folder.id,
+        found: [{ path: 'C:\\docs\\notes.md', parts: ['notes.md'] }],
+        end: 'complete',
+    } as never);
+    await state.openDocument('c:/docs/Notes.md');
+    const before = [...state.searchTargets('folder').documents];
+    expect(before.map(([at]) => at)).toEqual(['C:\\docs\\notes.md']);
+    state.tabs[0]!.revision = {};
+    expect(state.searchTargets('folder').documents.get('C:\\docs\\notes.md')).not.toBe(before[0]![1]);
+});

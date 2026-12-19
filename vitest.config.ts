@@ -19,6 +19,10 @@ function browsers() {
 // the limits are wider: a test that's wrong still fails, only later.
 const limits = { testTimeout: 30_000, expect: { poll: { timeout: 5_000 } } };
 
+// A dependency of the renderer's that Vite sometimes finds only mid-run, and then reloads the tests' pages for, which
+// fails whatever is running in them.
+const FOUND_LATE = ['mdast-util-gfm-autolink-literal'];
+
 export default defineConfig({
     resolve: { alias: renderAliases },
     test: {
@@ -42,6 +46,7 @@ export default defineConfig({
                 },
             },
             {
+                optimizeDeps: { include: FOUND_LATE },
                 test: {
                     name: 'render-browser',
                     ...limits,
@@ -54,7 +59,7 @@ export default defineConfig({
                 plugins: [svelte({ configFile: false, compilerOptions: { runes: true } })],
                 // Only the diagrams' page imports Mermaid and the webview window's API, which Vite would otherwise
                 // find mid-run and reload the test's page for.
-                optimizeDeps: { include: ['mermaid', '@tauri-apps/api/webviewWindow'] },
+                optimizeDeps: { include: ['mermaid', '@tauri-apps/api/webviewWindow', ...FOUND_LATE] },
                 test: {
                     name: 'app',
                     ...limits,

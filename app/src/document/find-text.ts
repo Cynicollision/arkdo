@@ -30,6 +30,8 @@ export class DocumentText {
     readonly #nodes: Text[] = [];
     /** Where each node's text starts. */
     readonly #starts: number[] = [];
+    /** Where its line breaks are, once they're asked for. */
+    #lines: number[] | undefined;
 
     constructor(article: HTMLElement) {
         const parts: string[] = [];
@@ -67,6 +69,18 @@ export class DocumentText {
             found.push({ start: match.index, end: match.index + match[0].length });
         }
         return found;
+    }
+
+    /** The line a place is on, from 1, in a document shown as its source. */
+    lineAt(place: number): number {
+        this.#lines ??= [...this.text.matchAll(/\n/g)].map(({ index }) => index);
+        let [low, high] = [0, this.#lines.length];
+        while (low < high) {
+            const middle = (low + high) >> 1;
+            if ((this.#lines[middle] ?? 0) < place) low = middle + 1;
+            else high = middle;
+        }
+        return low + 1;
     }
 
     /** Where a match is in the page. It doesn't follow changes to the page. */

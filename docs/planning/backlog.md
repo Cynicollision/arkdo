@@ -56,7 +56,7 @@ Nothing here now.
 
 - **Line numbers from the source** beside the rendered blocks, so a place in Arkdo can be matched to the same line in an editor. Dropped from v1 as hard to get right (owner, 2026-11-29). It's less hard than it looks, since the renderer already records each block's source line (VIEW-5.2). Lines inside a long paragraph or a table can't be shown individually, which is the hard part. (planning, 2026-11-29)
 - **An outline of the document's headings**, as a panel or a drop-down, for long documents. (planning, 2026-11-29)
-- **Regular expressions in search** (SRCH-Q2). (planning, 2026-11-29)
+- **Regular expressions in search**, in the find bar and the folder's search alike (SRCH-2.3). (planning, 2026-11-29; owner, 2026-12-19)
 - **Copy a diagram as an image** (SVG or PNG), beside **Copy Source** (DIAG-4.3). (planning, 2026-11-29)
 - **winget and Homebrew packages**, for installing and updating from the command line. (planning, 2026-11-29)
 
