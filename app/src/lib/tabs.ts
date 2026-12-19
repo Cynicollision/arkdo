@@ -19,9 +19,13 @@ export function currentSystem(): System {
     return /Win/.test(platform) ? 'windows' : /Mac|iPhone|iPad/.test(platform) ? 'mac' : 'linux';
 }
 
-/** Whether the system's file names ignore case, as Windows' and the Mac's do by default (`watch::same_name`). */
-export function ignoresCase(system: System): boolean {
-    return system !== 'linux';
+/**
+ * Names as the system's file system compares them (`watch::same_name`): without case on Windows and the Mac, and on
+ * the Mac with an accented letter the same whether it's written as one character or as a letter and its accent.
+ */
+export function nameKey(names: string, system: System): string {
+    if (system === 'linux') return names;
+    return (system === 'mac' ? names.normalize('NFC') : names).toLowerCase();
 }
 
 /** What separates a path's names: `\` or `/` on Windows, and only `/` elsewhere, where `\` can be in a name. */
@@ -55,12 +59,11 @@ export function splitPath(path: string, system = currentSystem()): { name: strin
 }
 
 /**
- * A path as tabs compare it (FILE-1.4): without case on Windows and the Mac, as their file systems compare names, and
- * on Windows with `/` the same as `\`.
+ * A path as tabs compare it (FILE-1.4): as the system's file system compares names ({@link nameKey}), and on Windows
+ * with `/` the same as `\`.
  */
 export function pathKey(path: string, system = currentSystem()): string {
-    const key = system === 'windows' ? path.replaceAll('/', '\\') : path;
-    return ignoresCase(system) ? key.toLowerCase() : key;
+    return nameKey(system === 'windows' ? path.replaceAll('/', '\\') : path, system);
 }
 
 /** A tab's label: the file's name, and the nearest folder that tells it apart from another tab's of the same name. */

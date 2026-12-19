@@ -4,7 +4,7 @@
  * is somewhere inside it (TREE-1.2), and goes with its last one (FILE-6.2).
  */
 import type { Found } from './core.ts';
-import { currentSystem, ignoresCase } from './tabs.ts';
+import { currentSystem, nameKey } from './tabs.ts';
 
 /** A document in the tree, with its path relative to the open folder, in forward slashes (TREE-2.5). */
 export interface TreeDocument {
@@ -40,7 +40,7 @@ export function byName(a: { name: string }, b: { name: string }): number {
 
 /** A key for names from the folder down, compared as the tabs compare paths (FILE-1.4). Names never hold `/`. */
 export function partsKey(parts: readonly string[], system = currentSystem()): string {
-    return parts.map((part) => (ignoresCase(system) ? part.toLowerCase() : part)).join('/');
+    return parts.map((part) => nameKey(part, system)).join('/');
 }
 
 /**

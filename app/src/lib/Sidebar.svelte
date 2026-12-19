@@ -110,7 +110,7 @@
         const from = typed.length === 1 ? at + 1 : at;
         for (let step = 0; step < rows.length; step++) {
             const row = rows[(from + step) % rows.length];
-            if (row?.name.toLowerCase().startsWith(typed)) {
+            if (row?.name.normalize().toLowerCase().startsWith(typed)) {
                 focusRow(row.key);
                 return;
             }

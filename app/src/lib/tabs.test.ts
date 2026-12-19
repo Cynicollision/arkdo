@@ -2,6 +2,7 @@ import { clearMocks } from '@tauri-apps/api/mocks';
 import { afterEach, expect, test } from 'vitest';
 import { deleteFakeFile, fakeWatched, installFakeCore, setFakeDelay, setFakeFile } from '../fake/fake-core.ts';
 import { pathKey, splitPath, tabLabels } from './tabs.ts';
+import { partsKey } from './tree.ts';
 import type { Place } from '../document/place.ts';
 import { CLOSED_TABS, HISTORY, WindowState, type OpenDocument } from './window-state.svelte.ts';
 
@@ -67,6 +68,16 @@ test('FILE-1.4 paths are compared without case on Windows and the Mac, and / and
     expect(pathKey('/Docs/A.md', 'mac')).toBe(pathKey('/docs/a.md', 'mac'));
     expect(pathKey('/docs/a\\b.md', 'mac')).not.toBe(pathKey('/docs/a/b.md', 'mac'));
     expect(pathKey('/Docs/A.md', 'linux')).not.toBe(pathKey('/docs/a.md', 'linux'));
+});
+
+test('FILE-1.4 on the Mac, an accented name is the same file whether its accents are characters of their own or not', () => {
+    const [one, two] = ['/docs/Café.md'.normalize('NFC'), '/docs/café.md'.normalize('NFD')];
+    expect(one.toLowerCase()).not.toBe(two);
+    expect(pathKey(one, 'mac')).toBe(pathKey(two, 'mac'));
+    expect(partsKey(['docs', one], 'mac')).toBe(partsKey(['docs', two], 'mac'));
+    // Windows and Linux keep the two as different files.
+    expect(pathKey(one, 'windows')).not.toBe(pathKey(two, 'windows'));
+    expect(pathKey(one, 'linux')).not.toBe(pathKey(two, 'linux'));
 });
 
 test('TAB-1.2 on the Mac, \\ is part of a name, and names differing only in case are the same file', () => {

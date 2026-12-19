@@ -380,13 +380,33 @@ pub fn is_folder(path: &Path) -> bool {
     }
 }
 
-/// File names are compared without case on Windows and the Mac, whose file systems ignore it by default.
+/// File names are compared without case on Windows and the Mac, whose file systems ignore it by default. The Mac's
+/// also finds an accented letter whether it's written as one character or as a letter and its accent.
 pub fn same_name(a: &OsStr, b: &OsStr) -> bool {
-    if cfg!(any(target_os = "windows", target_os = "macos")) {
-        a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
-    } else {
-        a == b
+    if a == b {
+        return true;
     }
+    if cfg!(any(target_os = "windows", target_os = "macos")) {
+        name_key(a) == name_key(b)
+    } else {
+        false
+    }
+}
+
+/// A name as [`same_name`] compares it.
+fn name_key(name: &OsStr) -> String {
+    let name = name.to_string_lossy();
+    #[cfg(target_os = "macos")]
+    if !name.is_ascii() {
+        // The watchers' threads have no pool of their own for what the system makes.
+        return objc2::rc::autoreleasepool(|_| {
+            objc2_foundation::NSString::from_str(&name)
+                .precomposedStringWithCanonicalMapping()
+                .to_string()
+                .to_lowercase()
+        });
+    }
+    name.to_lowercase()
 }
 
 #[cfg(test)]
@@ -398,6 +418,27 @@ mod tests {
     use std::time::Instant;
 
     const WAIT: Duration = Duration::from_secs(5);
+
+    #[test]
+    fn file_1_4_names_are_compared_as_the_system_compares_them() {
+        let same = |a: &str, b: &str| same_name(OsStr::new(a), OsStr::new(b));
+        let ignores_case = cfg!(any(target_os = "windows", target_os = "macos"));
+        assert_eq!(same("Caf\u{e9}.md", "CAF\u{c9}.MD"), ignores_case);
+        // An é of one character, and an e with an accent after it.
+        assert_eq!(same("Caf\u{e9}.md", "cafe\u{301}.md"), cfg!(target_os = "macos"));
+        assert!(!same("caf\u{e9}.md", "cafe.md"));
+    }
+
+    /// A document opened by a name whose accents are written another way than the disk's is still followed.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn file_6_1_a_document_is_watched_however_its_accents_are_written() {
+        let dir = tempfile::tempdir().expect("dir");
+        fs::write(dir.path().join("cafe\u{301}.md"), "a").expect("write");
+        let (_watcher, receiver) = watched(&dir.path().join("caf\u{e9}.md"));
+        fs::write(dir.path().join("cafe\u{301}.md"), "b").expect("write");
+        assert_eq!(receiver.recv_timeout(WAIT), Ok(true));
+    }
 
     fn watched(path: &Path) -> (FileWatcher, Receiver<bool>) {
         let (sender, receiver) = channel();
