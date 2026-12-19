@@ -7,7 +7,6 @@
     import { untrack } from 'svelte';
     import Icon from '../lib/Icon.svelte';
     import { commandHeld, isMac, mainPress, pinched } from '../lib/shortcuts.ts';
-    import { noteSideways } from '../lib/sideways.ts';
     import type { Drawing } from './diagrams.ts';
 
     let {
@@ -105,8 +104,8 @@
     // The wheel zooms. On the Mac, where most scroll with two fingers, scrolling pans, and pinching or ⌘ + wheel zooms.
     // It never reaches the window, where Ctrl + wheel zooms the document.
     $effect(() => {
-        const area = stage;
-        if (!area) return;
+        const [area, whole] = [stage, dialog];
+        if (!area || !whole) return;
         const wheel = (event: WheelEvent) => {
             event.preventDefault();
             event.stopPropagation();
@@ -119,14 +118,13 @@
             } else if (isMac() && !commandHeld(event)) {
                 x -= event.deltaX * unit;
                 y -= delta;
-                // Panning isn't a swipe back to the document before (APP-3.3).
-                noteSideways();
             } else {
                 zoomBy(Math.pow(STEP, -delta / 100), point);
             }
         };
-        area.addEventListener('wheel', wheel, { passive: false });
-        return () => area.removeEventListener('wheel', wheel);
+        // The whole view's, its buttons included, so none is left for the window behind it.
+        whole.addEventListener('wheel', wheel, { passive: false });
+        return () => whole.removeEventListener('wheel', wheel);
     });
 
     let dragging = $state<{ pointer: number; x: number; y: number }>();

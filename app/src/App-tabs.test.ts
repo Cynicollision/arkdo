@@ -8,6 +8,7 @@ import {
     deleteFakeFile,
     fakeContextMenus,
     fakeMenuState,
+    fakeSettings,
     fakeTitle,
     installFakeCore,
     swipeFakeTrackpad,
@@ -407,7 +408,8 @@ test('APP-3.3 TAB-5.3 swiping the Mac’s trackpad goes Back and Forward, unless
     const code = document.querySelector('article pre code');
     const scroll = (deltaX: number) => code?.dispatchEvent(new WheelEvent('wheel', { deltaX, bubbles: true }));
     expect(code).not.toBeNull();
-    scroll(50);
+    // From the text itself, as well as the element it's in.
+    code?.firstChild?.dispatchEvent(new WheelEvent('wheel', { deltaX: 50, bubbles: true }));
     await swipeFakeTrackpad(1);
     await frame();
     expect(tabNames()).toEqual(['b.md', 'a.md *']);
@@ -417,4 +419,30 @@ test('APP-3.3 TAB-5.3 swiping the Mac’s trackpad goes Back and Forward, unless
     scroll(-50);
     await swipeFakeTrackpad(1);
     await expect.element(screen.getByRole('heading', { name: 'b' })).toBeVisible();
+});
+
+test('APP-3.3 DIAG-4.1 over an expanded diagram, swiping and pinching leave the document behind it alone', async () => {
+    vi.spyOn(Navigator.prototype, 'platform', 'get').mockReturnValue('MacIntel');
+    installFakeCore({ files: { [a]: '# a', [b]: '# b\n\n```mermaid\ngraph LR\n  A-->B\n```' }, startupPaths: [a, b] });
+    const screen = await render(App);
+    await expect.element(screen.getByRole('heading', { name: 'b' })).toBeVisible();
+    await chooseFakeMenuItem('previous-tab');
+    await expect.element(screen.getByRole('heading', { name: 'a' })).toBeVisible();
+    await chooseFakeMenuItem('next-tab');
+    await expect.poll(() => document.querySelector('.arkdo-expand'), { timeout: 10_000 }).toBeTruthy();
+    document.querySelector<HTMLElement>('.arkdo-expand')?.click();
+    await expect.element(screen.getByRole('dialog', { name: 'Diagram' })).toBeInTheDocument();
+
+    await swipeFakeTrackpad(-1);
+    await frame();
+    expect(tabNames()).toEqual(['a.md', 'b.md *']);
+    const close = document.querySelector('[role="dialog"] [aria-label="Close"]');
+    close?.dispatchEvent(new WheelEvent('wheel', { deltaY: -50, ctrlKey: true, bubbles: true, cancelable: true }));
+    await frame();
+    expect(fakeSettings().zoom).toBe(100);
+
+    document.querySelector<HTMLElement>('[role="dialog"] [aria-label="Close"]')?.click();
+    await expect.element(screen.getByRole('dialog', { name: 'Diagram' })).not.toBeInTheDocument();
+    await swipeFakeTrackpad(-1);
+    await expect.element(screen.getByRole('heading', { name: 'a' })).toBeVisible();
 });

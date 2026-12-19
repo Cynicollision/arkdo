@@ -10,17 +10,13 @@ let last = -Infinity;
 /** How much earlier than the swipe's own start counts, in milliseconds, since the core's word takes a moment to come. */
 const SLACK = 100;
 
-/** Something is scrolled or panned sideways now. */
-export function noteSideways(): void {
-    last = performance.now();
-}
-
 /** Notes a wheel event that scrolls something sideways: an element under it that can still go that way. */
 export function watchSideways(event: WheelEvent): void {
-    if (event.deltaX === 0 || !(event.target instanceof Element)) return;
-    for (let element: Element | null = event.target; element; element = element.parentElement) {
+    if (event.deltaX === 0 || !(event.target instanceof Node)) return;
+    const over = event.target instanceof Element ? event.target : event.target.parentElement;
+    for (let element = over; element; element = element.parentElement) {
         if (canScroll(element, event.deltaX)) {
-            noteSideways();
+            last = performance.now();
             return;
         }
     }

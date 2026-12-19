@@ -3,10 +3,13 @@
 //! follows the gesture in the system's events and the front end decides what it means there.
 
 use block2::RcBlock;
-use objc2_app_kit::{NSEvent, NSEventMask, NSEventPhase, NSEventType};
+use objc2::MainThreadMarker;
+use objc2::rc::Retained;
+use objc2_app_kit::{NSEvent, NSEventMask, NSEventModifierFlags, NSEventPhase, NSEventType, NSWindow};
 use serde::Serialize;
 use std::cell::Cell;
 use std::ptr::NonNull;
+use tauri::{Runtime, WebviewWindow};
 
 /// How far the fingers move sideways before it's a swipe, in points.
 const FAR_ENOUGH: f64 = 60.0;
@@ -26,7 +29,9 @@ pub struct Swipe {
 #[derive(Debug, Clone, Copy, Default)]
 struct Gesture {
     started: Option<f64>,
+    /// How far they've gone right, less how far left.
     x: f64,
+    /// How far they've gone up and down in all, so scrolling down and back up at a slant isn't a swipe.
     y: f64,
 }
 
@@ -43,12 +48,12 @@ impl Gesture {
         }
         let started = self.started?;
         self.x += x;
-        self.y += y;
+        self.y += y.abs();
         if phase.contains(NSEventPhase::Cancelled) {
             *self = Self::default();
         } else if phase.contains(NSEventPhase::Ended) {
             let Self { x, y, .. } = std::mem::take(self);
-            if x.abs() >= FAR_ENOUGH && x.abs() >= SIDEWAYS * y.abs() {
+            if x.abs() >= FAR_ENOUGH && x.abs() >= SIDEWAYS * y {
                 return Some(Swipe {
                     by: if x > 0.0 { -1 } else { 1 },
                     duration: (time - started) * 1000.0,
@@ -59,14 +64,36 @@ impl Gesture {
     }
 }
 
-/// Calls `swiped` on the main thread after each swipe in the app, for as long as it runs: of two fingers where System
-/// Settings lets them swipe between pages, and of three where it has those.
-pub fn on_swipe(swiped: impl Fn(Swipe) + 'static) {
+/// Whether a key is held that gives scrolling another meaning: ⇧ turns it sideways, and ⌘ and ⌃ zoom.
+fn modified(flags: NSEventModifierFlags) -> bool {
+    flags.intersects(
+        NSEventModifierFlags::Shift
+            | NSEventModifierFlags::Control
+            | NSEventModifierFlags::Option
+            | NSEventModifierFlags::Command,
+    )
+}
+
+/// Calls `swiped` on the main thread after each swipe in `window`, for as long as the app runs: of two fingers where
+/// System Settings lets them swipe between pages, and of three where it has those. One over a dialog isn't the
+/// window's.
+pub fn on_swipe<R: Runtime>(window: &WebviewWindow<R>, swiped: impl Fn(Swipe) + 'static) -> tauri::Result<()> {
+    let window: *mut NSWindow = window.ns_window()?.cast();
+    // SAFETY: Tauri gives its window's NSWindow, which is alive here, on the main thread, where windows are made.
+    let Some(window) = (unsafe { Retained::retain(window) }) else {
+        return Ok(());
+    };
     let gesture = Cell::new(Gesture::default());
     let block = RcBlock::new(move |event: NonNull<NSEvent>| {
         // SAFETY: the system passes an event that's alive for the call.
         let seen = unsafe { event.as_ref() };
-        let swipe = if seen.r#type() == NSEventType::Swipe {
+        let here = MainThreadMarker::new()
+            .and_then(|main| seen.window(main))
+            .is_some_and(|over| over == window);
+        let swipe = if !here || modified(seen.modifierFlags()) {
+            gesture.set(Gesture::default());
+            None
+        } else if seen.r#type() == NSEventType::Swipe {
             let x = seen.deltaX();
             (x != 0.0).then_some(Swipe {
                 by: if x > 0.0 { -1 } else { 1 },
@@ -96,6 +123,7 @@ pub fn on_swipe(swiped: impl Fn(Swipe) + 'static) {
     };
     // The system keeps the monitor until it's removed, which it never is.
     drop(monitor);
+    Ok(())
 }
 
 #[cfg(test)]
@@ -128,10 +156,20 @@ mod tests {
     }
 
     #[test]
+    fn app_3_3_a_key_that_gives_scrolling_another_meaning_makes_it_no_swipe() {
+        assert!(modified(NSEventModifierFlags::Shift));
+        assert!(modified(NSEventModifierFlags::Command | NSEventModifierFlags::CapsLock));
+        assert!(!modified(NSEventModifierFlags::CapsLock));
+        assert!(!modified(NSEventModifierFlags::empty()));
+    }
+
+    #[test]
     fn app_3_3_a_short_slanted_returned_or_cancelled_move_is_no_swipe() {
         assert_eq!(swipe(&[(30.0, 0.0)], NSEventPhase::Ended), None);
         assert_eq!(swipe(&[(80.0, 60.0)], NSEventPhase::Ended), None);
         assert_eq!(swipe(&[(80.0, 0.0), (-70.0, 0.0)], NSEventPhase::Ended), None);
+        // Down and back up, drifting sideways.
+        assert_eq!(swipe(&[(35.0, 300.0), (35.0, -300.0)], NSEventPhase::Ended), None);
         assert_eq!(swipe(&[(80.0, 0.0)], NSEventPhase::Cancelled), None);
     }
 }

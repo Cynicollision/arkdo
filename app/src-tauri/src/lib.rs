@@ -1024,16 +1024,13 @@ pub fn run() {
             open_main_window(app, &settings)?;
             #[cfg(target_os = "macos")]
             if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
-                let app = app.handle().clone();
-                full_screen::on_left(&window, move || left_full_screen(&app))?;
-            }
-            #[cfg(target_os = "macos")]
-            {
                 use tauri::Emitter;
-                let app = app.handle().clone();
-                swipe::on_swipe(move |swipe| {
-                    let _ = app.emit_to(MAIN_WINDOW, events::SWIPE, swipe);
-                });
+                let handle = app.handle().clone();
+                full_screen::on_left(&window, move || left_full_screen(&handle))?;
+                let handle = app.handle().clone();
+                swipe::on_swipe(&window, move |swipe| {
+                    let _ = handle.emit_to(MAIN_WINDOW, events::SWIPE, swipe);
+                })?;
             }
             Ok(())
         })

@@ -600,9 +600,11 @@
             }),
             // Closed on the Mac, the window is only hidden (APP-8.4), so it goes on as it was.
             onWindowClosed(() => void windowState.saveSession()),
-            // Swiping the Mac's trackpad is Back and Forward (APP-3.3), unless it scrolled something sideways.
+            // Swiping the Mac's trackpad is Back and Forward (APP-3.3), unless it scrolled something sideways, or an
+            // expanded diagram covers the window.
             onSwipe(({ by, duration }) => {
-                if (!scrolledDuring(duration)) void windowState.goBy(by);
+                const covered = document.querySelector('[aria-modal="true"]') !== null;
+                if (!covered && !scrolledDuring(duration)) void windowState.goBy(by);
             }),
         ])
             .then(async (unlisten) => {
