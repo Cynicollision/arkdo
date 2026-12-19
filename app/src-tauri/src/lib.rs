@@ -56,8 +56,8 @@ pub mod events {
     /// Something changed in the open folder, or the folder itself went or came back. Its payload is
     /// [`crate::commands::FolderChanged`].
     pub const FOLDER_CHANGED: &str = "folder-changed";
-    /// Arkdo was started again while running, to open these paths in this window (FILE-1.2). Its payload is the
-    /// paths, made absolute.
+    /// Paths opened from outside the window, or from **Open Recent**, or the window coming back from being closed on the
+    /// Mac. Its payload is [`crate::commands::OpenPaths`].
     pub const OPEN_PATHS: &str = "open-paths";
     /// The window is closing, or the app quitting: the front end saves the session, then calls `finish_closing`
     /// (APP-4.5). It has no payload.
@@ -117,6 +117,14 @@ mod commands {
         pub closed: bool,
         /// Closed in full screen, it's hidden only once it has left.
         pub leaving_full_screen: bool,
+    }
+
+    /// Paths to open in the window, and whether it was closed until now (APP-8.4), when a document opens alone
+    /// (HOME-3.3). Without paths, the window came back by itself.
+    #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+    pub struct OpenPaths {
+        pub paths: Vec<PathBuf>,
+        pub closed: bool,
     }
 
     /// Closes the window, as its close button does (APP-3.4).
@@ -1173,12 +1181,22 @@ fn left_full_screen<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
 
 /// Brings the window to the front, back from being closed (APP-8.4) or minimized, on the main thread.
 pub(crate) fn show_main_window<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    show_main_window_with(app, Vec::new());
+}
+
+/// [`show_main_window`], to open `paths` in it. The front end hears of them, and of the window having been closed,
+/// before it shows, so it can hide what it had.
+fn show_main_window_with<R: tauri::Runtime>(app: &tauri::AppHandle<R>, paths: Vec<PathBuf>) {
+    use tauri::Emitter;
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
         let Some(window) = handle.get_webview_window(MAIN_WINDOW) else {
             return;
         };
-        window_closed(&handle).closed = false;
+        let closed = std::mem::take(&mut window_closed(&handle).closed);
+        if closed || !paths.is_empty() {
+            let _ = handle.emit_to(MAIN_WINDOW, events::OPEN_PATHS, commands::OpenPaths { paths, closed });
+        }
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
@@ -1249,12 +1267,7 @@ fn forward_paths(app: &tauri::AppHandle, args: Vec<String>, current_dir: String)
 /// Opens paths the user opened from outside the window, a second Arkdo's or Finder's (FILE-1.1), in the window, which
 /// comes to the front. Finder's can come before the window is made, when they join what the app started with.
 fn open_paths<R: tauri::Runtime>(app: &tauri::AppHandle<R>, paths: Vec<PathBuf>) {
-    use tauri::Emitter;
     app.state::<shares::Shares>().note(paths.iter().map(PathBuf::as_path));
-    show_main_window(app);
-    if paths.is_empty() {
-        return;
-    }
     // Until the window has asked what the app started with, it isn't listening yet, so these join those.
     if let Some(startup) = app.try_state::<commands::StartupPaths>()
         && let Some(waiting) = startup
@@ -1264,9 +1277,10 @@ fn open_paths<R: tauri::Runtime>(app: &tauri::AppHandle<R>, paths: Vec<PathBuf>)
             .as_mut()
     {
         waiting.extend(paths);
+        show_main_window(app);
         return;
     }
-    let _ = app.emit_to(MAIN_WINDOW, events::OPEN_PATHS, paths);
+    show_main_window_with(app, paths);
 }
 
 /// Opens the main window from its configuration, which doesn't create it itself (`create: false`), so it can be

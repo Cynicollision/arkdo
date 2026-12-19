@@ -207,6 +207,28 @@ test('TAB-2.5 with none pinned, a dragged tab can drop on a pinned row shown und
     await expect.element(screen.getByRole('tablist', { name: 'Pinned tabs' })).toHaveTextContent('a.md');
 });
 
+test('TAB-2.2 TAB-2.5 with every tab pinned there’s no tab row, but a dragged tab can drop on one to be unpinned', async () => {
+    const screen = await started([a]);
+    const row = screen.getByRole('tablist', { name: 'Tabs', exact: true });
+    await expect.element(row).toBeVisible();
+    tabElement('a.md').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    await chooseFakeMenuItem('tab-pin');
+    await expect.element(row).not.toBeInTheDocument();
+    const dragged = tabElement('a.md');
+    const start = dragged.getBoundingClientRect();
+    dragged.dispatchEvent(pointer('pointerdown', start.left + 10, start.top + 10));
+    await frame();
+    dragged.dispatchEvent(pointer('pointermove', start.left + 30, start.top + 10));
+    await expect.element(screen.getByText('Drop here to unpin')).toBeVisible();
+    expect(tabElement('a.md').getBoundingClientRect().top).toBe(start.top);
+    const rect = row.element().getBoundingClientRect();
+    dragged.dispatchEvent(pointer('pointermove', rect.left + 40, rect.top + 10));
+    await frame();
+    dragged.dispatchEvent(pointer('pointerup', rect.left + 40, rect.top + 10));
+    await expect.element(row).toHaveTextContent('a.md');
+    await expect.element(screen.getByRole('tablist', { name: 'Pinned tabs' })).not.toBeInTheDocument();
+});
+
 test('TAB-1.5 TAB-4.1 a tab closed while it’s dragged stays closed, and the drag ends', async () => {
     await started();
     const dragged = tabElement('a.md');
@@ -249,13 +271,13 @@ test('TAB-1.8 ‹ and › show while the tabs don’t fit, and scroll the row', 
     await userEvent.hover(documentArea());
 });
 
-test('TAB-1.8 ▾ is greyed out when every tab is pinned, and ‹ and › aren’t shown while the tabs fit', async () => {
+test('TAB-1.8 ‹ and › aren’t shown while the tabs fit, and ▾ goes with the row when every tab is pinned', async () => {
     const screen = await started([a]);
     expect(screen.getByRole('button', { name: 'Scroll Tabs Left' }).query()).toBeNull();
     expect(screen.getByRole('button', { name: 'Scroll Tabs Right' }).query()).toBeNull();
     tabElement('a.md').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     await chooseFakeMenuItem('tab-pin');
-    await expect.element(screen.getByRole('button', { name: 'All tabs' })).toBeDisabled();
+    await expect.element(screen.getByRole('button', { name: 'All tabs' })).not.toBeInTheDocument();
 });
 
 test('APP-3.2 Enter shows the tab focused, and an arrow with Alt is left to the window, as Back or Forward', async () => {

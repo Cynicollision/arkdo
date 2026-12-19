@@ -21,7 +21,7 @@ The row of open documents across the top, the separate row of pinned tabs above 
 | ID | Requirement | Status |
 |---|---|---|
 | TAB-2.1 | **Pin** and **Unpin** in the tab menu (TAB-3) shall move a tab between the unpinned row and a row of pinned tabs above it. | Implemented |
-| TAB-2.2 | The pinned row shall only show while at least one tab is pinned. | Implemented |
+| TAB-2.2 | The pinned row shall only show while at least one tab is pinned, and the unpinned row only while at least one isn't (owner, 2026-12-19). | Implemented |
 | TAB-2.3 | Pinned tabs shall have no × button. They close from the tab menu's **Close**, or Ctrl+W when active. | Implemented |
 | TAB-2.4 | When pinned tabs don't fit, the pinned row shall wrap onto more lines rather than scroll, so every pinned tab is always visible. | Implemented |
 | TAB-2.5 | Dragging a tab from one row to the other shall pin or unpin it, dropping it where it's released. | Implemented |

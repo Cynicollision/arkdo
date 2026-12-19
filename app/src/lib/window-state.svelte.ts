@@ -267,6 +267,9 @@ interface ClosedTab {
     place: Place | undefined;
 }
 
+/** Where the page's own storage keeps the session of a window opened for a document, for **Reload Window**. */
+const ALONE = 'alone';
+
 /** How many closed tabs can be reopened (TAB-4.3). */
 export const CLOSED_TABS = 20;
 
@@ -327,6 +330,11 @@ export class WindowState {
     folder = $state<Folder>();
     /** The most recently closed tab last (TAB-4.3). */
     closed = $state.raw<ClosedTab[]>([]);
+    /**
+     * The window was opened for a document alone, while Arkdo was closed (HOME-3.3). Until a folder is opened in it,
+     * its session isn't saved, so the last session stays what it was.
+     */
+    alone = false;
     /** A one-line message about something that couldn't be opened (FILE-1.5). */
     notice = $state<string>();
     /** Where the link under the pointer goes, for the status bar (APP-2.4). */
@@ -442,6 +450,31 @@ export class WindowState {
     }
 
     /**
+     * Whether these paths, opened from outside while Arkdo is closed, open alone rather than in the last session
+     * (HOME-3.3): there's a document among them, and no folder, which replaces the session's folder instead.
+     */
+    async opensAlone(paths: string[]): Promise<boolean> {
+        if (paths.length === 0) return false;
+        const kinds = (await inspectPaths(paths)).map(({ kind }) => kind);
+        return kinds.includes('document') && !kinds.includes('folder');
+    }
+
+    /**
+     * Empties the window to start again, once its session is saved: the folder, the tabs, the closed tabs and the
+     * history go. The window is `alone` from then on, so being emptied isn't saved.
+     */
+    async startAgain(): Promise<void> {
+        await this.saveSession();
+        this.alone = true;
+        await this.closeFolder();
+        this.#close(this.tabs, undefined, false);
+        this.closed = [];
+        this.#history = [];
+        this.#at = -1;
+        this.notice = undefined;
+    }
+
+    /**
      * Opens a folder (FILE-4). The folder already open stays as it is (FILE-4.3). Replacing another asks first
      * (FILE-3.3), and so does a drive's root or the home folder (FILE-5.3), unless `how` says otherwise. The old one's
      * session is saved, then its tabs close, pinned ones too (FILE-4.2). The new one brings back its own session, if
@@ -482,6 +515,8 @@ export class WindowState {
             }
             await walking;
         } finally {
+            // One that couldn't be read didn't open, so a window opened for a document is still that.
+            if (this.folder === folder) this.alone = false;
             this.#arriving--;
             this.#saved = undefined;
         }
@@ -998,6 +1033,12 @@ export class WindowState {
      */
     saveSession(): Promise<void> {
         if (this.#arriving > 0) return this.#sessionSaving;
+        // Kept only for Reload Window, in the page's own storage, which goes when the window does.
+        if (this.alone) {
+            sessionStorage.setItem(ALONE, JSON.stringify(this.session()));
+            return this.#sessionSaving;
+        }
+        sessionStorage.removeItem(ALONE);
         const window = this.session();
         const folder = this.folderSession();
         const json = JSON.stringify([window, folder]);
@@ -1012,10 +1053,32 @@ export class WindowState {
     }
 
     /**
+     * After **Reload Window**, brings back what a window opened for a document had (APP-4.4). Says whether it was one.
+     */
+    async restoreAlone(): Promise<boolean> {
+        const kept = sessionStorage.getItem(ALONE);
+        if (kept === null) return false;
+        await this.restore(JSON.parse(kept) as Session);
+        this.alone = true;
+        return true;
+    }
+
+    /**
      * Brings back a session (HOME-3.2): its folder, without asking, and its tabs. Tabs whose files no longer exist are
      * left out, with a notice saying how many. Those on a drive or share that can't be reached now are kept.
      */
     async restore(session: Session): Promise<void> {
+        // Not saved until it's all back, since it would be saved half there.
+        this.#arriving++;
+        try {
+            await this.#restore(session);
+            this.alone = false;
+        } finally {
+            this.#arriving--;
+        }
+    }
+
+    async #restore(session: Session): Promise<void> {
         const [found] = session.folder === null ? [] : await inspectPaths([session.folder]).catch(() => []);
         const folderGone = session.folder !== null && found?.kind !== 'folder' && found?.kind !== 'unavailable';
         const opening =
