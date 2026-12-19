@@ -36,8 +36,6 @@ An item is one bullet: a bold title, what's wrong or wanted, and where (file and
 ## Anytime
 
 - **Report micromark's slowdown on long documents.** Parsing does more work for each list item or quote the longer the document is (in `micromark/lib/initialize/document.js`, `EditMap.consume`), and the GFM footnote extension more for each footnote, so a 1 MB document of lists takes about 4 s. Worth an issue upstream with the measurements from T3b. A fix there would let VIEW-7.4's 1 MB limit rise. (noticed in T3b)
-- **Some front matter values differ from GitHub's.** `.inf` and `.nan` show as `null` and `1.0` as `1`, because `scalar` in `front-matter.ts` uses `JSON.stringify`. Keys that look like whole numbers come first, in numeric order, because `mappingRows` takes a JavaScript object's key order: `10: a` above `2: b` shows `2` first. VIEW-1.6 is Partial until these are fixed or kept on purpose. (review 2026-12-05, render)
-- **The document's own HTML can make alerts, math and diagrams.** The sanitizing schema (`schema.ts`) lets any `div` and `p` keep the alert classes, and `code` keep any `language-` class. So a raw `<div class="markdown-alert markdown-alert-note">` with its title paragraph becomes an alert, even inside a list, where `remarkAlerts` deliberately makes none; `<code class="language-math">` is drawn by KaTeX; and `<pre><code class="language-mermaid">` becomes a diagram. Nothing can run this way, since what's added is Arkdo's own output, but it's a difference from Markdown's alerts, math and diagrams that GitHub's rendering should be checked against. (review 2026-12-05, render)
 
 ---
 

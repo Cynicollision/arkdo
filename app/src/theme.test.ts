@@ -25,6 +25,7 @@ const pairs: [text: string, background: string][] = [
     ['--doc-fg', '--doc-bg'],
     ['--doc-fg', '--doc-subtle'],
     ['--doc-fg', '--doc-code-inline'],
+    ['--doc-fg', '--doc-mark'],
     ['--doc-muted', '--doc-bg'],
     ['--doc-muted', '--doc-subtle'],
     ['--doc-link', '--doc-bg'],

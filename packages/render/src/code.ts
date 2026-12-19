@@ -108,14 +108,15 @@ async function loadLanguages(shiki: HighlighterCore, names: Iterable<string>): P
     }
 }
 
-/** The language a code block names, as Shiki knows it, or nothing if it isn't one Shiki has. */
-function language(code: Element): string | undefined {
-    const name = classes(code)
-        .find((name) => name.startsWith('language-'))
-        ?.slice('language-'.length)
-        .toLowerCase();
+/**
+ * The language a code block names, as Shiki knows it, or nothing if it isn't one Shiki has. A fence's is in its class,
+ * and one in the document's own HTML in `<pre lang>`, as on GitHub.
+ */
+function language(pre: Element, code: Element): string | undefined {
+    const fence = classes(code).find((name) => name.startsWith('language-'));
+    const name = (fence?.slice('language-'.length) ?? String(pre.properties.lang ?? '')).toLowerCase();
     // Own keys only: a fence named `constructor` or `__proto__` is just an unknown language.
-    return name !== undefined && Object.hasOwn(bundledLanguages, name) ? name : undefined;
+    return Object.hasOwn(bundledLanguages, name) ? name : undefined;
 }
 
 export function rehypeCode() {
@@ -123,6 +124,10 @@ export function rehypeCode() {
         const blocks: { pre: Element; code: Element; index: number; parent: Element | Root }[] = [];
         visit(tree, 'element', (node: Element, index, parent) => {
             if (node.tagName !== 'pre' || index === undefined || !parent) return;
+            // `<pre lang="js">` in the document's own HTML is code without a `<code>` in it too, as on GitHub.
+            if (node.properties.lang !== undefined && node.children.every((child) => child.type === 'text')) {
+                node.children = [{ type: 'element', tagName: 'code', properties: {}, children: node.children }];
+            }
             const code = node.children[0];
             if (code?.type !== 'element' || code.tagName !== 'code') return;
             // A diagram's source is drawn by the document view, not shown as code (DIAG).
@@ -132,13 +137,13 @@ export function rehypeCode() {
         });
         if (blocks.length === 0) return;
 
-        const wanted = new Set(blocks.map(({ code }) => language(code)).filter((name) => name !== undefined));
+        const wanted = new Set(blocks.map(({ pre, code }) => language(pre, code)).filter((name) => name !== undefined));
         // Highlighting that can't start leaves the code plain, rather than failing the document.
         const shiki = wanted.size > 0 ? await getHighlighter().catch(() => undefined) : undefined;
         if (shiki) await loadLanguages(shiki, wanted);
 
         for (const { pre, code, index, parent } of blocks) {
-            const name = language(code);
+            const name = language(pre, code);
             if (shiki && name && shiki.getLoadedLanguages().includes(name)) {
                 code.children = highlight(shiki, hastText(code), name);
             }

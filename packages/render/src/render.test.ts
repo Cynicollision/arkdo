@@ -40,6 +40,55 @@ describe('render', () => {
             expect(html).toMatch(new RegExp(`<${tag}[ >]`));
     });
 
+    test("VIEW-1.8 a document's own HTML can't make an alert, math, a diagram or highlighted code with a class", async () => {
+        const { html } = await render(
+            [
+                '<div class="markdown-alert markdown-alert-note"><p class="markdown-alert-title">Note</p></div>',
+                '<code class="language-math">x^2</code>',
+                '<pre><code class="language-math">x^2</code></pre>',
+                '<pre><code class="language-mermaid" data-own="x">graph TD</code></pre>',
+                '<pre><code class="language-js">const a = 1;</code></pre>',
+            ].join('\n\n'),
+        );
+        expect(html).not.toMatch(/markdown-alert|katex|arkdo-mermaid|language-|class="pl-|data-own/);
+    });
+
+    test("VIEW-1.8 Markdown's own alerts, tasks, footnotes and code keep their classes beside such HTML", async () => {
+        const { html } = await render(
+            '> [!NOTE]\n> A\n\n- [x] B[^1]\n\n$`x`$\n\n```js\nconst a = 1;\n```\n\n```mermaid\ngraph TD\n```\n\n<p class="x">C</p>\n\n[^1]: D',
+        );
+        for (const name of ['markdown-alert-note', 'contains-task-list', 'footnotes', 'arkdo-mermaid', 'katex', 'pl-k'])
+            expect(html).toContain(name);
+        expect(html).not.toMatch(/class="x"|data-own/);
+    });
+
+    test('VIEW-1.8 VIEW-1.4 a <pre> with a lang is highlighted, with a <code> in it or not', async () => {
+        for (const inside of ['const a = 1;', '<code>const a = 1;</code>']) {
+            const { html } = await render(`<pre lang="js">${inside}</pre>`);
+            expect(html, inside).toContain('<code><span class="pl-k">const</span>');
+        }
+    });
+
+    test('VIEW-1.8 an image with a height keeps its proportions, and the height is the most it takes', async () => {
+        const style = async (height: string) =>
+            /style="([^"]*)"/.exec((await render(`<img src="a.png" width="9" height="${height}">`)).html)?.[1];
+        expect(await style('60')).toBe('height: auto; max-height: 60px;');
+        expect(await style('60px')).toBe('height: auto; max-height: 60px;');
+        for (const other of ['50%', '0', '1px; color: red']) expect(await style(other), other).toBeUndefined();
+    });
+
+    test('VIEW-1.8 an image on its own in HTML is a paragraph, and one inside other HTML is not', async () => {
+        expect((await render('<img src="a.png">\n<img src="b.png">')).html).toBe(
+            '<p data-line="1"><img src="a.png"></p>\n<p data-line="2"><img src="b.png"></p>',
+        );
+        expect((await render('<div><img src="a.png"></div>')).html).toBe('<div data-line="1"><img src="a.png"></div>');
+    });
+
+    test("VIEW-1.8 <mark> and a list's type are kept", async () => {
+        expect((await render('<mark>a</mark>')).html).toContain('<mark>a</mark>');
+        expect((await render('<ol type="A"><li>a</li></ol>')).html).toContain('<ol type="A"');
+    });
+
     test('VIEW-1.8 an accesskey is removed, so a document cannot take over a shortcut', async () => {
         expect((await render('<a href="https://example.com" accesskey="f">a</a>')).html).not.toContain('accesskey');
     });
@@ -121,11 +170,48 @@ describe('render', () => {
 
     test('VIEW-1.6 front matter shows as a table, or as code when it is not valid YAML', async () => {
         expect((await render('---\ntitle: T\n---\n\nText')).html).toMatch(
-            /^<table data-line="1"><thead><tr><th>title<\/th>/,
+            /^<table data-line="1"><tbody><tr><th>title<\/th><td>T<\/td><\/tr><\/tbody><\/table>/,
         );
         expect((await render('---\ntitle: [x\n---\n\nText')).html).toMatch(
-            /^<div class="arkdo-code" data-line="1"><pre data-line="1"><code class="language-yaml">/,
+            /^<div class="arkdo-code" data-line="1"><pre data-line="1"><code class="language-yaml">(?:<[^>]*>)?---[^]*---(?:<[^>]*>)?\n<\/code>/,
         );
+    });
+
+    test('VIEW-1.6 front matter keeps its keys in order and its values as written, with addresses as links', async () => {
+        const yaml = [
+            '10: ten',
+            '2: two',
+            'version: 1.0',
+            'most: .inf',
+            'none: ~',
+            'date: 2026-12-19 10:30:00 +0100',
+            'site: https://example.com.',
+            'same: &same [a, 0x1F]',
+            'again: *same',
+            'word: &word key',
+            '*word : value',
+        ].join('\n');
+        const { html } = await render(`---\n${yaml}\n---\n`);
+        const list = '<table><tbody><tr><td><div>a</div></td><td><div>0x1F</div></td></tr></tbody></table>';
+        const rows = [
+            ['10', 'ten'],
+            ['2', 'two'],
+            ['version', '1.0'],
+            ['most', '.inf'],
+            ['none', ''],
+            ['date', '2026-12-19 10:30:00 +0100'],
+            ['site', '<a href="https://example.com">https://example.com</a>.'],
+            ['same', list],
+            ['again', list],
+            ['word', 'key'],
+            ['key', 'value'],
+        ].map(([key, value]) => `<tr><th>${key}</th><td>${value}</td></tr>`);
+        expect(html).toBe(`<table data-line="1"><tbody>${rows.join('')}</tbody></table>`);
+    });
+
+    test('VIEW-1.6 APP-5.3 HTML and script addresses in front matter stay text', async () => {
+        const { html } = await render('---\na: <b>x</b><img src=x onerror=alert(1)>\nb: javascript:alert(1)\n---\n');
+        expect(html).not.toMatch(/<(b|img|a)\b/);
     });
 
     test('VIEW-1.6 front matter that refers to itself or expands too many aliases shows as code', async () => {

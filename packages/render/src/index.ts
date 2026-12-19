@@ -5,7 +5,8 @@
  * The pipeline is unified's: Markdown is parsed with GitHub's extensions, turned into HTML with the document's own
  * HTML parsed in (rehype-raw), and then sanitized with GitHub's rules, so nothing in a document can run (APP-5.3).
  * Only Arkdo's own output is added after sanitizing: alert icons, source lines, Mermaid placeholders, math,
- * highlighted code with its Copy button, and held-back web images. Each step is in a file of its own, which says
+ * highlighted code with its Copy button, images' paragraphs and
+ * sizes, and held-back web images. Each step is in a file of its own, which says
  * what it does and why.
  */
 import rehypeRaw from 'rehype-raw';
@@ -24,7 +25,9 @@ import { rehypeMermaidPlaceholders, rehypeSourceLines } from './blocks.ts';
 import { rehypeCode } from './code.ts';
 import { remarkFrontMatterTable } from './front-matter.ts';
 import { rehypeHeadingIds, remarkHeadingIds } from './headings.ts';
+import { rehypeImageParagraphs, rehypeImageSizes } from './images.ts';
 import { rehypeMath, remarkGithubInlineMath } from './math.ts';
+import { rehypeDropForeignClasses, rehypeMarkOwn } from './own-marks.ts';
 import { rehypeDropInputs, remarkTagFilter } from './raw-html.ts';
 import { schema } from './schema.ts';
 
@@ -50,16 +53,20 @@ const processor = unified()
     // Footnotes' ids get no prefix here, since sanitizing adds GitHub's `user-content-` to every id. Their links
     // stay `#fn-1`, as GitHub's do, and the document view finds the prefixed id, as for headings.
     .use(remarkRehype, { allowDangerousHtml: true, clobberPrefix: '' })
+    .use(rehypeMarkOwn)
     .use(rehypeRaw)
+    .use(rehypeDropForeignClasses)
     .use(rehypeHeadingIds)
     .use(rehypeDropInputs)
     .use(rehypeLocalPaths)
     .use(rehypeSanitize, schema)
     .use(rehypeAlertIcons)
+    .use(rehypeImageParagraphs)
     .use(rehypeSourceLines)
     .use(rehypeMermaidPlaceholders)
     .use(rehypeMath)
     .use(rehypeCode)
+    .use(rehypeImageSizes)
     .use(rehypeWebImages)
     .use(rehypeStringify)
     .freeze();

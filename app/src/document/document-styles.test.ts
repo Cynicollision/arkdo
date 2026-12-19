@@ -29,3 +29,42 @@ test('VIEW-2.4 a wide table or code block scrolls within itself, and the documen
         expect(block?.scrollWidth).toBeGreaterThan(400);
     }
 });
+
+/** The space between the bottom of one element and the top of another. */
+function gap(article: HTMLElement, above: string, below: string): number {
+    const box = (selector: string) => article.querySelector(selector)?.getBoundingClientRect() ?? new DOMRect();
+    return box(below).top - box(above).bottom;
+}
+
+test('VIEW-2.1 a nested list, a table cell and the footnotes are spaced as on GitHub', async () => {
+    const list = await show('1. one\n   - nested\n2. two', 600);
+    expect(gap(list, 'ul', 'ol > li + li')).toBe(4);
+    host?.remove();
+
+    const cell = await show('<table><tr><td><p>text</p></td></tr></table>', 600);
+    expect(getComputedStyle(cell.querySelector('td p') ?? cell).marginBottom).toBe('0px');
+    host?.remove();
+
+    const notes = await show('text[^1]\n\n[^1]: note', 600);
+    const section = notes.querySelector('.footnotes')?.getBoundingClientRect() ?? new DOMRect();
+    const note = notes.querySelector('.footnotes p')?.getBoundingClientRect() ?? new DOMRect();
+    expect(note.top - section.top).toBe(17);
+});
+
+test("VIEW-2.1 code in a heading is the heading's size, and a rule is 1 px", async () => {
+    const article = await show('## `code`\n\n***\n\ntext', 600);
+    const size = (selector: string) => getComputedStyle(article.querySelector(selector) ?? article).fontSize;
+    expect(size('h2 code')).toBe(size('h2'));
+    expect(article.querySelector('hr')?.getBoundingClientRect().height).toBe(1);
+});
+
+test('VIEW-1.8 an image wider than the document keeps its proportions when its height is set', async () => {
+    const article = await show('<img src="wide.png" width="1000" height="100">', 500);
+    const image = article.querySelector('img');
+    if (!image) throw new Error('No image');
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="100"/>';
+    image.src = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+    await image.decode();
+    const { width, height } = image.getBoundingClientRect();
+    expect([width, height]).toEqual([500, 50]);
+});

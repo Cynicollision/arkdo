@@ -40,3 +40,9 @@ Setext heading
 
 [ref]: https://example.com/ref
 [collapsed]: https://example.com/collapsed
+
+- A list in a list
+
+  - with paragraphs
+
+- And after it

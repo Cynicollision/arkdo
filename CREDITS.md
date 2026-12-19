@@ -35,6 +35,7 @@ The libraries below are the ones Arkdo uses directly. Each brings in libraries o
 | KaTeX, with its fonts | 0.19.1 | MIT | https://github.com/KaTeX/KaTeX | Renders math |
 | remark-math | 6.0.0 | MIT | https://github.com/remarkjs/remark-math | Finds math in Markdown |
 | mdast-util-math | 3.0.0 | MIT | https://github.com/syntax-tree/mdast-util-math | Math's place in the document's tree |
+| mdast-util-gfm-autolink-literal | 2.1.2 | MIT | https://github.com/syntax-tree/mdast-util-gfm-autolink-literal | Makes web and email addresses in front matter links |
 | hast-util-from-html | 2.1.0 | MIT | https://github.com/syntax-tree/hast-util-from-html | Reads KaTeX's output without a DOM |
 | decode-named-character-reference | 1.3.0 | MIT | https://github.com/wooorm/decode-named-character-reference | Decodes HTML entities in Markdown, without a DOM |
 | Octicons | 19.43.0 | MIT | https://github.com/primer/octicons | Icons: the alerts' icons in documents, and the interface's, such as the bars' |
@@ -75,7 +76,7 @@ Tauri, wry, `@tauri-apps/api`, `tauri-plugin-dialog`, `tauri-plugin-opener`, `ta
 - oniguruma-to-es: Copyright (c) 2024-2026 Steven Levithan
 - KaTeX and its fonts: Copyright (c) 2013-2020 Khan Academy and other contributors
 - remark-math: Junyoung Choi (its package names no copyright line)
-- unified, remark-parse, remark-gfm, remark-frontmatter, remark-gemoji (and gemoji), remark-rehype, rehype-raw, rehype-sanitize, hast-util-sanitize, rehype-stringify, unist-util-visit, mdast-util-to-string, hast-util-to-string, vfile, mdast-util-math, hast-util-from-html and decode-named-character-reference: Copyright (c) Titus Wormer
+- unified, remark-parse, remark-gfm, remark-frontmatter, remark-gemoji (and gemoji), remark-rehype, rehype-raw, rehype-sanitize, hast-util-sanitize, rehype-stringify, unist-util-visit, mdast-util-to-string, hast-util-to-string, vfile, mdast-util-math, mdast-util-gfm-autolink-literal, hast-util-from-html and decode-named-character-reference: Copyright (c) Titus Wormer
 
 The licence's text, the same for each:
 
