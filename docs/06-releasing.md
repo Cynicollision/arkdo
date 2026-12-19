@@ -14,7 +14,7 @@ Only releases are tagged, and **pushing a version tag publishes one**: `.github/
    git push origin v0.2.0
    ```
 
-3. **Wait for the Release workflow.** It stops before building if the tag isn't `v` and the version in `app/package.json`. It doesn't run the checks again.
+3. **Wait for the Release workflow.** It stops before building if the tag isn't `v` and the version in both `app/package.json` and `app/src-tauri/Cargo.toml`. It doesn't run the checks again.
 4. **Edit the release's note** on GitHub, which starts as the list of PRs merged since the last release.
 5. **Install it and try it**, as below.
 
