@@ -65,3 +65,24 @@ test('SRCH-1 what’s typed is taken as it is, not as a regular expression', asy
     expect(await count('`C:\\docs/a-b`', 'C:\\docs/a-b')).toBe(1);
     expect(await count('text', '')).toBe(0);
 });
+
+test('SRCH-1.5 a line break before any text, or at a block’s start, is no match', async () => {
+    const text = await textOf('<br>\n\nHello there');
+    for (const match of text.matches(' ', plain)) expect(text.range(match)?.startOffset).toBe(5);
+    expect(text.matches(' ', plain)).toHaveLength(1);
+    expect(await count('<p>one</p><p><br>two</p>', 'one ')).toBe(0);
+});
+
+test('SRCH-1.5 the spaces between blocks, which don’t show, are no match', async () => {
+    expect(await count('Hello\n\nWorld\n\n- one\n- two\n\n| a | b |\n|---|---|\n| c | d |', ' ')).toBe(0);
+    expect(await count('one **two** *three*', ' ')).toBe(2);
+});
+
+test('SRCH-1.6 a place past the end of a text that became shorter stays in it', async () => {
+    const text = await textOf('Short.\n\nneedle');
+    const node = document.createElement('p');
+    expect(text.placeOf(node, 3)).toBeUndefined();
+    const [short] = text.matches('Short.', plain);
+    const at = text.range(short!)!.startContainer;
+    expect(text.placeOf(at, 42)).toBe(short!.end);
+});

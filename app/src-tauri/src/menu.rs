@@ -4,9 +4,9 @@
 //! Recent**'s items: a recent is sent to be opened as a second Arkdo's paths are ([`crate::events::OPEN_PATHS`]), and
 //! **Clear Recently Opened** is done here (HOME-2.3).
 //!
-//! On the Mac, **File**, **View** and **Go** are the system's menu bar, with the app menu, **Edit** for ⌘C, and
-//! **Window**, and **Exit** is the app menu's **Quit Arkdo** (APP-3.4). Elsewhere the
-//! window has no menu bar: their items are one menu, in groups split by lines, that the window's ☰ button opens
+//! On the Mac, **File**, **View** and **Go** are the system's menu bar, with the app menu, **Edit** for the clipboard's
+//! keys and Find, and **Window**, and **Exit** is the app menu's **Quit Arkdo** (APP-3.4). Elsewhere the
+//! window has no menu bar: their items and **Find…** are one menu, in groups split by lines, that the window's ☰ button opens
 //! ([`ContextMenu::AppMenu`]), which saves the menu bar's row and keeps the system's title bar (APP-3.5).
 //!
 //! The menus show the settings they change: **Width** and **Theme** check the one chosen, **Show Sidebar** is
@@ -31,6 +31,8 @@ pub const ZOOM_OUT: &str = "zoom-out";
 pub const ACTUAL_SIZE: &str = "actual-size";
 pub const COPY: &str = "copy";
 pub const SELECT_ALL: &str = "select-all";
+/// The document menu's **Select All**, which selects the document whatever has the keyboard.
+pub const SELECT_DOCUMENT: &str = "select-document";
 pub const COPY_LINK: &str = "copy-link";
 pub const COPY_PATH: &str = "copy-path";
 pub const REVEAL_PATH: &str = "reveal-path";
@@ -543,7 +545,7 @@ pub fn popup<R: Runtime>(window: &Window<R>, menu: ContextMenu) -> tauri::Result
             diagram,
         } => {
             let copy = MenuItem::with_id(app, COPY, "&Copy", selection, None::<&str>)?;
-            let select_all = MenuItem::with_id(app, SELECT_ALL, "Select &All", true, None::<&str>)?;
+            let select_all = MenuItem::with_id(app, SELECT_DOCUMENT, "Select &All", true, None::<&str>)?;
             let separator = PredefinedMenuItem::separator(app)?;
             let copy_link = MenuItem::with_id(app, COPY_LINK, "Copy &Link", true, None::<&str>)?;
             let copy_source = MenuItem::with_id(app, COPY_SOURCE, "Copy &Source", true, None::<&str>)?;

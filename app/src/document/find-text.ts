@@ -45,14 +45,16 @@ export class DocumentText {
         let block: Element | null = null;
         while (walker.nextNode()) {
             const node = walker.currentNode;
+            const inside = node.parentElement?.closest(BLOCKS) ?? null;
             if (node instanceof Text) {
-                const inside = node.parentElement?.closest(BLOCKS) ?? null;
+                if (isBetweenBlocks(node)) continue;
                 if (inside !== block) add(BOUNDARY);
                 block = inside;
                 this.#nodes.push(node);
                 this.#starts.push(length);
                 add(node.data);
-            } else if (node.nodeName === 'BR') add('\n');
+                // A line break is a space after its block's text, and nothing before it, where there's no text to be in.
+            } else if (node.nodeName === 'BR' && inside !== null && inside === block) add('\n');
         }
         this.text = parts.join('');
     }
@@ -81,11 +83,11 @@ export class DocumentText {
         });
     }
 
-    /** The place of `offset` in one of the document's text nodes, if the node is there. */
+    /** The place of `offset` in one of the document's text nodes, or of its end if it's shorter, if the node is there. */
     placeOf(node: Node, offset: number): number | undefined {
         const index = this.#nodes.indexOf(node as Text);
         const start = this.#starts[index];
-        return start === undefined ? undefined : start + offset;
+        return start === undefined ? undefined : start + Math.min(offset, (node as Text).length);
     }
 
     /** The place of the first text at or after a point in the page, or the text's end if none is. */
@@ -115,6 +117,14 @@ export class DocumentText {
     #offset(index: number, place: number): number {
         return Math.min(place - (this.#starts[index] ?? 0), this.#nodes[index]?.length ?? 0);
     }
+}
+
+/** Whether a text is only the space the renderer puts beside a block, such as between two paragraphs, which doesn't show. */
+function isBetweenBlocks(node: Text): boolean {
+    if (/\S/.test(node.data)) return false;
+    return [node.previousSibling, node.nextSibling].some(
+        (beside) => beside instanceof Element && beside.matches(BLOCKS),
+    );
 }
 
 const WORD = '[\\p{L}\\p{M}\\p{N}_]';

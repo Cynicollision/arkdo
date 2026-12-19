@@ -3,6 +3,7 @@
  * the document shown, highlighted through the CSS Custom Highlight API. That leaves the document's elements as they
  * are, so reloads patch them as ever (`patch.ts`). The find bar (`FindBar.svelte`) shows it.
  */
+import { flushSync } from 'svelte';
 import { DocumentText, type Match } from './find-text.ts';
 import { capturePlace, restorePlace } from './place.ts';
 import { hasSelection } from './selection.ts';
@@ -26,6 +27,8 @@ const LONGEST_SELECTION = 200;
  * letter or two in a very long document is found more often.
  */
 const MOST_HIGHLIGHTED = 50_000;
+/** How many highlighted matches there are on each side of the current one, at least, before they're made again. */
+const EDGE = 5_000;
 
 /** How far a match stays from the edges of what's in view, and from the bar over it, in pixels. */
 const MARGIN = 8;
@@ -67,9 +70,18 @@ export class Find {
             this.#anchor = selected.at;
             this.#offset = selected.at.startOffset;
         } else if (!this.open) this.#anchor = undefined;
+        this.#showBar();
+        this.#search();
+        // The reader was looking at what they selected, so the bar never opens over it.
+        const match = this.#currentRange();
+        if (this.#shown && match && inView(this.#shown, match)) this.#reveal();
+    }
+
+    /** Shows the bar with the focus. It's there at once, so what it covers can be told. */
+    #showBar(): void {
         this.open = true;
         this.asked++;
-        this.#search();
+        flushSync();
     }
 
     /** Closes the bar and clears the highlights. */
@@ -97,8 +109,7 @@ export class Find {
         }
         if (!this.open) {
             this.#anchor = undefined;
-            this.open = true;
-            this.asked++;
+            this.#showBar();
             this.#search();
             this.#unseen = true;
         }
@@ -163,7 +174,8 @@ export class Find {
         this.#highlighted = undefined;
         this.#choose(this.count === 0 ? undefined : this.#first());
         const match = this.#currentRange();
-        this.#unseen = shown !== undefined && match !== undefined && !inView(shown, match);
+        this.#unseen =
+            shown !== undefined && match !== undefined && (!inView(shown, match) || this.#covers(boxOf(match)));
     }
 
     /** The first match from the anchor on, or from the top of what's in view with none, or else the document's first. */
@@ -190,7 +202,7 @@ export class Find {
     #choose(index: number | undefined): void {
         this.current = index === undefined ? 0 : index + 1;
         const match = this.#currentRange();
-        highlight(CURRENT, [match], 1);
+        this.#highlightCurrent();
         this.#highlightAround(index ?? 0);
         // With no match, the anchor stays, so taking back a letter goes back to the match there was.
         if (!match) return;
@@ -198,12 +210,21 @@ export class Find {
         this.#offset = match.startOffset;
     }
 
+    /** Highlights the current match, unless a closed `<details>` hides it ({@link #highlightAround}). */
+    #highlightCurrent(): void {
+        const match = this.#currentRange();
+        highlight(CURRENT, match && closedAround(match.startContainer).length === 0 ? [match] : [], 1);
+    }
+
     /** Highlights the matches, or the nearest to one of them when there are too many for them all. */
     #highlightAround(index: number): void {
         const article = this.#shown?.article;
         const last = Math.max(0, this.count - MOST_HIGHLIGHTED);
         const from = Math.min(last, Math.max(0, index - MOST_HIGHLIGHTED / 2));
-        if (this.#highlighted === from) return;
+        // Too many to make again at every step: those there are do until the one gone to is near their edge.
+        const start = this.#highlighted;
+        if (start === from) return;
+        if (start !== undefined && index >= start + EDGE && index < start + MOST_HIGHLIGHTED - EDGE) return;
         this.#highlighted = from;
         const ranges = this.#matches.slice(from, from + MOST_HIGHLIGHTED).map((match) => this.#text?.range(match));
         // WebKit paints a match hidden in a closed `<details>` over its summary.
@@ -214,6 +235,7 @@ export class Find {
     /** A `<details>` opened or closed, showing or hiding the matches in it. */
     readonly #toggled = (): void => {
         this.#highlighted = undefined;
+        this.#highlightCurrent();
         this.#highlightAround(Math.max(0, this.current - 1));
     };
 
@@ -240,20 +262,26 @@ export class Find {
         const { scroller } = shown;
         const area = scroller.getBoundingClientRect();
         const covered = this.#covered();
-        const isCovered = (box: DOMRect) =>
-            covered !== undefined &&
-            box.top < covered.bottom + MARGIN &&
-            box.bottom > covered.top &&
-            box.right > covered.left - MARGIN &&
-            box.left < covered.right;
         let box = boxOf(match);
-        if (box.top < area.top + MARGIN || box.bottom > area.bottom - MARGIN || isCovered(box)) {
+        if (box.top < area.top + MARGIN || box.bottom > area.bottom - MARGIN || this.#covers(box)) {
             const under = covered ? covered.bottom - area.top + MARGIN : MARGIN;
             scroller.scrollTop += box.top - area.top - Math.max(under, area.height / 3);
             box = boxOf(match);
         }
         // At the document's very top there's nowhere to scroll it to, so the bar moves instead.
-        if (covered && isCovered(box)) this.lowered = box.bottom + MARGIN - covered.top;
+        if (covered && this.#covers(box)) this.lowered = box.bottom + MARGIN - covered.top;
+    }
+
+    /** Whether the bar is over a part of the page, or against it. */
+    #covers(box: DOMRect): boolean {
+        const covered = this.#covered();
+        return (
+            covered !== undefined &&
+            box.top < covered.bottom + MARGIN &&
+            box.bottom > covered.top &&
+            box.right > covered.left - MARGIN &&
+            box.left < covered.right
+        );
     }
 
     /** Where the bar is when it isn't lowered. */
@@ -327,7 +355,12 @@ function scrollSideways({ article }: Shown, match: StaticRange): void {
     for (let part = match.startContainer.parentElement; part && part !== article; part = part.parentElement) {
         if (part.scrollWidth <= part.clientWidth || getComputedStyle(part).overflowX === 'visible') continue;
         const [area, box] = [part.getBoundingClientRect(), boxOf(match)];
-        if (box.left < area.left + MARGIN) part.scrollLeft += box.left - area.left - area.width / 3;
-        else if (box.right > area.right - MARGIN) part.scrollLeft += box.right - area.right + area.width / 3;
+        // What's measured is zoomed with the document (VIEW-6.3), and how far it's scrolled isn't.
+        const zoom = part instanceof HTMLElement && part.offsetWidth > 0 ? area.width / part.offsetWidth : 1;
+        if (box.left < area.left + MARGIN || box.right > area.right - MARGIN) {
+            // A third of the way across, or at the start for one that's wider than the rest.
+            const room = Math.max(MARGIN, Math.min(area.width / 3, area.width - box.width - MARGIN));
+            part.scrollLeft += (box.left - area.left - room) / zoom;
+        }
     }
 }

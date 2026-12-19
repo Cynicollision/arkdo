@@ -345,3 +345,85 @@ test('SRCH-1.2 a common letter in a 1 MB document is found without holding the w
     await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
     expect(performance.now() - cleared).toBeLessThan(1500);
 }, 60_000);
+
+test('SRCH-1.2 the current match isn’t highlighted while a closed details hides it', async () => {
+    await start({ [path]: 'needle', [other]: '<details>\n<summary>More</summary>\n\nA needle.\n\n</details>' }, [
+        other,
+        path,
+    ]);
+    await find('needle');
+    await chooseFakeMenuItem('next-tab');
+    await expect.poll(() => document.querySelector('details')).not.toBeNull();
+    await expect.poll(count).toBe('1 of 1');
+    const now = () => highlighted('arkdo-find-current');
+    expect(now()).toEqual([]);
+    press('F3');
+    await expect.poll(now).toEqual(['needle']);
+    document.querySelector('details')!.open = false;
+    await expect.poll(now).toEqual([]);
+    document.querySelector('details')!.open = true;
+    await expect.poll(now).toEqual(['needle']);
+});
+
+test('SRCH-1.1 the bar never opens over the current match, with the selected text or F3', async () => {
+    await start({ [path]: `${'a '.repeat(400)}\n\n${filler(1, 30)}` });
+    await find('zzz');
+    const place = bar()!.getBoundingClientRect();
+    press('Escape');
+    await expect.poll(bar).toBeNull();
+    // A letter under where the bar will be.
+    const node = document.querySelector('article p')!.firstChild!;
+    const range = document.createRange();
+    let at = -2;
+    let rect: DOMRect;
+    do {
+        at += 2;
+        range.setStart(node, at);
+        range.setEnd(node, at + 1);
+        rect = range.getBoundingClientRect();
+    } while (rect.left < place.left + 40 || rect.bottom < place.top + 8);
+    expect(rect.top).toBeLessThan(place.bottom);
+    window.getSelection()?.setBaseAndExtent(node, at, node, at + 1);
+    press('f', command());
+    await expect.poll(count).toBe(`${at / 2 + 1} of 400`);
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expectCurrentInView();
+});
+
+test('SRCH-1.1 F3 with the bar closed doesn’t open it over the match it goes to', async () => {
+    // One wide line, so its only match is at the top right, where the bar floats.
+    await start({ [path]: `${'i'.repeat(95)} needle\n\n${filler(1, 30)}` });
+    await find('needle');
+    press('Escape');
+    await expect.poll(bar).toBeNull();
+    press('F3');
+    await expect.poll(count).toBe('1 of 1');
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expectCurrentInView();
+});
+
+test.for([50, 300])('SRCH-1.5 a wide code block is scrolled to the match at %i% zoom too', async (zoom) => {
+    installFakeCore({
+        files: { [path]: `\`\`\`\n${'x'.repeat(900)} needle ${'y'.repeat(900)}\n\`\`\`` },
+        startupPaths: [path],
+    });
+    const screen = await render(App);
+    screen.container.style.height = '500px';
+    screen.container.style.width = '800px';
+    await expect.poll(() => document.querySelector('pre')).not.toBeNull();
+    const steps = (zoom - 100) / 10;
+    for (let step = 0; step < Math.abs(steps); step++) await chooseFakeMenuItem(steps > 0 ? 'zoom-in' : 'zoom-out');
+    await expect.poll(() => getComputedStyle(document.querySelector('article')!).zoom).toBe(String(zoom / 100));
+    await find('needle');
+    await expect.poll(count).toBe('1 of 1');
+    const [match, block] = [current(), document.querySelector('pre')!].map((each) => each.getBoundingClientRect());
+    expect(match!.left).toBeGreaterThanOrEqual(block!.left);
+    expect(match!.right).toBeLessThanOrEqual(block!.right);
+});
+
+test('VIEW-6.4 the document menu’s Select All selects the document, though the find bar has the keyboard', async () => {
+    await start({ [path]: 'A needle in hay.' });
+    await find('needle');
+    await chooseFakeMenuItem('select-document');
+    await expect.poll(() => window.getSelection()?.toString().trim()).toBe('A needle in hay.');
+});

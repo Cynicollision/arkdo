@@ -3,7 +3,7 @@
     import { MediaQuery } from 'svelte/reactivity';
     import DocumentView from './document/DocumentView.svelte';
     import { Find } from './document/find.svelte.ts';
-    import { copySelection, selectDocument } from './document/selection.ts';
+    import { copySelection, selectAll, selectDocument } from './document/selection.ts';
     import Bar from './lib/Bar.svelte';
     import { dropMessage, type DropMessage } from './lib/drop.ts';
     import DropOverlay from './lib/DropOverlay.svelte';
@@ -178,6 +178,9 @@
                 void windowState.zoom(undefined);
                 return;
             case 'select-all':
+                selectAll();
+                return;
+            case 'select-document':
                 selectDocument();
                 return;
             case 'copy':

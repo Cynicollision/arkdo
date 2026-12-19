@@ -354,6 +354,7 @@ export type MenuItem =
     | `theme-${Theme}`
     | 'copy'
     | 'select-all'
+    | 'select-document'
     | 'copy-link'
     | 'copy-path'
     | 'reveal-path'
