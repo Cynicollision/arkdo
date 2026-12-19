@@ -273,7 +273,12 @@ export function fakeFolderSession(path: string): Session | null | undefined {
 
 /** Starts Arkdo again while it runs, with these paths, which the running window opens (FILE-1.2). */
 export async function openFakePaths(paths: string[]): Promise<void> {
-    await emit('open-paths', paths);
+    await emit('open-paths', { paths, closed: false });
+}
+
+/** Brings back a window closed on the Mac (APP-8.4): from the Dock, or to open these paths from outside. */
+export async function showFakeWindow(paths: string[] = []): Promise<void> {
+    await emit('open-paths', { paths, closed: true });
 }
 
 function folderKey(path: string): string {

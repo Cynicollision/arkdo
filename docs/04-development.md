@@ -99,6 +99,7 @@ The folders are in [02-architecture.md](02-architecture.md), Repository layout. 
 - **The root `package.json` overrides KaTeX** to the version the renderer ships, since remark-math's tokenizer asks for an older one it never uses in Arkdo. Move both together.
 - **Editing `diagrams.ts` while `npm run dev:web` is open** hot-reloads it beside the old copy, with a second diagrams' page, and diagrams stop redrawing. Reload the page.
 - **Vitest's browser mode rewrites dynamic imports** to go through a runner only the test's page has. Under test the fake core draws diagrams in the diagrams' page as a frame of the test's page, which borrows the runner from its parent (`diagram-frame.ts`), or Mermaid can't load its kinds of diagram.
+- **On the Mac, WebKit tests that click fail while the display is off**, dozens at once, though the same ones pass with it on. Keep it on through a long run with `caffeinate -d npm run check`.
 - **Prettier leaves the renderer's fixtures alone** (`.prettierignore`), since their expected HTML is the renderer's exact output.
 - **Git, Prettier and ESLint leave `.claude/` alone** (`.gitignore`, `.prettierignore`, `eslint.config.js`), since agents make throwaway checkouts of the repository in `.claude/worktrees/`. `tests/ignores.test.ts` checks it.
 - **The dialog plugin is built without GTK** (`default-features = false` in `app/src-tauri/Cargo.toml`), since the GTK version its dialogs use clashes with Tauri's. Only Linux used it, and Linux isn't a target.

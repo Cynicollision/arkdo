@@ -1,6 +1,6 @@
 <!--
     The tabs over the document (M01-design.md, Tabs): the pinned row, shown while a tab is pinned, and the row of the
-    rest, which scrolls sideways, with ‹ and › at its ends while its tabs don't fit, and ends with ▾ (TAB-1, TAB-2). A
+    rest, shown while one isn't, which scrolls sideways, with ‹ and › at its ends while its tabs don't fit, and ends with ▾ (TAB-1, TAB-2). A
     tab is dragged within its row or to the other one with the pointer, since the window's file drop takes the
     webview's own drag and drop on Windows.
 -->
@@ -165,7 +165,10 @@
     let moreLeft = $state(false);
     let moreRight = $state(false);
     function measure(): void {
-        if (!unpinnedRow || !strip) return;
+        if (!unpinnedRow || !strip) {
+            overflowing = moreLeft = moreRight = false;
+            return;
+        }
         const { scrollLeft, clientWidth, scrollWidth } = unpinnedRow;
         const was = overflowing;
         // Measured against the width without ‹ and ›, so they go as soon as the tabs would fit without them.
@@ -295,61 +298,70 @@
             {/each}
         </div>
     {/if}
-    <div class="tab-row">
-        <div class="strip" bind:this={strip}>
-            {#if overflowing}
-                <button
-                    type="button"
-                    class="icon-button scroll"
-                    tabindex="-1"
-                    aria-label="Scroll Tabs Left"
-                    title="Scroll tabs left"
-                    disabled={!moreLeft}
-                    onclick={() => scrollRow(-1)}
-                >
-                    <Icon name="chevron-left" />
-                </button>
-            {/if}
-            <div
-                class="scroller"
-                class:more-left={moreLeft}
-                class:more-right={moreRight}
-                role="tablist"
-                aria-label="Tabs"
-                tabindex="-1"
-                bind:this={unpinnedRow}
-                onwheel={wheel}
-                onscroll={measure}
-            >
-                {#each unpinned as tab (tab)}
-                    {@render tabItem(tab, unpinned, unpinnedDrop)}
-                {/each}
-            </div>
-            {#if overflowing}
-                <button
-                    type="button"
-                    class="icon-button scroll"
-                    tabindex="-1"
-                    aria-label="Scroll Tabs Right"
-                    title="Scroll tabs right"
-                    disabled={!moreRight}
-                    onclick={() => scrollRow(1)}
-                >
-                    <Icon name="chevron-right" />
-                </button>
-            {/if}
-        </div>
-        <button
-            type="button"
-            class="icon-button list"
-            aria-label="All tabs"
-            title="All tabs"
-            disabled={unpinned.length === 0}
-            onclick={list}
+    <!-- With every tab pinned there's no tab row, but while one is dragged it floats there too, to unpin it. -->
+    {#if unpinned.length > 0 || drag?.moving}
+        <div
+            class="tab-row"
+            class:floating={unpinned.length === 0}
+            class:drop-here={unpinned.length === 0 && unpinnedDrop !== undefined}
         >
-            <Icon name="triangle-down" />
-        </button>
-    </div>
+            <div class="strip" bind:this={strip}>
+                {#if overflowing}
+                    <button
+                        type="button"
+                        class="icon-button scroll"
+                        tabindex="-1"
+                        aria-label="Scroll Tabs Left"
+                        title="Scroll tabs left"
+                        disabled={!moreLeft}
+                        onclick={() => scrollRow(-1)}
+                    >
+                        <Icon name="chevron-left" />
+                    </button>
+                {/if}
+                <div
+                    class="scroller"
+                    class:more-left={moreLeft}
+                    class:more-right={moreRight}
+                    role="tablist"
+                    aria-label="Tabs"
+                    tabindex="-1"
+                    bind:this={unpinnedRow}
+                    onwheel={wheel}
+                    onscroll={measure}
+                >
+                    {#each unpinned as tab (tab)}
+                        {@render tabItem(tab, unpinned, unpinnedDrop)}
+                    {:else}
+                        <span class="drop-hint">Drop here to unpin</span>
+                    {/each}
+                </div>
+                {#if overflowing}
+                    <button
+                        type="button"
+                        class="icon-button scroll"
+                        tabindex="-1"
+                        aria-label="Scroll Tabs Right"
+                        title="Scroll tabs right"
+                        disabled={!moreRight}
+                        onclick={() => scrollRow(1)}
+                    >
+                        <Icon name="chevron-right" />
+                    </button>
+                {/if}
+            </div>
+            <button
+                type="button"
+                class="icon-button list"
+                aria-label="All tabs"
+                title="All tabs"
+                disabled={unpinned.length === 0}
+                onclick={list}
+            >
+                <Icon name="triangle-down" />
+            </button>
+        </div>
+    {/if}
 </div>
 
 <style>
@@ -371,7 +383,8 @@
         border-bottom: 1px solid var(--ui-border);
     }
 
-    .pinned-row.floating {
+    .pinned-row.floating,
+    .tab-row.floating {
         position: absolute;
         top: 100%;
         right: 0;
@@ -380,7 +393,8 @@
         background: var(--ui-surface);
     }
 
-    .pinned-row.drop-here {
+    .pinned-row.drop-here,
+    .tab-row.drop-here {
         outline: 2px dashed var(--accent);
         outline-offset: -3px;
     }
@@ -388,6 +402,11 @@
     .drop-hint {
         align-self: center;
         color: var(--ui-muted);
+    }
+
+    /* As far in as the pinned row's. */
+    .tab-row .drop-hint {
+        padding-left: 4px;
     }
 
     .tab-row {

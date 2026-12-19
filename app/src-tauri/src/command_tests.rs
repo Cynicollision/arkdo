@@ -342,7 +342,10 @@ fn file_1_1_files_opened_before_the_window_asks_join_the_startup_paths_and_later
     let startup: Value = core.ok("startup", json!({}));
     assert_eq!(startup, json!({ "paths": [first, early], "reload": false }));
     crate::open_paths(core._app.handle(), vec![late.clone()]);
-    assert_eq!(sent.recv_timeout(LIMIT).expect("sent"), json!([late]));
+    assert_eq!(
+        sent.recv_timeout(LIMIT).expect("sent"),
+        json!({ "paths": [late], "closed": false })
+    );
     assert!(sent.try_recv().is_err(), "the early ones are given once");
 }
 
@@ -664,6 +667,41 @@ fn app_8_4_a_closed_window_saves_its_session_and_comes_back_on_the_mac() {
         app.get_webview_window("main").is_some(),
         "the window is hidden, not destroyed"
     );
+}
+
+#[test]
+fn home_3_3_app_8_4_the_window_hears_it_was_closed_as_it_comes_back() {
+    let core = Core::new(Vec::new());
+    let app = core._app.handle();
+    let _: Value = core.ok("startup", json!({}));
+    let (sender, sent) = mpsc::channel();
+    core._app.listen_any(crate::events::OPEN_PATHS, move |event| {
+        let _ = sender.send(serde_json::from_str::<Value>(event.payload()).expect("JSON"));
+    });
+    let path = PathBuf::from("notes.md");
+    crate::hide_main_window(app);
+    crate::open_paths(app, vec![path.clone()]);
+    assert_eq!(
+        sent.recv_timeout(LIMIT).expect("sent"),
+        json!({ "paths": [path], "closed": true })
+    );
+    crate::hide_main_window(app);
+    crate::show_main_window(app);
+    assert_eq!(
+        sent.recv_timeout(LIMIT).expect("sent"),
+        json!({ "paths": [], "closed": true })
+    );
+    // Already there, it only comes to the front.
+    crate::show_main_window(app);
+    assert!(sent.try_recv().is_err());
+    // What a menu item sends comes after the window says it was closed.
+    crate::hide_main_window(app);
+    crate::show_main_window_with(app, Vec::new(), |app| {
+        use tauri::Emitter;
+        let _ = app.emit_to("main", crate::events::OPEN_PATHS, "then");
+    });
+    let order: Vec<Value> = (0..2).map(|_| sent.recv_timeout(LIMIT).expect("sent")).collect();
+    assert_eq!(order, [json!({ "paths": [], "closed": true }), json!("then")]);
 }
 
 #[test]

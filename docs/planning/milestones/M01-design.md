@@ -39,7 +39,7 @@ Each was an open question, decided by the owner on 2026-11-29:
 
 ## Tabs
 
-- **The tab row** is `--tab-row-height` (36 px) on `--ui-surface`, with a `--ui-border` line under it. It ends with ▾, which lists the row's tabs (TAB-1.8). **Back** and **Forward** have no buttons (TAB-5.3).
+- **The tab row** is `--tab-row-height` (36 px) on `--ui-surface`, with a `--ui-border` line under it. It ends with ▾, which lists the row's tabs (TAB-1.8). **Back** and **Forward** have no buttons (TAB-5.3). It doesn't show while every tab is pinned, except that it floats under the pinned row, saying **Drop here to unpin**, while one is dragged (TAB-2.2).
 - **A tab** is 30 px high, with `--radius-tab` top corners, at most 220 px wide, its name cut short with an ellipsis. It's in `--ui-muted`, and the × is shown on hover. **The active tab** has the document's background and a `--ui-border` outline that's open at the bottom, so it joins the document below, with its name in `--ui-fg` and its × always shown.
 - **Two tabs with the same name** add the nearest folder that tells them apart, as `README.md · docs`, with the folder in `--ui-muted` (TAB-1.2).
 - **A deleted or moved file's tab** shows its name struck through, in italics, after a `--alert-caution` error icon (TAB-1.9).

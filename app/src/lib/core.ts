@@ -77,9 +77,18 @@ export function startup(): Promise<{ paths: string[]; reload: boolean }> {
     return invoke('startup');
 }
 
-/** Arkdo was started again while running, to open these paths in this window (FILE-1.2). */
-export function onOpenPaths(handler: (paths: string[]) => void): Promise<UnlistenFn> {
-    return listen<string[]>('open-paths', (event) => handler(event.payload));
+/**
+ * Paths to open in this window, from outside it or from **Open Recent**, and whether it was closed until now (APP-8.4).
+ * Without paths, it came back from being closed by itself.
+ */
+export interface OpenPaths {
+    paths: string[];
+    closed: boolean;
+}
+
+/** Something was opened from outside while Arkdo runs (FILE-1.2), or its window came back from being closed. */
+export function onOpenPaths(handler: (sent: OpenPaths) => void): Promise<UnlistenFn> {
+    return listen<OpenPaths>('open-paths', (event) => handler(event.payload));
 }
 
 /** The window is closing, or the app quitting: the session is saved, then {@link finishClosing} called (APP-4.5). */

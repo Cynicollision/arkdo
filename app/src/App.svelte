@@ -20,6 +20,7 @@
         onClosing,
         onMenu,
         onOpenPaths,
+        type OpenPaths,
         onRecentsChanged,
         onWindowClosed,
         pickDocuments,
@@ -57,7 +58,9 @@
         if (picking) return;
         picking = true;
         try {
-            await windowState.open(await pickDocuments());
+            const paths = await pickDocuments();
+            await comingBack.catch(() => undefined);
+            await windowState.open(paths);
         } finally {
             picking = false;
         }
@@ -69,6 +72,7 @@
         picking = true;
         try {
             const path = await pickFolder();
+            await comingBack.catch(() => undefined);
             if (path !== null) await windowState.openFolder(path, { how: 'replace' });
         } finally {
             picking = false;
@@ -430,28 +434,15 @@
     const SAVE_EVERY = 1000;
 
     /**
-     * Starts the window: the settings first, then the last session, brought back if **Reopen last session at startup**
-     * is on, or always after **Reload Window** (HOME-3.2, APP-4.4), unless it was emptied before Arkdo quit. Then what
-     * the app was started with opens, a folder replacing the session's without asking (HOME-3.3), and after it what
-     * a second Arkdo or **Open Recent** sent meanwhile, so nothing sent can lose to the session. From then on the
-     * session is saved as it changes.
+     * Starts the window: the settings first, then what the app was started with: a document alone, or else the last
+     * session and what's given opened in it ({@link openAfresh}). After it opens what a second Arkdo or **Open Recent**
+     * sent meanwhile, so nothing sent can lose to the session. From then on the session is saved as it changes.
      */
     async function begin(): Promise<void> {
         await loadSettings();
         const { paths, reload } = await startup();
-        const last = await getSession().catch((error: unknown) => ({
-            session: null,
-            endedEmpty: false,
-            note: `Your last session couldn't be read (${String(error)}).`,
-        }));
-        sessionNote = last.note ?? undefined;
-        if (last.session && !last.endedEmpty && (reload || windowState.settings.reopenSession)) {
-            await windowState.restore(last.session);
-        }
-        // A window left as it started saves nothing, so starting empty never counts as emptying it (HOME-3.2).
-        windowState.markSessionSaved();
         try {
-            await windowState.open(paths, 'replace');
+            await openAfresh(paths, reload);
         } finally {
             try {
                 await openHeld();
@@ -463,21 +454,83 @@
     }
 
     /**
-     * Paths a second Arkdo or **Open Recent** sent before the window started, in the order they came, or nothing once
-     * it has (FILE-1.2).
+     * Opens what Arkdo was opened with, in an empty window. A document opens alone, and the last session stays saved as
+     * it was (HOME-3.3). Otherwise the last session comes back first, if **Reopen last session at startup** is on, or
+     * always after **Reload Window** (HOME-3.2, APP-4.4), unless it was emptied before Arkdo quit, and a folder given
+     * replaces the session's without asking.
      */
-    let held: string[][] | undefined = [];
+    async function openAfresh(paths: string[], reload = false): Promise<void> {
+        const last = await getSession().catch((error: unknown) => ({
+            session: null,
+            endedEmpty: false,
+            note: `Your last session couldn't be read (${String(error)}).`,
+        }));
+        if (last.note) sessionNote = last.note;
+        if (reload && (await windowState.restoreAlone())) return;
+        windowState.alone = await windowState.opensAlone(paths);
+        if (!windowState.alone && last.session && !last.endedEmpty && (reload || windowState.settings.reopenSession)) {
+            await windowState.restore(last.session);
+        }
+        // A window left as it started saves nothing, so starting empty never counts as emptying it (HOME-3.2).
+        windowState.markSessionSaved();
+        await windowState.open(paths, 'replace');
+        // Kept for Reload Window at once, since the last session isn't what it would bring back.
+        if (windowState.alone) await windowState.saveSession();
+    }
 
-    /** Opens paths sent from outside the window, replacing the folder without asking (FILE-1.2, FILE-3.3). */
-    function openSent(paths: string[]): void {
-        if (held) held.push(paths);
-        else void windowState.open(paths, 'replace');
+    /**
+     * What a second Arkdo, Finder or **Open Recent** sent before the window started, or while it starts again, in the
+     * order it came, or nothing once it has (FILE-1.2).
+     */
+    let held: OpenPaths[] | undefined = [];
+
+    /**
+     * What the window had is hidden while it starts again, so it doesn't flash before what's opened shows, but not for
+     * long: what's opened can be on a slow share.
+     */
+    let startingAgain = $state(false);
+    const HIDE_FOR = 500;
+    /** The window starting again, which what's chosen in a dialog meanwhile waits for, so it isn't closed with the rest. */
+    let comingBack: Promise<void> = Promise.resolve();
+
+    /** Opens what's sent from outside the window, or brings it back from being closed (FILE-1.2, APP-8.4). */
+    function openSent(sent: OpenPaths): void {
+        if (held) held.push(sent);
+        else if (sent.closed && (sent.paths.length > 0 || windowState.alone)) {
+            held = [];
+            startingAgain = true;
+            // Nor does Home show while nothing is open, as at the start.
+            started = false;
+            const show = () => (startingAgain = false);
+            const shown = setTimeout(show, HIDE_FOR);
+            comingBack = comeBack(sent.paths)
+                .finally(openHeld)
+                .finally(() => {
+                    clearTimeout(shown);
+                    show();
+                    started = true;
+                });
+        } else void windowState.open(sent.paths, 'replace');
+    }
+
+    /**
+     * Opens what's sent in a window that was closed, as if Arkdo were starting (HOME-3.3): a document opens alone, and
+     * a window opened for a document gives way to the last session. Otherwise the window goes on as it was.
+     */
+    async function comeBack(paths: string[]): Promise<void> {
+        if (windowState.alone || (await windowState.opensAlone(paths))) {
+            await windowState.startAgain();
+            await openAfresh(paths);
+        } else await windowState.open(paths, 'replace');
     }
 
     /** Opens what was sent while the window started, including what's sent while it does. */
     async function openHeld(): Promise<void> {
         try {
-            for (let next = held?.shift(); next; next = held?.shift()) await windowState.open(next, 'replace');
+            for (let next = held?.shift(); next; next = held?.shift()) {
+                if (next.closed) await comeBack(next.paths);
+                else await windowState.open(next.paths, 'replace');
+            }
         } finally {
             // Whatever happened, what's sent from now on opens as it comes.
             held = undefined;
@@ -601,7 +654,7 @@
 />
 
 <svelte:boundary>
-    <div class="window">
+    <div class="window" class:starting-again={startingAgain}>
         {#if coreFailed !== undefined}
             <Bar kind="danger" message={`The app's core didn't answer: ${coreFailed}`} />
         {/if}
@@ -745,6 +798,10 @@
 </svelte:boundary>
 
 <style>
+    .starting-again {
+        visibility: hidden;
+    }
+
     .window {
         display: flex;
         flex-direction: column;

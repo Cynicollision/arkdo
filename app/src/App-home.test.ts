@@ -177,7 +177,8 @@ test('HOME-2.1 a document opened from outside the app is a recent file, and one 
 });
 
 test('TAB-1.7 HOME-3.2 closing the last tab shows Home, whose last session is what was just open', async () => {
-    const screen = await started({ startupPaths: ['C:\\loose.md'] });
+    const screen = await started({ picks: ['C:\\loose.md'] });
+    await chooseFakeMenuItem('open-file');
     await expect.element(screen.getByRole('heading', { name: 'Loose' })).toBeVisible();
     await chooseFakeMenuItem('close-tab');
     await expect.element(screen.getByRole('heading', { name: 'Last session' })).toBeVisible();
