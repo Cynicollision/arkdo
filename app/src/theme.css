@@ -53,12 +53,13 @@
 
     /* The document, in GitHub's colors (vision principle 3) */
     --doc-bg: light-dark(#ffffff, #0d1117);
-    --doc-fg: light-dark(#1f2328, #e6edf3);
+    --doc-fg: light-dark(#1f2328, #f0f6fc);
     --doc-muted: light-dark(#59636e, #9198a1);
     --doc-border: light-dark(#d1d9e0, #3d444d);
     --doc-border-muted: light-dark(#d1d9e0b3, #3d444db3);
     --doc-subtle: light-dark(#f6f8fa, #151b23);
     --doc-code-inline: light-dark(#818b981f, #656c7633);
+    --doc-mark: light-dark(#fff8c5, #bb800926);
     --doc-link: light-dark(#0969da, #4493f8);
 
     --alert-note: light-dark(#0969da, #4493f8);
