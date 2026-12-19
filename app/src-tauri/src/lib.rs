@@ -1181,12 +1181,16 @@ fn left_full_screen<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
 
 /// Brings the window to the front, back from being closed (APP-8.4) or minimized, on the main thread.
 pub(crate) fn show_main_window<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
-    show_main_window_with(app, Vec::new());
+    show_main_window_with(app, Vec::new(), |_| {});
 }
 
 /// [`show_main_window`], to open `paths` in it. The front end hears of them, and of the window having been closed,
-/// before it shows, so it can hide what it had.
-fn show_main_window_with<R: tauri::Runtime>(app: &tauri::AppHandle<R>, paths: Vec<PathBuf>) {
+/// before it shows, so it can hide what it had. `then` runs once it shows, so what it sends always comes after.
+pub(crate) fn show_main_window_with<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    paths: Vec<PathBuf>,
+    then: impl FnOnce(&tauri::AppHandle<R>) + Send + 'static,
+) {
     use tauri::Emitter;
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
@@ -1201,6 +1205,7 @@ fn show_main_window_with<R: tauri::Runtime>(app: &tauri::AppHandle<R>, paths: Ve
         let _ = window.show();
         let _ = window.set_focus();
         menu::set_window_open(&handle, true);
+        then(&handle);
     });
 }
 
@@ -1268,19 +1273,20 @@ fn forward_paths(app: &tauri::AppHandle, args: Vec<String>, current_dir: String)
 /// comes to the front. Finder's can come before the window is made, when they join what the app started with.
 fn open_paths<R: tauri::Runtime>(app: &tauri::AppHandle<R>, paths: Vec<PathBuf>) {
     app.state::<shares::Shares>().note(paths.iter().map(PathBuf::as_path));
-    // Until the window has asked what the app started with, it isn't listening yet, so these join those.
-    if let Some(startup) = app.try_state::<commands::StartupPaths>()
-        && let Some(waiting) = startup
-            .0
-            .lock()
-            .expect("the startup paths' lock isn't poisoned")
-            .as_mut()
-    {
-        waiting.extend(paths);
-        show_main_window(app);
-        return;
-    }
-    show_main_window_with(app, paths);
+    // Until the window has asked what the app started with, it isn't listening yet, so these join those. The lock is
+    // let go before the window shows, which takes others.
+    let sent = {
+        let startup = app.state::<commands::StartupPaths>();
+        let mut waiting = startup.0.lock().expect("the startup paths' lock isn't poisoned");
+        match waiting.as_mut() {
+            Some(waiting) => {
+                waiting.extend(paths);
+                Vec::new()
+            }
+            None => paths,
+        }
+    };
+    show_main_window_with(app, sent, |_| {});
 }
 
 /// Opens the main window from its configuration, which doesn't create it itself (`create: false`), so it can be

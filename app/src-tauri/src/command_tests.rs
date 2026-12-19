@@ -694,6 +694,14 @@ fn home_3_3_app_8_4_the_window_hears_it_was_closed_as_it_comes_back() {
     // Already there, it only comes to the front.
     crate::show_main_window(app);
     assert!(sent.try_recv().is_err());
+    // What a menu item sends comes after the window says it was closed.
+    crate::hide_main_window(app);
+    crate::show_main_window_with(app, Vec::new(), |app| {
+        use tauri::Emitter;
+        let _ = app.emit_to("main", crate::events::OPEN_PATHS, "then");
+    });
+    let order: Vec<Value> = (0..2).map(|_| sent.recv_timeout(LIMIT).expect("sent")).collect();
+    assert_eq!(order, [json!({ "paths": [], "closed": true }), json!("then")]);
 }
 
 #[test]

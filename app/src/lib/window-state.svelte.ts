@@ -334,7 +334,15 @@ export class WindowState {
      * The window was opened for a document alone, while Arkdo was closed (HOME-3.3). Until a folder is opened in it,
      * its session isn't saved, so the last session stays what it was.
      */
-    alone = false;
+    get alone(): boolean {
+        return this.#alone;
+    }
+    set alone(alone: boolean) {
+        this.#alone = alone;
+        // What **Reload Window** would bring back goes with it.
+        if (!alone) sessionStorage.removeItem(ALONE);
+    }
+    #alone = false;
     /** A one-line message about something that couldn't be opened (FILE-1.5). */
     notice = $state<string>();
     /** Where the link under the pointer goes, for the status bar (APP-2.4). */
@@ -472,6 +480,8 @@ export class WindowState {
         this.#history = [];
         this.#at = -1;
         this.notice = undefined;
+        // What it had was kept for Reload Window as it emptied. The last session has it.
+        sessionStorage.removeItem(ALONE);
     }
 
     /**
@@ -1038,7 +1048,6 @@ export class WindowState {
             sessionStorage.setItem(ALONE, JSON.stringify(this.session()));
             return this.#sessionSaving;
         }
-        sessionStorage.removeItem(ALONE);
         const window = this.session();
         const folder = this.folderSession();
         const json = JSON.stringify([window, folder]);

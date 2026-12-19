@@ -387,3 +387,55 @@ test('APP-4.4 Reload Window brings back a window opened for a document, not the 
     await new Promise((resolve) => setTimeout(resolve, 1200));
     expect(fakeSession()).toEqual({ session: last, endedEmpty: false, saves: 0 });
 });
+
+test('APP-8.4 a file chosen while a closed window brings the session back opens after it', async () => {
+    const screen = await started({ session: last, startupPaths: [`${other}\\index.md`], picks: ['C:\\loose.md'] });
+    await expect.element(screen.getByRole('heading', { name: 'Other' })).toBeVisible();
+    await hideFakeWindow();
+    // The session's files are looked at slowly, so the file is chosen while they are.
+    setFakeDelay('inspect_paths', 150);
+    await showFakeWindow();
+    await chooseFakeMenuItem('open-file');
+    await expect.element(screen.getByRole('heading', { name: 'Loose' })).toBeVisible();
+    expect(tabNames()).toEqual(['guide.md', 'README.md', 'loose.md']);
+    await expect.poll(fakeOpenFolder).toBe(repo);
+});
+
+test('HOME-3.3 Home never shows while a closed window starts again, however slowly', async () => {
+    const screen = await started({ session: last });
+    await expect.element(screen.getByRole('heading', { name: 'Readme' })).toBeVisible();
+    await hideFakeWindow();
+    setFakeDelay('inspect_paths', 400);
+    let home = false;
+    const watching = new MutationObserver(() => (home ||= document.querySelector('.home') !== null));
+    watching.observe(document.body, { subtree: true, childList: true });
+    await showFakeWindow([`${other}\\index.md`]);
+    await expect.element(screen.getByRole('heading', { name: 'Other' })).toBeVisible();
+    watching.disconnect();
+    expect(home).toBe(false);
+});
+
+test('APP-4.4 what Reload Window brings back changes as soon as the window does', async () => {
+    const kept = () => sessionStorage.getItem('alone');
+    // Without the save that comes every second, only the changes themselves keep it or drop it.
+    const ticking = vi.spyOn(window, 'setInterval').mockReturnValue(0 as unknown as ReturnType<typeof setInterval>);
+    try {
+        const screen = await started({ session: last });
+        await expect.element(screen.getByRole('heading', { name: 'Readme' })).toBeVisible();
+        await hideFakeWindow();
+        await showFakeWindow(['C:\\loose.md']);
+        await expect.element(screen.getByRole('heading', { name: 'Loose' })).toBeVisible();
+        await expect
+            .poll(() => kept() && (JSON.parse(kept() ?? '') as Session))
+            .toMatchObject({
+                folder: null,
+                tabs: [{ path: 'C:\\loose.md' }],
+            });
+        await hideFakeWindow();
+        await showFakeWindow();
+        await expect.element(screen.getByRole('heading', { name: 'Readme' })).toBeVisible();
+        expect(kept()).toBeNull();
+    } finally {
+        ticking.mockRestore();
+    }
+});

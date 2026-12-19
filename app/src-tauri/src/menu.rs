@@ -658,12 +658,14 @@ pub fn handle<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
             let app = app.clone();
             tauri::async_runtime::spawn_blocking(move || {
                 if let Some(path) = crate::commands::recent_path(&app, list, index) {
-                    crate::show_main_window(&app);
-                    let open = crate::commands::OpenPaths {
-                        paths: vec![path],
-                        closed: false,
-                    };
-                    let _ = app.emit_to(crate::MAIN_WINDOW, crate::events::OPEN_PATHS, open);
+                    // After the window says it was closed, so the recent opens in what comes back (APP-8.4).
+                    crate::show_main_window_with(&app, Vec::new(), |app| {
+                        let open = crate::commands::OpenPaths {
+                            paths: vec![path],
+                            closed: false,
+                        };
+                        let _ = app.emit_to(crate::MAIN_WINDOW, crate::events::OPEN_PATHS, open);
+                    });
                 }
             });
         }
@@ -684,7 +686,11 @@ pub fn handle<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
         id => {
             // The dialogs belong to the window, so it comes back first if it's closed (APP-8.4).
             if id == OPEN_FILE || id == OPEN_FOLDER {
-                crate::show_main_window(app);
+                let id = id.to_owned();
+                crate::show_main_window_with(app, Vec::new(), |app| {
+                    let _ = app.emit_to(crate::MAIN_WINDOW, crate::events::MENU, id);
+                });
+                return;
             }
             let _ = app.emit_to(crate::MAIN_WINDOW, crate::events::MENU, id);
         }

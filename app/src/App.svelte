@@ -58,7 +58,9 @@
         if (picking) return;
         picking = true;
         try {
-            await windowState.open(await pickDocuments());
+            const paths = await pickDocuments();
+            await comingBack.catch(() => undefined);
+            await windowState.open(paths);
         } finally {
             picking = false;
         }
@@ -70,6 +72,7 @@
         picking = true;
         try {
             const path = await pickFolder();
+            await comingBack.catch(() => undefined);
             if (path !== null) await windowState.openFolder(path, { how: 'replace' });
         } finally {
             picking = false;
@@ -471,6 +474,8 @@
         // A window left as it started saves nothing, so starting empty never counts as emptying it (HOME-3.2).
         windowState.markSessionSaved();
         await windowState.open(paths, 'replace');
+        // Kept for Reload Window at once, since the last session isn't what it would bring back.
+        if (windowState.alone) await windowState.saveSession();
     }
 
     /**
@@ -485,6 +490,8 @@
      */
     let startingAgain = $state(false);
     const HIDE_FOR = 500;
+    /** The window starting again, which what's chosen in a dialog meanwhile waits for, so it isn't closed with the rest. */
+    let comingBack: Promise<void> = Promise.resolve();
 
     /** Opens what's sent from outside the window, or brings it back from being closed (FILE-1.2, APP-8.4). */
     function openSent(sent: OpenPaths): void {
@@ -492,13 +499,16 @@
         else if (sent.closed && (sent.paths.length > 0 || windowState.alone)) {
             held = [];
             startingAgain = true;
+            // Nor does Home show while nothing is open, as at the start.
+            started = false;
             const show = () => (startingAgain = false);
             const shown = setTimeout(show, HIDE_FOR);
-            void comeBack(sent.paths)
+            comingBack = comeBack(sent.paths)
                 .finally(openHeld)
                 .finally(() => {
                     clearTimeout(shown);
                     show();
+                    started = true;
                 });
         } else void windowState.open(sent.paths, 'replace');
     }

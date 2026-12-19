@@ -165,7 +165,10 @@
     let moreLeft = $state(false);
     let moreRight = $state(false);
     function measure(): void {
-        if (!unpinnedRow || !strip) return;
+        if (!unpinnedRow || !strip) {
+            overflowing = moreLeft = moreRight = false;
+            return;
+        }
         const { scrollLeft, clientWidth, scrollWidth } = unpinnedRow;
         const was = overflowing;
         // Measured against the width without ‹ and ›, so they go as soon as the tabs would fit without them.
