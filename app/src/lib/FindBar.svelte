@@ -24,6 +24,16 @@
         });
     });
 
+    /**
+     * A press on the bar's buttons, or between them, leaves the keyboard in the box, so typing and the keys go on
+     * working after a click. WebKit would otherwise give the focus to the page, and Chromium to the button.
+     */
+    function mousedown(event: MouseEvent): void {
+        if (event.target === input) return;
+        event.preventDefault();
+        input?.focus();
+    }
+
     function keydown(event: KeyboardEvent): void {
         // Enter that ends a word being composed is the keyboard's, not the bar's.
         if (event.isComposing) return;
@@ -48,6 +58,7 @@
     style:--top="{top}px"
     bind:this={() => find.bar, (bar) => (find.bar = bar ?? undefined)}
     onkeydown={keydown}
+    onmousedown={mousedown}
 >
     <div class="box" class:none>
         <input
@@ -113,13 +124,14 @@
     .find {
         position: absolute;
         top: calc(var(--top) + 8px + var(--lowered));
-        right: 20px;
+        /* Nearer the edge in a narrow window, which has little room for it. */
+        right: clamp(8px, calc(100% - 388px), 20px);
         z-index: 2;
         display: flex;
         align-items: center;
         gap: 4px;
         box-sizing: border-box;
-        max-width: calc(100% - 40px);
+        width: min(380px, calc(100% - 16px));
         padding: 4px 8px;
         font-size: var(--ui-text);
         color: var(--ui-fg);
@@ -131,7 +143,7 @@
 
     .box {
         display: flex;
-        flex: 0 1 270px;
+        flex: 1;
         align-items: center;
         gap: 2px;
         box-sizing: border-box;

@@ -160,6 +160,46 @@ test('SRCH-1.4 the toggles are on the bar and on their keys while it’s focused
     await expect.poll(count).toBe('1 of 2');
 });
 
+test('SRCH-1.4 the keyboard stays in the box after clicking the bar’s buttons', async () => {
+    const screen = await start({ [path]: 'cat Cat concat' });
+    await find('cat');
+    const held = isMac() ? { altKey: true, metaKey: true } : { altKey: true };
+    for (const name of ['Match Case', 'Whole Word', 'Next Match', 'Previous Match']) {
+        await screen.getByRole('button', { name }).click();
+        expect(document.activeElement).toBe(box());
+    }
+    await expect.poll(count).toBe('1 of 1');
+    press(isMac() ? 'ç' : 'c', { code: 'KeyC', ...held });
+    await expect.poll(count).toBe('1 of 2');
+    // From the document too, a click on the bar brings the keyboard to it.
+    box()!.blur();
+    await screen.getByRole('button', { name: 'Whole Word' }).click();
+    expect(document.activeElement).toBe(box());
+});
+
+test('SRCH-1.1 the box has room for what’s typed, beside its count and toggles', async () => {
+    await start({ [path]: 'A needle in some hay.' });
+    await find('needle in some hay');
+    await expect.poll(count).toBe('1 of 1');
+    expect(box()!.scrollWidth).toBeLessThanOrEqual(box()!.clientWidth);
+});
+
+// The Mac's webview leaves the old colors on the page unless a highlight is emptied before another takes its place.
+// The browsers the tests run in don't, so what's checked is that it was emptied.
+test('SRCH-1.2 a highlight that’s replaced or cleared is emptied first', async () => {
+    await start({ [path]: 'An install here.\n\nAnother install.' });
+    await find('install');
+    await expect.poll(count).toBe('1 of 2');
+    const first = CSS.highlights.get('arkdo-find-current')!;
+    press('Enter');
+    await expect.poll(count).toBe('2 of 2');
+    expect(first.size).toBe(0);
+    const [all, second] = ['arkdo-find', 'arkdo-find-current'].map((name) => CSS.highlights.get(name)!);
+    await userEvent.fill(box()!, 'nowhere');
+    await expect.poll(count).toBe('No results');
+    expect([all!.size, second!.size]).toEqual([0, 0]);
+});
+
 test('SRCH-1.5 a collapsed details opens when the current match is inside it, and not for the others', async () => {
     const details = (text: string) => `<details>\n<summary>More</summary>\n\n${text}\n\n</details>`;
     await start({ [path]: `needle first\n\n${details('needle hidden')}\n\n${details('needle deeper')}` });
@@ -297,6 +337,11 @@ test('SRCH-1.2 a common letter in a 1 MB document is found without holding the w
     input.dispatchEvent(new InputEvent('input', { bubbles: true }));
     await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
     const took = performance.now() - began;
-    console.log(`finding ${count()} took ${Math.round(took)} ms`);
     expect(took).toBeLessThan(1500);
+    // Emptying a highlight of many is as quick.
+    const cleared = performance.now();
+    input.value = 'needle';
+    input.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+    expect(performance.now() - cleared).toBeLessThan(1500);
 }, 60_000);

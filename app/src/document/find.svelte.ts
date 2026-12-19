@@ -267,10 +267,15 @@ export class Find {
     }
 }
 
-/** Highlights these ranges, or nothing for none. */
+/**
+ * Highlights these ranges, or nothing for none. The old highlight is emptied first: the Mac's webview repaints where a
+ * highlight's ranges were only when they're taken out of it, not when it's replaced or removed whole, which would leave
+ * the old colors on the page.
+ */
 function highlight(name: string, ranges: (StaticRange | undefined)[], priority = 0): void {
     const highlighted = new Highlight(...ranges.filter((range) => range !== undefined));
     highlighted.priority = priority;
+    CSS.highlights.get(name)?.clear();
     if (highlighted.size === 0) CSS.highlights.delete(name);
     else CSS.highlights.set(name, highlighted);
 }
