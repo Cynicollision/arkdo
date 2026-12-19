@@ -124,6 +124,8 @@
     let quickOpen = $state(false);
     /** The recent files it lists with no folder open (SRCH-3.4), as last read, without those that are gone. */
     let recentFiles = $state.raw<string[]>([]);
+    /** Counts those reads, so an older one finishing late never replaces a newer one. */
+    let recentReads = 0;
     const quickLists = $derived(quickOpen ? windowState.quickOpenLists(recentFiles) : undefined);
 
     function showQuickOpen(): void {
@@ -131,8 +133,10 @@
         quickOpen = true;
         if (windowState.folder) return;
         // Looking at them can take a while on a slow share, so they join the list once they're read.
+        const read = ++recentReads;
         void getRecents()
             .then(({ files }) => {
+                if (read !== recentReads) return;
                 recentFiles = files.filter(({ exists, unavailable }) => exists || unavailable).map(({ path }) => path);
             })
             .catch(() => undefined);
@@ -743,6 +747,7 @@
         closedTabs: windowState.closed.length > 0,
         canGoBack: windowState.canGoBack,
         canGoForward: windowState.canGoForward,
+        textBox: quickOpen || search.open,
     });
     $effect(() => {
         void setMenuState(menuState).catch(() => undefined);

@@ -7,12 +7,15 @@ import App from './App.svelte';
 import {
     chooseFakeMenuItem,
     deleteFakeFile,
+    fakeMenuState,
     fakeRecents,
     fakeStarted,
     installFakeCore,
+    setFakeDelay,
     setFakeFile,
     type FakeCoreOptions,
 } from './fake/fake-core.ts';
+import { removeRecent } from './lib/core.ts';
 import { isMac } from './lib/shortcuts.ts';
 
 // Quick Open (SRCH-3), in the window as a whole. What matches, and in what order, is tested in `quick-open.test.ts`.
@@ -108,12 +111,15 @@ test('SRCH-3.2 before anything is typed, the recent documents are listed without
 });
 
 test('SRCH-3.2 a folder’s documents leave the recent ones with it', async () => {
-    await started({ startupPaths: [repo, loose, readme] });
+    // From the tree, so it isn't a recent file either (HOME-2.1).
+    const screen = await started({ startupPaths: [repo, loose] });
+    await screen.getByRole('treeitem', { name: 'README.md' }).click();
     await expect.poll(heading).toBe('Read me');
     await chooseFakeMenuItem('close-folder');
     await expect.poll(heading).toBe('Loose');
     await open();
-    await expect.poll(rows).toEqual(['*README.md|C:\\repo']);
+    expect(rows()).toEqual([]);
+    expect(note()).toBe('No documents match');
 });
 
 test('SRCH-3.3 ↑ and ↓ choose, wrapping around, and Esc closes and gives the focus back', async () => {
@@ -210,4 +216,39 @@ test('SRCH-3.1 another of the app’s commands closes it, and then does what it 
     press('f', isMac() ? { metaKey: true } : { ctrlKey: true });
     await expect.poll(quickOpen).toBeNull();
     await expect.poll(() => document.querySelector('.find')?.contains(document.activeElement)).toBe(true);
+});
+
+test('SRCH-3.1 while a word is being composed on Home, the arrow keys are the keyboard’s', async () => {
+    await started({ startupPaths: [], recentFiles: [loose, guide] });
+    await open();
+    await expect.poll(() => rows().length).toBe(2);
+    expect(press('ArrowDown', { isComposing: true }).defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(box());
+    expect(rows()[0]).toBe('*loose.md|C:\\');
+});
+
+test('SRCH-3.4 recent files read late never replace those read since', async () => {
+    await started({ startupPaths: [], recentFiles: [loose, guide] });
+    setFakeDelay('get_recents', 400);
+    await open();
+    press('Escape');
+    await expect.poll(quickOpen).toBeNull();
+    setFakeDelay('get_recents', 0);
+    await removeRecent('files', guide);
+    await open();
+    await expect.poll(rows).toEqual(['*loose.md|C:\\']);
+    await new Promise((done) => setTimeout(done, 600));
+    expect(rows()).toEqual(['*loose.md|C:\\']);
+});
+
+test('SRCH-3.1 the Mac’s Select All has the box’s text to select with no document open', async () => {
+    await started({ startupPaths: [] });
+    expect(fakeMenuState().textBox).toBe(false);
+    await open();
+    await expect.poll(() => fakeMenuState().textBox).toBe(true);
+    await userEvent.fill(box()!, 'guide');
+    await chooseFakeMenuItem('select-all');
+    await expect.poll(() => [box()!.selectionStart, box()!.selectionEnd]).toEqual([0, 5]);
+    press('Escape');
+    await expect.poll(() => fakeMenuState().textBox).toBe(false);
 });

@@ -459,6 +459,8 @@ pub struct MenuState {
     pub can_go_back: bool,
     /// **Forward** has somewhere to go (TAB-5.3).
     pub can_go_forward: bool,
+    /// Quick Open or the search panel shows, whose box's text the Mac's **Select All** selects with no document open.
+    pub text_box: bool,
 }
 
 impl WindowMenus {
@@ -493,7 +495,7 @@ fn change_window_menus<R: Runtime>(app: &AppHandle<R>, change: impl FnOnce(&mut 
     let _ = menus.close_window.set_enabled(open);
     // Home has it too, so only the window being closed greys it out.
     let _ = menus.quick_open.set_enabled(open);
-    let _ = menus.select_all.set_enabled(state.document_open);
+    let _ = menus.select_all.set_enabled(state.document_open || state.text_box);
     for item in [&menus.find, &menus.find_next, &menus.find_previous] {
         let _ = item.set_enabled(state.document_open);
     }
@@ -789,6 +791,7 @@ mod tests {
             closed_tabs: true,
             can_go_back: true,
             can_go_forward: true,
+            text_box: true,
         };
         assert_eq!(WindowMenus { state, open: true }.shown(), state);
         assert_eq!(WindowMenus { state, open: false }.shown(), MenuState::default());
