@@ -242,6 +242,11 @@ export async function hideFakeWindow(): Promise<void> {
     await emit('window-closed', null);
 }
 
+/** Swipes the Mac's trackpad for `duration` milliseconds, until now: -1 for Back, 1 for Forward (APP-3.3). */
+export async function swipeFakeTrackpad(by: 1 | -1, duration = 200): Promise<void> {
+    await emit('swipe', { by, duration });
+}
+
 /** How many times the window asked to be closed (APP-3.4). */
 export function fakeWindowCloses(): number {
     return windowCloses;

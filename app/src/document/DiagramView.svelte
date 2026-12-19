@@ -6,6 +6,8 @@
 <script lang="ts">
     import { untrack } from 'svelte';
     import Icon from '../lib/Icon.svelte';
+    import { commandHeld, isMac, mainPress, pinched } from '../lib/shortcuts.ts';
+    import { noteSideways } from '../lib/sideways.ts';
     import type { Drawing } from './diagrams.ts';
 
     let {
@@ -97,7 +99,11 @@
         scale = next;
     }
 
-    // The wheel zooms, and never reaches the window, where Ctrl + wheel zooms the document.
+    /** The most a pinch zooms in one event, so turning a mouse's wheel with Control held doesn't jump. */
+    const PINCH_MOST = 25;
+
+    // The wheel zooms. On the Mac, where most scroll with two fingers, scrolling pans, and pinching or ⌘ + wheel zooms.
+    // It never reaches the window, where Ctrl + wheel zooms the document.
     $effect(() => {
         const area = stage;
         if (!area) return;
@@ -105,8 +111,19 @@
             event.preventDefault();
             event.stopPropagation();
             const rect = area.getBoundingClientRect();
-            const delta = event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? event.deltaY : event.deltaY * 100;
-            zoomBy(Math.pow(STEP, -delta / 100), { x: event.clientX - rect.left, y: event.clientY - rect.top });
+            const unit = event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? 1 : 100;
+            const delta = event.deltaY * unit;
+            const point = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+            if (pinched(event)) {
+                zoomBy(Math.exp(-Math.max(-PINCH_MOST, Math.min(PINCH_MOST, delta)) / 100), point);
+            } else if (isMac() && !commandHeld(event)) {
+                x -= event.deltaX * unit;
+                y -= delta;
+                // Panning isn't a swipe back to the document before (APP-3.3).
+                noteSideways();
+            } else {
+                zoomBy(Math.pow(STEP, -delta / 100), point);
+            }
         };
         area.addEventListener('wheel', wheel, { passive: false });
         return () => area.removeEventListener('wheel', wheel);
@@ -119,7 +136,7 @@
     const SLOP = 4;
 
     function pointerdown(event: PointerEvent): void {
-        if (event.button !== 0) return;
+        if (!mainPress(event)) return;
         // The drag goes on outside the stage. A pointer that's already gone can't be captured, and still drags.
         try {
             stage?.setPointerCapture(event.pointerId);

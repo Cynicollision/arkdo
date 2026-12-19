@@ -10,6 +10,7 @@ import {
     fakeMenuState,
     fakeTitle,
     installFakeCore,
+    swipeFakeTrackpad,
 } from './fake/fake-core.ts';
 import { isMac } from './lib/shortcuts.ts';
 
@@ -368,4 +369,52 @@ test('TAB-5.2 a #heading link adds to the history, so Back returns to where it w
     await expect.poll(() => documentArea().scrollTop).toBe(0);
     pressHistory('forward');
     await expect.poll(() => Math.abs(documentArea().scrollTop - far)).toBeLessThan(2);
+});
+
+test('TAB-1.5 a ⌃-click on the Mac, whose menu takes the release, never starts a drag', async () => {
+    vi.spyOn(Navigator.prototype, 'platform', 'get').mockReturnValue('MacIntel');
+    await started();
+    const tab = tabElement('a.md');
+    const { left, top } = tab.getBoundingClientRect();
+    const [x, y] = [left + 10, top + 10];
+    tab.dispatchEvent(
+        new PointerEvent('pointerdown', {
+            bubbles: true,
+            pointerId: 1,
+            button: 0,
+            ctrlKey: true,
+            clientX: x,
+            clientY: y,
+        }),
+    );
+    tab.dispatchEvent(pointer('pointermove', x + 60, y));
+    await frame();
+    expect(document.querySelector('.dragged')).toBeNull();
+    expect(tabNames()).toEqual(['a.md', 'b.md', 'c.md *']);
+});
+
+test('APP-3.3 TAB-5.3 swiping the Mac’s trackpad goes Back and Forward, unless it scrolls something sideways', async () => {
+    const wide = `# a\n\n\`\`\`\n${'wide '.repeat(400)}\n\`\`\``;
+    installFakeCore({ files: { [a]: wide, [b]: '# b' }, startupPaths: [b, a] });
+    const screen = await render(App);
+    await expect.element(screen.getByRole('heading', { name: 'a' })).toBeVisible();
+    await screen.getByRole('tab', { name: 'b.md' }).click();
+    await expect.element(screen.getByRole('heading', { name: 'b' })).toBeVisible();
+    await swipeFakeTrackpad(-1);
+    await expect.element(screen.getByRole('heading', { name: 'a' })).toBeVisible();
+
+    // The code block can go right, so the swipe is its scrolling. It can't go left, so that swipe is Back or Forward.
+    const code = document.querySelector('article pre code');
+    const scroll = (deltaX: number) => code?.dispatchEvent(new WheelEvent('wheel', { deltaX, bubbles: true }));
+    expect(code).not.toBeNull();
+    scroll(50);
+    await swipeFakeTrackpad(1);
+    await frame();
+    expect(tabNames()).toEqual(['b.md', 'a.md *']);
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    // WebKit scrolls for a wheel event made here, so it's put back at its edge.
+    if (code?.parentElement) code.parentElement.scrollLeft = 0;
+    scroll(-50);
+    await swipeFakeTrackpad(1);
+    await expect.element(screen.getByRole('heading', { name: 'b' })).toBeVisible();
 });

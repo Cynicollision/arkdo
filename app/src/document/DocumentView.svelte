@@ -403,6 +403,7 @@
         flex: 1;
         min-height: 0;
         overflow: auto;
+        overscroll-behavior-x: none;
         overflow-anchor: auto;
         background: var(--doc-bg);
     }

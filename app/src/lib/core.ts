@@ -101,6 +101,17 @@ export function onWindowClosed(handler: () => void): Promise<UnlistenFn> {
     return listen('window-closed', () => handler());
 }
 
+/** A swipe on the Mac's trackpad that has ended: -1 for Back, 1 for Forward, and how long it took, in milliseconds. */
+export interface Swipe {
+    by: 1 | -1;
+    duration: number;
+}
+
+/** The Mac's trackpad was swiped sideways (APP-3.3). */
+export function onSwipe(handler: (swipe: Swipe) => void): Promise<UnlistenFn> {
+    return listen<Swipe>('swipe', (event) => handler(event.payload));
+}
+
 /** Closes the window, as its close button does (APP-3.4). */
 export function closeWindow(): Promise<void> {
     return invoke('close_window');

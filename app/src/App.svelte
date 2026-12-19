@@ -22,6 +22,7 @@
         onOpenPaths,
         type OpenPaths,
         onRecentsChanged,
+        onSwipe,
         onWindowClosed,
         pickDocuments,
         pickFolder,
@@ -38,7 +39,8 @@
         type Width,
     } from './lib/core.ts';
     import { appMenuAnchor, shownMenuButton } from './lib/MenuButton.svelte';
-    import { commandHeld, isMac, shortcutFor, type Action } from './lib/shortcuts.ts';
+    import { commandHeld, isMac, pinched, shortcutFor, type Action } from './lib/shortcuts.ts';
+    import { scrolledDuring, watchSideways } from './lib/sideways.ts';
     import StatusBar from './lib/StatusBar.svelte';
     import { Settings } from './lib/settings.svelte.ts';
     import Sidebar from './lib/Sidebar.svelte';
@@ -349,15 +351,23 @@
 
     /**
      * Ctrl + mouse wheel zooms the document (APP-3.3), a step for each notch, and never the whole window. A touchpad
-     * scrolls in smaller amounts, which add up to a step.
+     * scrolls in smaller amounts, which add up to a step. Pinching the Mac's trackpad zooms too, its amounts being
+     * about the percentage pinched, so a step takes {@link PINCH}.
      */
     const NOTCH = 100;
+    const PINCH = 10;
     let wheeled = 0;
     function wheel(event: WheelEvent): void {
-        if (!commandHeld(event)) return;
+        const pinch = pinched(event);
+        if (!pinch && !commandHeld(event)) {
+            watchSideways(event);
+            return;
+        }
         event.preventDefault();
         if (!windowState.document) return;
-        wheeled += event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? event.deltaY : event.deltaY * NOTCH;
+        const delta = event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? event.deltaY : event.deltaY * NOTCH;
+        // Held to a step an event, so turning a mouse's wheel with Control held doesn't jump.
+        wheeled += pinch ? Math.max(-NOTCH, Math.min(NOTCH, (delta * NOTCH) / PINCH)) : delta;
         const steps = Math.trunc(wheeled / NOTCH);
         if (steps === 0) return;
         wheeled -= steps * NOTCH;
@@ -590,6 +600,10 @@
             }),
             // Closed on the Mac, the window is only hidden (APP-8.4), so it goes on as it was.
             onWindowClosed(() => void windowState.saveSession()),
+            // Swiping the Mac's trackpad is Back and Forward (APP-3.3), unless it scrolled something sideways.
+            onSwipe(({ by, duration }) => {
+                if (!scrolledDuring(duration)) void windowState.goBy(by);
+            }),
         ])
             .then(async (unlisten) => {
                 stops = unlisten;

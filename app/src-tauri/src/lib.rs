@@ -15,6 +15,8 @@ mod session;
 mod settings;
 mod shares;
 mod storage;
+#[cfg(target_os = "macos")]
+mod swipe;
 mod watch;
 
 #[cfg(test)]
@@ -65,6 +67,9 @@ pub mod events {
     /// The window closed and the app stays running, on the Mac (APP-8.4): the front end saves the session. It has no
     /// payload.
     pub const WINDOW_CLOSED: &str = "window-closed";
+    /// The trackpad was swiped sideways, on the Mac (APP-3.3). Its payload is a `Swipe`, from `swipe.rs`.
+    #[cfg(target_os = "macos")]
+    pub const SWIPE: &str = "swipe";
     /// The recent folders or files changed (HOME-2). It has no payload: the front end asks for them again.
     pub const RECENTS_CHANGED: &str = "recents-changed";
     /// To the diagrams window: a diagram to draw (DIAG-1.8). Its payload is [`crate::diagrams::Draw`].
@@ -1021,6 +1026,14 @@ pub fn run() {
             if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
                 let app = app.handle().clone();
                 full_screen::on_left(&window, move || left_full_screen(&app))?;
+            }
+            #[cfg(target_os = "macos")]
+            {
+                use tauri::Emitter;
+                let app = app.handle().clone();
+                swipe::on_swipe(move |swipe| {
+                    let _ = app.emit_to(MAIN_WINDOW, events::SWIPE, swipe);
+                });
             }
             Ok(())
         })

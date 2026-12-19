@@ -63,6 +63,22 @@ export function commandHeld(event: KeyboardEvent | MouseEvent, mac = isMac()): b
     return mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
 }
 
+/**
+ * Whether a press is the main button's own. On the Mac a ⌃-click is a right-click, which WebKit sends as a press of the
+ * main button with Control held, and the menu it opens takes the release, so a drag started by it would never end.
+ */
+export function mainPress(event: MouseEvent, mac = isMac()): boolean {
+    return event.button === 0 && !(mac && event.ctrlKey);
+}
+
+/**
+ * Whether a wheel event is the Mac's trackpad being pinched, which WebKit sends as the wheel turning with Control held
+ * (APP-3.3).
+ */
+export function pinched(event: WheelEvent, mac = isMac()): boolean {
+    return mac && event.ctrlKey;
+}
+
 /** Whether Alt is held alone, of Alt, Ctrl and ⌘. */
 function altHeld(event: KeyboardEvent): boolean {
     return event.altKey && !event.ctrlKey && !event.metaKey;
