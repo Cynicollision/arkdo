@@ -1,5 +1,5 @@
 <!--
-    Home, shown when no folder and no tab is open (HOME-1, M01-design.md, Home): the open buttons, the last session,
+    Home, shown when no folder and no tab is open (HOME-1): the open buttons, the last session,
     the recent folders and files, and the setting for reopening the last session at startup. ↑ and ↓ move through its
     items and Enter opens one (HOME-1.6).
 -->

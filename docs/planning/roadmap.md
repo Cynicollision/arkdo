@@ -4,17 +4,17 @@ The milestones, one line each. Each milestone ends in a release (M01 is v0.1.0),
 
 | Milestone | Release | What it adds | Status |
 |---|---|---|---|
-| [M01 Foundation](milestones/M01-foundation.md) | v0.1.0 | The repository and CI; the renderer and Mermaid; one document, live; tabs and pinning; the folder and its tree; Home, recents and sessions; fresh-eyes reviews of every area and their fixes | In progress |
-| [M02 The Mac](milestones/M02-the-mac.md) | v0.2.0 | The Mac's menus, keys and life; opening from Finder; the Mac's findings from M01's reviews; the Mac's app bundled and released, unsigned, for the owner | Planned |
+| [M01 Foundation](milestones/M01-foundation.md) | v0.1.0 | The repository and CI; the renderer and Mermaid; one document, live; tabs and pinning; the folder and its tree; Home, recents and sessions; fresh-eyes reviews of every area and their fixes | Released 2026-12-19 |
+| [M02 Mac Native](milestones/M02-mac-native.md) | v0.2.0 | The Mac's menus, keys, trackpad and life; opening from Finder; the Mac's findings from M01's reviews; the Mac's app bundled and released, unsigned, for the owner | Released 2026-12-19 |
 | [M03 Daily viewer](milestones/M03-daily-viewer.md) | v0.3.0 | Find, folder search and Quick Open; the Preferences window; the window's size, place and scales; whatever else the owner needs to read in Arkdo daily, mostly on the Mac | Planned |
 | M04 Version one | v1.0.0 | The Windows installer and file association; signing the Mac's app or not; the keyboard and screen-reader pass; About and credits; updates; a hardening pass; the public release on both platforms | Not planned yet |
 
-Each milestone being built has a file in [milestones/](milestones/), numbered in order (`M02-the-mac.md`) and named by milestone, not version. It holds the plan, the tasks and what was learned building it. The next milestone's file is written in a planning session, at the latest when the one before it closes. Until then, anything known about it is a section in [backlog.md](backlog.md).
+Each milestone being built has a file in [milestones/](milestones/), numbered in order (`M02-mac-native.md`) and named by milestone, not version. It holds the plan, the tasks and what was learned building it. The next milestone's file is written in a planning session, at the latest when the one before it closes. Until then, anything known about it is a section in [backlog.md](backlog.md).
 
 ## How a milestone file works
 
 - **The plan half is living** while the milestone is built. Tasks are ticked, and each PR adds a *Changed while doing it* note under its task. **The outcome half is written once**, when the milestone closes. After that the file is a dated record and isn't edited again.
-- **It holds the plan, not the spec.** What the app does is in [requirements/](../requirements/README.md), with each sub-requirement's status. How a part is built is in [02-architecture.md](../02-architecture.md), or in a design doc beside the milestone file (`M01-design.md`) while that part is being worked out. When it ships, what stays true is folded into `02-architecture.md` and the design doc is deleted. The milestone file says what to build in what order, why, and how it went.
+- **It holds the plan, not the spec.** What the app does is in [requirements/](../requirements/README.md), with each sub-requirement's status. How a part is built is in [02-architecture.md](../02-architecture.md), or in a design doc beside the milestone file (`M03-design.md`) while that part is being worked out. When it ships, what stays true is folded into `02-architecture.md` and the design doc is deleted. The milestone file says what to build in what order, why, and how it went.
 - **Only the current milestone has a full plan.** Later ones are a line in the table above (and a section in the backlog, once anything is known about them) until a planning session writes their file.
 
 ## Skeleton

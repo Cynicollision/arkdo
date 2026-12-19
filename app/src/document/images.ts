@@ -104,7 +104,7 @@ function candidates(srcset: string): [string, string][] {
 }
 
 /**
- * Puts a placeholder in an image's place (M01-design.md, Document): its alt text after an icon, and where the
+ * Puts a placeholder in an image's place: its alt text after an icon, and where the
  * image is from when hovered. An image alone in its paragraph (or in a link alone in one) gets a block placeholder.
  */
 function replace(image: HTMLImageElement, why: 'held' | 'missing', address: string): void {

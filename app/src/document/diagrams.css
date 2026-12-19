@@ -1,5 +1,5 @@
 /*
- * Drawn diagrams (M01-design.md, The document), in the document and in the expanded view.
+ * Drawn diagrams, in the document and in the expanded view.
  *
  * A diagram is centered, and shrinks to the document's width when it's wider, but is never enlarged: Mermaid gives
  * its SVG a width of 100% and its own width as the most (DIAG-1.5).

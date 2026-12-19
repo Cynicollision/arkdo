@@ -1,5 +1,5 @@
 <!--
-    A bar between the tabs and the document, across the document area (M01-design.md, Bars): an icon, the message,
+    A bar between the tabs and the document, across the document area: an icon, the message,
     and its buttons, the first one primary.
 -->
 <script lang="ts" module>

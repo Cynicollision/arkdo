@@ -1,5 +1,5 @@
 /*
- * How a rendered document looks: GitHub's typography and colors (VIEW-2.1, M01-design.md, The document),
+ * How a rendered document looks: GitHub's typography and colors (VIEW-2.1, 02-architecture.md, How the window looks),
  * for the HTML that `render` returns, inside an element with the class `arkdo-document`.
  *
  * The colors, fonts and sizes are the app's design tokens (`--doc-*`, `--alert-*`, `--code-*`, `--font-*`), which

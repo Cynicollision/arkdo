@@ -76,7 +76,7 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 |---|---|---|
 | APP-8.1 | Arkdo shall be supported on Windows 11, and work on Windows 10 as a convenience: fixed when found broken, not tested for each release. | Planned |
 | APP-8.2 | From M02, Arkdo shall be supported on the current and previous macOS release on Apple silicon (the bundle asks for macOS 15 or later), with the Mac's conventions (APP-3.4) and its file-open events (FILE-1.1). | Partial |
-| APP-8.3 | Linux isn't a target, but nothing in the design shall rule it out. | Planned |
+| APP-8.3 | Linux isn't a target, but nothing in the design shall rule it out. | Implemented |
 | APP-8.4 | On the Mac, closing the window shall leave Arkdo running, with its session saved. Clicking Arkdo in the Dock, opening a folder, or choosing **Open File…**, **Open Folder…** or one of **Open Recent**'s items shall bring the window back as it was, whatever **Reopen last session at startup** says. A document opened from outside shall open alone in it instead, and a window opened for a document and closed shall come back with the last session, as if Arkdo were starting (HOME-3.3, owner, 2026-12-19). While it's closed, the menu items that act on a document, a tab or the folder are greyed out. Elsewhere, closing the window quits (owner, 2026-12-18). | Implemented |
 
 ## APP-9 It's accessible
