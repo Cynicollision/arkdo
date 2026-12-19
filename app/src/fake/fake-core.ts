@@ -85,6 +85,7 @@ const noMenuState: MenuState = {
     closedTabs: false,
     canGoBack: false,
     canGoForward: false,
+    textBox: false,
 };
 let menuState: MenuState = { ...noMenuState };
 let emptyFolders = new Set<string>();

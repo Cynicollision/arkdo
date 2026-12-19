@@ -46,6 +46,7 @@
     import { scrolledDuring, watchSideways } from './lib/sideways.ts';
     import { Search } from './lib/search.svelte.ts';
     import SearchPanel from './lib/SearchPanel.svelte';
+    import QuickOpen from './lib/QuickOpen.svelte';
     import StatusBar from './lib/StatusBar.svelte';
     import { Settings } from './lib/settings.svelte.ts';
     import Sidebar from './lib/Sidebar.svelte';
@@ -119,7 +120,33 @@
         appMenu(x, y);
     }
 
+    /** Quick Open shows, over whatever the window has (SRCH-3). */
+    let quickOpen = $state(false);
+    /** The recent files it lists with no folder open (SRCH-3.4), as last read, without those that are gone. */
+    let recentFiles = $state.raw<string[]>([]);
+    /** Counts those reads, so an older one finishing late never replaces a newer one. */
+    let recentReads = 0;
+    const quickLists = $derived(quickOpen ? windowState.quickOpenLists(recentFiles) : undefined);
+
+    function showQuickOpen(): void {
+        if (quickOpen || !started || startingAgain || covered()) return;
+        quickOpen = true;
+        if (windowState.folder) return;
+        // Looking at them can take a while on a slow share, so they join the list once they're read.
+        const read = ++recentReads;
+        void getRecents()
+            .then(({ files }) => {
+                if (read !== recentReads) return;
+                recentFiles = files.filter(({ exists, unavailable }) => exists || unavailable).map(({ path }) => path);
+            })
+            .catch(() => undefined);
+    }
+
+    /** What leaves Quick Open showing: its own text's keys, and the zoom. Anything else the app does closes it. */
+    const KEEPS_QUICK_OPEN: readonly Action[] = ['quick-open', 'select-all', 'zoom-in', 'zoom-out', 'actual-size'];
+
     function run(action: Action): void {
+        if (!KEEPS_QUICK_OPEN.includes(action)) quickOpen = false;
         if (action.startsWith('width-')) void windowState.setWidth(action.slice('width-'.length) as Width);
         else if (action.startsWith('theme-')) void windowState.setTheme(action.slice('theme-'.length) as Theme);
         else if (action.startsWith('tab-list-')) {
@@ -175,6 +202,9 @@
                 return;
             case 'search-folder':
                 if (searchable && !covered()) search.ask(find.selected);
+                return;
+            case 'quick-open':
+                showQuickOpen();
                 return;
             case 'zoom-in':
                 void windowState.zoom(1);
@@ -239,9 +269,9 @@
         }
     }
 
-    /** Whether an expanded diagram, or anything else that takes over the window, covers it. */
+    /** Whether an expanded diagram, or anything else that takes over the window, covers it. Quick Open doesn't. */
     function covered(): boolean {
-        return document.querySelector('[aria-modal="true"]') !== null;
+        return document.querySelector('[aria-modal="true"]:not(.quick-open)') !== null;
     }
 
     /** Whether there's a document on screen to find in. */
@@ -672,11 +702,14 @@
                     .catch(() => undefined);
             }),
             // Closed on the Mac, the window is only hidden (APP-8.4), so it goes on as it was.
-            onWindowClosed(() => void windowState.saveSession()),
+            onWindowClosed(() => {
+                quickOpen = false;
+                void windowState.saveSession();
+            }),
             // Swiping the Mac's trackpad is Back and Forward (APP-3.3), unless it scrolled something sideways, or an
             // expanded diagram covers the window.
             onSwipe(({ by, duration }) => {
-                if (!covered() && !scrolledDuring(duration)) void windowState.goBy(by);
+                if (!covered() && !quickOpen && !scrolledDuring(duration)) void windowState.goBy(by);
             }),
         ])
             .then(async (unlisten) => {
@@ -714,6 +747,7 @@
         closedTabs: windowState.closed.length > 0,
         canGoBack: windowState.canGoBack,
         canGoForward: windowState.canGoForward,
+        textBox: quickOpen || search.open,
     });
     $effect(() => {
         void setMenuState(menuState).catch(() => undefined);
@@ -895,6 +929,18 @@
                     />
                 {/if}
             </div>
+        {/if}
+        {#if quickLists}
+            <QuickOpen
+                recent={quickLists.recent}
+                all={quickLists.all}
+                isOpen={(path) => windowState.tabOf(path) !== undefined}
+                onopen={(path) => {
+                    quickOpen = false;
+                    void windowState.openListed(path);
+                }}
+                onclose={() => (quickOpen = false)}
+            />
         {/if}
     </div>
     {#snippet failed(error)}

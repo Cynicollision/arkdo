@@ -57,7 +57,17 @@
      */
     function keydown(event: KeyboardEvent): void {
         if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-        if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !home) return;
+        // While a word is being composed, the arrows choose among its spellings.
+        if (
+            event.isComposing ||
+            event.defaultPrevented ||
+            event.altKey ||
+            event.ctrlKey ||
+            event.metaKey ||
+            event.shiftKey ||
+            !home
+        )
+            return;
         const items = [...home.querySelectorAll<HTMLElement>('[data-home-item]')];
         const at = items.indexOf(document.activeElement as HTMLElement);
         const next =

@@ -42,9 +42,10 @@ import {
 } from './core.ts';
 import { Folder } from './folder.svelte.ts';
 import { targetsOf, type SearchScope, type SearchTargets } from './search.svelte.ts';
+import { candidate, type Candidate } from './quick-open.ts';
 import { Settings } from './settings.svelte.ts';
 import { namesOf, pathKey, withoutTrailing } from './tabs.ts';
-import type { TreeRow } from './tree.ts';
+import { documentsOf, type TreeRow } from './tree.ts';
 
 /** A file over this many bytes is shown as plain text until the reader asks for it rendered (VIEW-7.4). */
 export const RENDER_LIMIT = 1024 * 1024;
@@ -295,6 +296,9 @@ interface Visit {
 /** How many things shown the history keeps (TAB-5.4). */
 export const HISTORY = 100;
 
+/** How many documents shown lately Quick Open lists, besides the open ones (SRCH-3.2). */
+export const SHOWN_LATELY = 20;
+
 /** How a folder opens: asking first (the default), without asking to replace the one open, or brought back. */
 export interface FolderOpening {
     /**
@@ -396,6 +400,12 @@ export class WindowState {
     /** The visit shown, in the history. */
     #at = $state(-1);
 
+    /**
+     * The documents the window showed, the latest first and each once, for Quick Open (SRCH-3.2). Like the history, it
+     * isn't saved, and a folder's documents leave it with the folder.
+     */
+    #shownLately = $state.raw<string[]>([]);
+
     /** Whether **Back** has somewhere to go (TAB-5.3). */
     canGoBack = $derived(this.#at > 0);
     /** Whether **Forward** has somewhere to go (TAB-5.3). */
@@ -491,6 +501,7 @@ export class WindowState {
         this.closed = [];
         this.#history = [];
         this.#at = -1;
+        this.#shownLately = [];
         this.notice = undefined;
         // What it had was kept for Reload Window as it emptied. The last session has it.
         sessionStorage.removeItem(ALONE);
@@ -625,6 +636,7 @@ export class WindowState {
         );
         this.closed = this.closed.filter((record) => !inside(record.path));
         this.#forgetVisits(inside);
+        this.#shownLately = this.#shownLately.filter((path) => !inside(path));
     }
 
     /**
@@ -698,6 +710,38 @@ export class WindowState {
         };
         const found = folder.found().map((document): [string, object] => [document.path, tokenOf(document)]);
         return targetsOf(folder, found, folder.scan.state !== 'scanning');
+    }
+
+    /**
+     * What Quick Open lists (SRCH-3). `recent` is before anything is typed: the documents shown lately, the other open
+     * ones, and with no folder open the recent files, without the one being read. `all` is what typing looks in: those,
+     * the one being read, and the folder's documents.
+     */
+    quickOpenLists(recentFiles: readonly string[]): { recent: Candidate[]; all: Candidate[] } {
+        const tabs = this.tabs.map((tab) => tab.document.path);
+        const paths = [...this.#shownLately, ...tabs, ...(this.folder ? [] : recentFiles)];
+        const keys = paths.map((path) => pathKey(path));
+        const reading = this.document && pathKey(this.document.path);
+        const listed = paths
+            .map((path, at) => ({ key: keys[at], path }))
+            .filter(({ key }, at) => keys.indexOf(key ?? '') === at)
+            .map(({ key, path }) => ({ key, document: candidate(path, this.relativePath(path)) }));
+        const tree = this.folder?.gone ? undefined : this.folder;
+        const inTree = tree ? documentsOf(tree.tree) : [];
+        return {
+            recent: listed.filter(({ key }) => key !== reading).map(({ document }) => document),
+            all: [
+                ...listed.map(({ document }) => document).filter(({ path }) => !tree?.has(path)),
+                ...inTree.map(({ path, relative }) => candidate(path, relative)),
+            ],
+        };
+    }
+
+    /** Opens a document chosen in Quick Open, or switches to its tab. One that's gone says so, as a link to it does. */
+    async openListed(path: string): Promise<void> {
+        const tab = this.tabOf(path);
+        if (tab) this.activate(tab);
+        else await this.follow({ kind: 'local', path, heading: undefined });
     }
 
     /** The tab that has this file open, if one does (FILE-1.4). */
@@ -791,6 +835,9 @@ export class WindowState {
     /** Shows a tab, without noting the place left, which the caller has done. */
     #show(tab: Tab): void {
         this.active = tab;
+        const key = pathKey(tab.document.path);
+        const others = this.#shownLately.filter((path) => pathKey(path) !== key);
+        this.#shownLately = [tab.document.path, ...others].slice(0, SHOWN_LATELY);
         this.hoveredLink = undefined;
         // A tab whose last read failed tries again each time it's shown, as when its share was offline (HOME-3.2).
         if (tab.stale || tab.document.readError !== undefined) {

@@ -29,7 +29,7 @@ test('other keys and modifiers are no shortcut', () => {
     expect(shortcutFor(press('o'), false)).toBeUndefined();
     expect(shortcutFor(press('o', { shiftKey: true }), false)).toBeUndefined();
     expect(shortcutFor(press('o', { ctrlKey: true, altKey: true }), false)).toBeUndefined();
-    expect(shortcutFor(press('p', { ctrlKey: true }), false)).toBeUndefined();
+    expect(shortcutFor(press('j', { ctrlKey: true }), false)).toBeUndefined();
 });
 
 test('VIEW-6.3 Ctrl+= and Ctrl++ zoom in, Ctrl+− zooms out and Ctrl+0 is Actual Size', () => {
@@ -112,6 +112,12 @@ test('SRCH-1.3 Ctrl+F finds and F3 goes on, and ⌘F, ⌘G and F3 do on the Mac'
     expect(shortcutFor(press('g', { metaKey: true }), true)).toBe('find-next');
     expect(shortcutFor(press('G', { metaKey: true, shiftKey: true }), true)).toBe('find-previous');
     expect(shortcutFor(press('g', { ctrlKey: true }), false)).toBeUndefined();
+});
+
+test('SRCH-3.1 Ctrl+P is Quick Open…, and ⌘P on the Mac', () => {
+    expect(shortcutFor(press('p', { ctrlKey: true }), false)).toBe('quick-open');
+    expect(shortcutFor(press('p', { metaKey: true }), true)).toBe('quick-open');
+    expect(shortcutFor(press('p', { ctrlKey: true }), true)).toBeUndefined();
 });
 
 test('SRCH-1.4 the toggles are Alt+C and Alt+W, and ⌥⌘C and ⌥⌘W on the Mac, where ⌥ changes the letter', () => {

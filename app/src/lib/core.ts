@@ -416,6 +416,7 @@ export type MenuItem =
     | 'find-next'
     | 'find-previous'
     | 'search-folder'
+    | 'quick-open'
     | 'tab-close'
     | 'tab-close-others'
     | 'tab-close-right'
@@ -477,6 +478,8 @@ export interface MenuState {
     canGoBack: boolean;
     /** **Forward** has somewhere to go (TAB-5.3). */
     canGoForward: boolean;
+    /** Quick Open or the search panel shows, so the Mac's **Select All** has its box's text to select. */
+    textBox: boolean;
 }
 
 /** Greys out the menu bar's items that can't apply. */

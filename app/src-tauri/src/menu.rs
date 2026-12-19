@@ -6,7 +6,7 @@
 //!
 //! On the Mac, **File**, **View** and **Go** are the system's menu bar, with the app menu, **Edit** for the clipboard's
 //! keys and Find, and **Window**, and **Exit** is the app menu's **Quit Arkdo** (APP-3.4). Elsewhere the
-//! window has no menu bar: their items, **Find…** and **Search Folder…** are one menu, in groups split by lines, that the window's ☰ button opens
+//! window has no menu bar: their items, **Find…**, **Search Folder…** and **Quick Open…** are one menu, in groups split by lines, that the window's ☰ button opens
 //! ([`ContextMenu::AppMenu`]), which saves the menu bar's row and keeps the system's title bar (APP-3.5).
 //!
 //! The menus show the settings they change: **Width** and **Theme** check the one chosen, **Show Sidebar** is
@@ -45,6 +45,7 @@ pub const FIND: &str = "find";
 pub const FIND_NEXT: &str = "find-next";
 pub const FIND_PREVIOUS: &str = "find-previous";
 pub const SEARCH_FOLDER: &str = "search-folder";
+pub const QUICK_OPEN: &str = "quick-open";
 pub const BACK: &str = "back";
 pub const FORWARD: &str = "forward";
 pub const TAB_CLOSE: &str = "tab-close";
@@ -154,6 +155,7 @@ pub struct Menus<R: Runtime> {
     find_next: MenuItem<R>,
     find_previous: MenuItem<R>,
     search_folder: MenuItem<R>,
+    quick_open: MenuItem<R>,
     back: MenuItem<R>,
     forward: MenuItem<R>,
     next_tab: MenuItem<R>,
@@ -222,6 +224,8 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
 
     let search_folder = MenuItem::with_id(app, SEARCH_FOLDER, "Se&arch Folder…", false, Some("CmdOrCtrl+Shift+F"))?;
 
+    let quick_open = MenuItem::with_id(app, QUICK_OPEN, "&Quick Open…", true, Some("CmdOrCtrl+P"))?;
+
     let back = MenuItem::with_id(app, BACK, "Bac&k", false, Some(BACK_KEYS.0))?;
     let forward = MenuItem::with_id(app, FORWARD, "Forwa&rd", false, Some(BACK_KEYS.1))?;
     let next_tab = MenuItem::with_id(app, NEXT_TAB, "&Next Tab", false, Some(TAB_KEYS.0))?;
@@ -240,7 +244,6 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
         &[&width, &theme],
         &[&show_sidebar, &expand_all, &collapse_all],
     ];
-    let go: [&[&dyn IsMenuItem<R>]; 3] = [&[&back, &forward], &[&next_tab, &previous_tab], &[&reopen_tab]];
     let app_menu = if cfg!(target_os = "macos") {
         // The Mac's menu bar: the app menu, File, Edit, View, Go and Window (APP-3.4). The app menu has the system's
         // own items and the app's Quit, which saves the session first as Exit does; File has no Exit.
@@ -266,6 +269,12 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
         ];
         let edit = Submenu::with_items(app, "Edit", true, &with_lines(app, &edit)?.items())?;
         let view = Submenu::with_items(app, "&View", true, &with_lines(app, &view)?.items())?;
+        let go: [&[&dyn IsMenuItem<R>]; 4] = [
+            &[&back, &forward],
+            &[&quick_open],
+            &[&next_tab, &previous_tab],
+            &[&reopen_tab],
+        ];
         let go = Submenu::with_items(app, "&Go", true, &with_lines(app, &go)?.items())?;
         // The system lists the windows in the Window menu, after its own items.
         let minimize = PredefinedMenuItem::minimize(app, None)?;
@@ -279,9 +288,10 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
         app.set_menu(bar.clone())?;
         bar
     } else {
-        // The ☰ button's menu: File's items first, with Find after the ones that open something, then View's and Go's,
-        // with Exit last.
-        let find: [&[&dyn IsMenuItem<R>]; 1] = [&[&find, &search_folder]];
+        // The ☰ button's menu: File's items first, with Find and Quick Open after the ones that open something, then
+        // View's and Go's, with Exit last.
+        let find: [&[&dyn IsMenuItem<R>]; 1] = [&[&find, &search_folder, &quick_open]];
+        let go: [&[&dyn IsMenuItem<R>]; 3] = [&[&back, &forward], &[&next_tab, &previous_tab], &[&reopen_tab]];
         let groups = [&file[..1], &find[..], &file[1..3], &view[..], &go[..], &file[3..]].concat();
         Menu::with_items(app, &with_lines(app, &groups)?.items())?
     };
@@ -295,6 +305,7 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
         find_next,
         find_previous,
         search_folder,
+        quick_open,
         back,
         forward,
         next_tab,
@@ -448,6 +459,8 @@ pub struct MenuState {
     pub can_go_back: bool,
     /// **Forward** has somewhere to go (TAB-5.3).
     pub can_go_forward: bool,
+    /// Quick Open or the search panel shows, whose box's text the Mac's **Select All** selects with no document open.
+    pub text_box: bool,
 }
 
 impl WindowMenus {
@@ -480,7 +493,9 @@ fn change_window_menus<R: Runtime>(app: &AppHandle<R>, change: impl FnOnce(&mut 
         (window.shown(), window.open)
     };
     let _ = menus.close_window.set_enabled(open);
-    let _ = menus.select_all.set_enabled(state.document_open);
+    // Home has it too, so only the window being closed greys it out.
+    let _ = menus.quick_open.set_enabled(open);
+    let _ = menus.select_all.set_enabled(state.document_open || state.text_box);
     for item in [&menus.find, &menus.find_next, &menus.find_previous] {
         let _ = item.set_enabled(state.document_open);
     }
@@ -776,6 +791,7 @@ mod tests {
             closed_tabs: true,
             can_go_back: true,
             can_go_forward: true,
+            text_box: true,
         };
         assert_eq!(WindowMenus { state, open: true }.shown(), state);
         assert_eq!(WindowMenus { state, open: false }.shown(), MenuState::default());
