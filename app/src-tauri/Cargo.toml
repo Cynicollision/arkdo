@@ -42,3 +42,7 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["blo
 tempfile = "3.27.0"
 # Its mock runtime runs the core's commands in tests as the window calls them.
 tauri = { version = "2.13.0", features = ["protocol-asset", "test"] }
+
+# To rename a folder in tests as File Explorer does.
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Shell"] }

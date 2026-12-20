@@ -380,6 +380,113 @@ fn file_6_1_file_6_3_a_watched_document_reports_its_saves_and_its_deletion_until
     assert!(!core.told_of_a_save(&document, Duration::from_secs(1)));
 }
 
+/// Renames a folder as a program does.
+fn rename(from: &Path, to: &Path) {
+    fs::rename(from, to).unwrap_or_else(|error| panic!("{} can't be renamed: {error}", from.display()));
+}
+
+/// Renames a folder as File Explorer does, through the shell.
+#[cfg(windows)]
+fn rename_in_the_shell(from: &Path, to: &Path) {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::UI::Shell::{
+        FO_RENAME, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, SHFILEOPSTRUCTW, SHFileOperationW,
+    };
+    // Each is a list of paths, ended by an empty one.
+    let list = |path: &Path| -> Vec<u16> { path.as_os_str().encode_wide().chain([0, 0]).collect() };
+    let (old, new) = (list(from), list(to));
+    let mut operation = SHFILEOPSTRUCTW {
+        wFunc: FO_RENAME,
+        pFrom: old.as_ptr(),
+        pTo: new.as_ptr(),
+        fFlags: (FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT) as u16,
+        ..Default::default()
+    };
+    // SAFETY: the operation and the lists it points at live until the call returns.
+    let result = unsafe { SHFileOperationW(&mut operation) };
+    assert_eq!(result, 0, "{} can't be renamed in the shell", from.display());
+    assert_eq!(operation.fAnyOperationsAborted, 0, "the shell gave up the rename");
+}
+
+/// With `docs` open as a folder, its document open, or both, renames the folder two levels above `docs` and puts it
+/// back, twice, since the first changes end what let the rename through. Each time, what's open is reported gone and
+/// then back, and a save after it shows.
+fn a_folder_above_can_be_renamed(document_open: bool, folder_open: bool, rename: fn(&Path, &Path)) {
+    /// Waits for a report that what's open is there, or isn't.
+    fn told(reports: &mpsc::Receiver<Value>, exists: bool) {
+        while let Ok(report) = reports.recv_timeout(LIMIT) {
+            if report["exists"] == exists {
+                return;
+            }
+        }
+        panic!("not told that it {}", if exists { "came back" } else { "went" });
+    }
+    let core = Core::new(Vec::new());
+    let docs = core.folder("above/middle/docs", &["a.md"]);
+    let document = docs.join("a.md");
+    let (above, moved) = (core.dir.path().join("above"), core.dir.path().join("moved"));
+    if document_open {
+        core.ok::<()>("watch_document", json!({ "path": document }));
+    }
+    if folder_open {
+        core.open_folder(&docs, 1);
+    }
+    for _ in 0..2 {
+        rename(&above, &moved);
+        if document_open {
+            told(&core.documents, false);
+        }
+        if folder_open {
+            told(&core.changes, false);
+        }
+        rename(&moved, &above);
+        if document_open {
+            told(&core.documents, true);
+            while core.documents.recv_timeout(Duration::from_millis(500)).is_ok() {}
+            assert!(core.told_of_a_save(&document, LIMIT), "the document's save shows");
+        }
+        if folder_open {
+            told(&core.changes, true);
+            while core.changes.recv_timeout(Duration::from_millis(500)).is_ok() {}
+            assert_eq!(core.openings_told_of_a_change(&docs, Duration::from_secs(2)), [1]);
+            fs::remove_file(docs.join("new.md")).expect("delete");
+        }
+    }
+}
+
+#[test]
+fn file_6_7_a_folder_above_an_open_document_can_be_renamed() {
+    a_folder_above_can_be_renamed(true, false, rename);
+}
+
+#[test]
+fn file_6_7_a_folder_above_the_open_folder_can_be_renamed() {
+    a_folder_above_can_be_renamed(false, true, rename);
+}
+
+#[test]
+fn file_6_7_a_folder_above_an_open_document_in_the_open_folder_can_be_renamed() {
+    a_folder_above_can_be_renamed(true, true, rename);
+}
+
+#[cfg(windows)]
+#[test]
+fn file_6_7_a_folder_above_an_open_document_can_be_renamed_in_the_shell() {
+    a_folder_above_can_be_renamed(true, false, rename_in_the_shell);
+}
+
+#[cfg(windows)]
+#[test]
+fn file_6_7_a_folder_above_the_open_folder_can_be_renamed_in_the_shell() {
+    a_folder_above_can_be_renamed(false, true, rename_in_the_shell);
+}
+
+#[cfg(windows)]
+#[test]
+fn file_6_7_a_folder_above_an_open_document_in_the_open_folder_can_be_renamed_in_the_shell() {
+    a_folder_above_can_be_renamed(true, true, rename_in_the_shell);
+}
+
 #[test]
 fn view_3_6_images_are_let_through_the_asset_protocol_one_image_file_at_a_time() {
     use tauri::Manager;
