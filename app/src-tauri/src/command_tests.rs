@@ -463,9 +463,24 @@ fn a_folder_above_can_be_renamed(
             assert!(core.told_of_a_save(&document, LIMIT), "the document's save shows");
         }
         if folder_open {
-            told(&core.changes, true);
+            // Windows' watcher stopped for the rename, and asks for a new walk once it's watching again. The Mac's never
+            // stops.
+            let (mut back, mut watching) = (false, !cfg!(windows));
+            while !back || !watching {
+                let report = core.changes.recv_timeout(LIMIT).expect("told that it came back");
+                back |= report["exists"] == true;
+                watching |= report["rescan"] == true;
+            }
             while core.changes.recv_timeout(Duration::from_millis(500)).is_ok() {}
-            assert_eq!(core.openings_told_of_a_change(&docs, Duration::from_secs(2)), [1]);
+            let new = docs.join("new.md");
+            fs::write(&new, "# New").expect("write");
+            loop {
+                let report = core.changes.recv_timeout(LIMIT).expect("the new document shows");
+                let added = report["added"].as_array().expect("a list");
+                if added.iter().any(|found| found["path"] == json!(new)) {
+                    break;
+                }
+            }
             fs::remove_file(docs.join("new.md")).expect("delete");
         }
     }
@@ -504,17 +519,33 @@ fn file_6_7_a_folder_above_an_open_document_in_the_open_folder_can_be_renamed_in
     a_folder_above_can_be_renamed(true, true, rename_in_the_shell);
 }
 
-/// No other test depends on the folder the tests run in, which this one changes.
+/// The folder a program was started in is the whole program's, and so is that of the programs it starts, as other
+/// tests do. So this test runs itself again, alone, in a program started in the folder to be renamed.
 #[cfg(windows)]
 #[test]
 fn file_6_7_the_folder_arkdo_was_started_in_can_be_renamed() {
+    const STARTED_IN: &str = "ARKDO_TEST_STARTED_IN";
+    if let Some(dir) = std::env::var_os(STARTED_IN).map(PathBuf::from) {
+        let (above, moved) = (dir.join("above"), dir.join("moved"));
+        assert!(rename(&above, &moved).is_err(), "Windows holds the working folder");
+        crate::leave_working_folder();
+        rename(&above, &moved).expect("renamed");
+        return;
+    }
     let dir = tempfile::tempdir().expect("dir");
-    let (above, moved) = (dir.path().join("above"), dir.path().join("moved"));
-    fs::create_dir_all(above.join("docs")).expect("folder");
-    std::env::set_current_dir(above.join("docs")).expect("started there");
-    assert!(rename(&above, &moved).is_err(), "Windows holds the working folder");
-    crate::leave_working_folder();
-    rename(&above, &moved).expect("renamed");
+    let docs = dir.path().join("above").join("docs");
+    fs::create_dir_all(&docs).expect("folder");
+    let run = std::process::Command::new(std::env::current_exe().expect("the tests' program"))
+        .args([
+            "--exact",
+            "command_tests::file_6_7_the_folder_arkdo_was_started_in_can_be_renamed",
+        ])
+        .env(STARTED_IN, dir.path())
+        .current_dir(&docs)
+        .output()
+        .expect("the test runs again");
+    assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stdout));
+    assert!(dir.path().join("moved").exists(), "it was renamed");
 }
 
 #[test]
