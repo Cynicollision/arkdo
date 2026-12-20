@@ -448,7 +448,7 @@ fn a_folder_above_can_be_renamed(
     if folder_open {
         core.open_folder(&docs, 1);
     }
-    for _ in 0..2 {
+    for _ in 0..15 {
         rename(&above, &moved);
         if document_open {
             told(&core.documents, false);
@@ -779,7 +779,7 @@ fn app_8_4_a_closed_window_saves_its_session_and_comes_back_on_the_mac() {
             .closed
     };
     // Each time it's closed, not only the first, and without starting to quit.
-    for _ in 0..2 {
+    for _ in 0..15 {
         crate::hide_main_window(app);
         assert!(closed());
         saves.recv_timeout(LIMIT).expect("the window is asked to save");
