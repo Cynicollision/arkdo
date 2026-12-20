@@ -17,7 +17,7 @@ An item is one bullet: a bold title, what's wrong or wanted, and where (file and
 
 ## Inbox
 
-Nothing here now.
+- **Nothing on a tab says its document is outside the open folder.** Only the tooltip, the title and the status bar tell. One way: show its parent folder on the tab, as tabs with the same name do (TAB-1.2, `tabLabels` in `tabs.ts`). (owner, trying Windows, 2026-12-20)
 
 ---
 

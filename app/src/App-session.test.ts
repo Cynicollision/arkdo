@@ -75,11 +75,27 @@ test('HOME-3.2 TAB-2.6 TREE-1.6 starting with nothing to open brings back the la
     expect(fakeFolderQuestions()).toEqual([]);
 });
 
-test('HOME-3.2 tabs whose files are gone are left out, with a note saying how many', async () => {
-    const session = { ...last, tabs: [...last.tabs, { path: 'C:\\gone.md', pinned: false }] };
-    const screen = await started({ session });
-    await expect.element(screen.getByText('1 tab was left out, since its file no longer exists.')).toBeVisible();
+test('HOME-3.2 HOME-3.4 tabs whose files are gone are left out without a word, and forgotten', async () => {
+    const session = { ...last, tabs: [...last.tabs, { path: `${repo}\\gone.md`, pinned: false }] };
+    const screen = await started({ session, folderSessions: { [repo]: session } });
+    await expect.element(screen.getByRole('heading', { name: 'Readme' })).toBeVisible();
     expect(tabNames()).toEqual(['guide.md', 'README.md', 'loose.md']);
+    expect(document.body.textContent).not.toContain('no longer exist');
+    // With nothing else changed in the window.
+    await expect.poll(() => fakeSession().session?.tabs.length, { timeout: 3000 }).toBe(3);
+    expect(fakeFolderSession(repo)?.tabs.map(({ path }) => path)).toEqual([
+        `${repo}\\docs\\guide.md`,
+        `${repo}\\README.md`,
+    ]);
+});
+
+test('HOME-3.2 a session with nothing left to bring back says so', async () => {
+    const session = { folder: null, tabs: [{ path: 'C:\\gone.md', pinned: false }], active: 0, expanded: [] };
+    const screen = await started({ session });
+    await expect.element(screen.getByText("The last session's files no longer exist.")).toBeVisible();
+    await expect.element(screen.getByRole('button', { name: 'Open File…' })).toBeVisible();
+    // It ended empty, so the next start doesn't try it again.
+    await expect.poll(() => fakeSession().endedEmpty, { timeout: 3000 }).toBe(true);
 });
 
 test('HOME-3.2 PREF-2.1 with Reopen last session at startup off, the last session stays put', async () => {

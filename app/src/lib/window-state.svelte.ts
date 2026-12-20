@@ -313,13 +313,6 @@ export interface FolderOpening {
     expanded?: string[];
 }
 
-/** The notice for a session's tabs left out because their files are gone (HOME-3.2). */
-function leftOut(missing: number): string {
-    return missing === 1
-        ? '1 tab was left out, since its file no longer exists.'
-        : `${missing} tabs were left out, since their files no longer exist.`;
-}
-
 /** The notice for a path whose drive or share can't be reached now (HOME-3.2). */
 function unreachable(path: string): string {
     return `Can't be reached right now: ${path}`;
@@ -543,10 +536,7 @@ export class WindowState {
             // A folder brought back stays open even if it can't be read now, as when its share is offline, so it isn't
             // forgotten, and Rescan tries again (HOME-3.2).
             const walking = this.#walk(folder, how !== 'restore');
-            if (own) {
-                const missing = await this.#restoreTabs(own.tabs, own.active, () => this.folder === folder);
-                if (missing > 0) this.notice = leftOut(missing);
-            }
+            if (own) await this.#restoreTabs(own.tabs, own.active, () => this.folder === folder);
             await walking;
         } finally {
             // One that couldn't be read didn't open, so a window opened for a document is still that.
@@ -1105,8 +1095,8 @@ export class WindowState {
     #arriving = 0;
 
     /**
-     * Takes the session as it is now as saved, so a window that starts and is left as it is saves nothing, and an
-     * empty one never marks the last session as emptied (HOME-3.2).
+     * Takes the session as it is now as saved, so a window that starts with nothing brought back and is left as it is
+     * saves nothing, and never marks the last session as emptied (HOME-3.2).
      */
     markSessionSaved(): void {
         this.#saved = JSON.stringify([this.session(), this.folderSession()]);
@@ -1151,7 +1141,8 @@ export class WindowState {
 
     /**
      * Brings back a session (HOME-3.2): its folder, without asking, and its tabs. Tabs whose files no longer exist are
-     * left out, with a notice saying how many. Those on a drive or share that can't be reached now are kept.
+     * left out, and forgotten at the next save. Those on a drive or share that can't be reached now are kept. A notice
+     * says when the folder is gone, or when nothing was left to bring back.
      */
     async restore(session: Session): Promise<void> {
         // Not saved until it's all back, since it would be saved half there.
@@ -1171,34 +1162,27 @@ export class WindowState {
             session.folder === null || folderGone
                 ? undefined
                 : this.openFolder(session.folder, { how: 'restore', expanded: session.expanded });
-        const [missing] = await Promise.all([this.#restoreTabs(session.tabs, session.active), opening]);
-        const notes = [
-            ...(folderGone && session.folder !== null ? [`The folder ${session.folder} no longer exists.`] : []),
-            ...(missing > 0 ? [leftOut(missing)] : []),
-        ];
-        if (notes.length > 0) this.notice = notes.join(' ');
+        await Promise.all([this.#restoreTabs(session.tabs, session.active), opening]);
+        if (folderGone) this.notice = `The folder ${session.folder} no longer exists.`;
+        else if (!this.folder && this.tabs.length === 0) this.notice = "The last session's files no longer exist.";
     }
 
     /**
      * Opens a session's tabs after the tabs open, pinned ones at the end of the pinned row, with their places. The one
      * that was active becomes active, or else the first. Only it is read now, and the others when they're shown
      * (VIEW-5.4). Files open already, or no longer there, are left out. Files on a drive or share that can't be reached
-     * now open, and are watched once they can be read. Resolves to how many weren't there. Nothing opens if `still`
-     * says, once the files are looked at, that they're no longer wanted.
+     * now open, and are watched once they can be read, and so do any that couldn't be looked at, since what's left out
+     * is forgotten. Nothing opens if `still` says, once the files are looked at, that they're no longer wanted.
      */
-    async #restoreTabs(saved: SavedTab[], active: number | null, still = () => true): Promise<number> {
-        if (saved.length === 0) return 0;
+    async #restoreTabs(saved: SavedTab[], active: number | null, still = () => true): Promise<void> {
+        if (saved.length === 0) return;
         const inspected = await inspectPaths(saved.map(({ path }) => path)).catch(() => []);
-        if (!still()) return 0;
-        const documents = inspected
-            .filter(({ kind }) => kind === 'document' || kind === 'unavailable')
-            .map(({ path }) => path);
-        const unavailable = inspected.filter(({ kind }) => kind === 'unavailable').map(({ path }) => path);
-        const missing = saved.filter(({ path }) => !documents.includes(path)).length;
+        if (!still()) return;
         const restored: Tab[] = [];
         let activeTab: Tab | undefined;
         saved.forEach((savedTab, index) => {
-            if (!documents.includes(savedTab.path)) return;
+            const kind = inspected.find(({ path }) => path === savedTab.path)?.kind ?? 'unavailable';
+            if (kind !== 'document' && kind !== 'unavailable') return;
             const existing = this.tabOf(savedTab.path);
             if (existing) {
                 if (index === active) activeTab = existing;
@@ -1207,7 +1191,7 @@ export class WindowState {
             const tab = new Tab(new OpenDocument(savedTab.path, this.settings), savedTab.pinned);
             if (isPlace(savedTab.place)) tab.place = savedTab.place;
             tab.stale = true;
-            tab.unwatched = unavailable.includes(savedTab.path);
+            tab.unwatched = kind === 'unavailable';
             this.#insert(tab, tab.pinned ? this.pinnedTabs.length : this.tabs.length);
             restored.push(tab);
             if (index === active) activeTab = tab;
@@ -1216,7 +1200,6 @@ export class WindowState {
         // Showing a stale tab reads it, so only the one shown is read now.
         if (shown) this.activate(shown);
         await Promise.all(restored.filter((tab) => !tab.unwatched).map((tab) => this.#watched(tab)));
-        return missing;
     }
 
     /**

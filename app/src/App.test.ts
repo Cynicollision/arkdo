@@ -251,6 +251,26 @@ test('APP-3.3 pinching the Mac’s trackpad zooms the document, a step at most f
     await expect.element(screen.getByRole('button', { name: '120%' })).toBeVisible();
 });
 
+test('APP-3.3 on Windows, pinching the touchpad zooms as on the Mac, and Ctrl + scrolling takes a notch a step', async () => {
+    vi.spyOn(Navigator.prototype, 'platform', 'get').mockReturnValue('Win32');
+    const screen = await opened();
+    const turn = (deltaY: number) => {
+        const event = new WheelEvent('wheel', { deltaY, ctrlKey: true, bubbles: true, cancelable: true });
+        document.querySelector('article')?.dispatchEvent(event);
+        return event;
+    };
+    expect(turn(-6).defaultPrevented).toBe(true);
+    turn(-6);
+    await expect.element(screen.getByRole('button', { name: '110%' })).toBeVisible();
+    // With the key itself down, it's the wheel, so these two are far from a step.
+    press('Control', { ctrlKey: true });
+    turn(-6);
+    turn(-6);
+    document.body.dispatchEvent(new KeyboardEvent('keyup', { key: 'Control', bubbles: true }));
+    turn(-10);
+    await expect.element(screen.getByRole('button', { name: '120%' })).toBeVisible();
+});
+
 test('VIEW-6.3 the zoom is the one stored, so it’s the same after a restart', async () => {
     const screen = await start({ files: { [path]: '# Notes' }, startupPaths: [path], settings: { zoom: 130 } });
     await expect.element(screen.getByRole('button', { name: '130%' })).toBeVisible();

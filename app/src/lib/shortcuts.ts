@@ -85,12 +85,33 @@ export function mainPress(event: MouseEvent, mac = isMac()): boolean {
     return event.button === 0 && !(mac && event.ctrlKey);
 }
 
+/** Whether the Control key itself is down, as the key presses tell ({@link followControl}). */
+let controlDown = false;
+
+/** Follows the Control key, so {@link pinched} can tell a pinch from the wheel turned with it held. Returns a stop. */
+export function followControl(): () => void {
+    const key = (event: KeyboardEvent) => (controlDown = event.ctrlKey);
+    // Let go of while another window has the keyboard, its release isn't heard.
+    const blur = () => (controlDown = false);
+    // As they're captured, so nothing that stops a key press hides it.
+    window.addEventListener('keydown', key, true);
+    window.addEventListener('keyup', key, true);
+    window.addEventListener('blur', blur);
+    return () => {
+        controlDown = false;
+        window.removeEventListener('keydown', key, true);
+        window.removeEventListener('keyup', key, true);
+        window.removeEventListener('blur', blur);
+    };
+}
+
 /**
- * Whether a wheel event is the Mac's trackpad being pinched, which WebKit sends as the wheel turning with Control held
- * (APP-3.3).
+ * Whether a wheel event is a trackpad being pinched (APP-3.3), which the webviews send as the wheel turning with
+ * Control held. On the Mac, where ⌘ + wheel zooms, any such event is taken as one. On Windows it's one only while the
+ * Control key is up, since Ctrl + wheel zooms there, in larger amounts.
  */
 export function pinched(event: WheelEvent, mac = isMac()): boolean {
-    return mac && event.ctrlKey;
+    return event.ctrlKey && (mac || !controlDown);
 }
 
 /** Whether Alt is held alone, of Alt, Ctrl and ⌘. */

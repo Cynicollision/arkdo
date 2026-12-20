@@ -44,7 +44,7 @@
         type Width,
     } from './lib/core.ts';
     import { appMenuAnchor, shownMenuButton } from './lib/MenuButton.svelte';
-    import { commandHeld, isMac, pinched, shortcutFor, type Action } from './lib/shortcuts.ts';
+    import { commandHeld, followControl, isMac, pinched, shortcutFor, type Action } from './lib/shortcuts.ts';
     import { scrolledDuring, watchSideways } from './lib/sideways.ts';
     import { Search } from './lib/search.svelte.ts';
     import SearchPanel from './lib/SearchPanel.svelte';
@@ -460,8 +460,8 @@
 
     /**
      * Ctrl + mouse wheel zooms the document (APP-3.3), a step for each notch, and never the whole window. A touchpad
-     * scrolls in smaller amounts, which add up to a step. Pinching the Mac's trackpad zooms too, its amounts being
-     * about the percentage pinched, so a step takes {@link PINCH}.
+     * scrolls in smaller amounts, which add up to a step. Pinching the trackpad zooms too, its amounts being about
+     * the percentage pinched, so a step takes {@link PINCH}.
      */
     const NOTCH = 100;
     const PINCH = 10;
@@ -588,10 +588,12 @@
         if (reload && (await windowState.restoreAlone())) return;
         windowState.alone = await windowState.opensAlone(paths);
         if (!windowState.alone && last.session && !last.endedEmpty && (reload || windowState.settings.reopenSession)) {
+            // What came back is saved again, so what's gone is forgotten.
             await windowState.restore(last.session);
+        } else {
+            // A window left as it started saves nothing, so starting empty never counts as emptying it (HOME-3.2).
+            windowState.markSessionSaved();
         }
-        // A window left as it started saves nothing, so starting empty never counts as emptying it (HOME-3.2).
-        windowState.markSessionSaved();
         await windowState.open(paths, 'replace');
         // Kept for Reload Window at once, since the last session isn't what it would bring back.
         if (windowState.alone) await windowState.saveSession();
@@ -675,6 +677,7 @@
     onMount(() => {
         // Passive by default, which would let the webview zoom the whole window too.
         window.addEventListener('wheel', wheel, { passive: false });
+        const unfollowControl = followControl();
         window.addEventListener('error', windowError);
         window.addEventListener('unhandledrejection', unhandledRejection);
         let unmounted = false;
@@ -732,6 +735,7 @@
             .catch((error: unknown) => (coreFailed = String(error)));
         return () => {
             window.removeEventListener('wheel', wheel);
+            unfollowControl();
             window.removeEventListener('error', windowError);
             window.removeEventListener('unhandledrejection', unhandledRejection);
             unmounted = true;
