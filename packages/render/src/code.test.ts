@@ -3,6 +3,7 @@ import { bundledLanguages } from 'shiki/langs';
 import { createJavaScriptRegexEngine } from 'shiki/engine/javascript';
 import { describe, expect, test } from 'vitest';
 import { TOKEN_CLASSES, TOKENIZE_TIME_LIMIT } from './code.ts';
+import { LEFT_OUT_GRAMMARS } from './grammars.ts';
 import { render } from './index.ts';
 
 // Each class's color in GitHub's dark theme. A token gets its class from its light color, so this checks that the
@@ -64,6 +65,16 @@ describe('VIEW-1.4 code highlighting', () => {
         expect(html).toContain('<span class="pl-s">"b"</span>');
         expect(html).toContain('<span class="pl-c">// c</span>');
         expect(html).not.toContain('style=');
+    });
+
+    test('a language whose grammar is left out is plain, and one that brings such a grammar still highlights', async () => {
+        for (const name of LEFT_OUT_GRAMMARS) {
+            // Each is one of Shiki's, so a new name for one there doesn't go unseen.
+            expect(Object.hasOwn(bundledLanguages, name), name).toBe(true);
+            expect((await render(`\`\`\`${name}\nif (a) { b }\n\`\`\``)).html, name).not.toContain('class="pl-');
+        }
+        // C++ brings GLSL's.
+        expect((await render('```cpp\nint a = 1;\n```')).html).toContain('<span class="pl-k">int</span>');
     });
 
     test('an unknown or missing language is plain, and every code block gets a Copy button', async () => {

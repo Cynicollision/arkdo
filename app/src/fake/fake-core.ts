@@ -84,6 +84,7 @@ let preferencesOpened = 0;
 let defaultsQuestions = 0;
 let opened: string[] = [];
 let repositoryOpened = 0;
+let creditsOpened = 0;
 let revealed: string[] = [];
 let menus: ContextMenu[] = [];
 const noMenuState: MenuState = {
@@ -210,6 +211,7 @@ export function installFakeCore(options: FakeCoreOptions = {}): void {
     defaultsQuestions = 0;
     opened = [];
     repositoryOpened = 0;
+    creditsOpened = 0;
     revealed = [];
     menus = [];
     menuState = { ...noMenuState };
@@ -340,6 +342,11 @@ export function fakeDefaultsQuestions(): number {
 /** How many times the project's page on GitHub was opened (APP-6.1). */
 export function fakeRepositoryOpened(): number {
     return repositoryOpened;
+}
+
+/** How many times the project's credits were opened in the browser. */
+export function fakeCreditsOpened(): number {
+    return creditsOpened;
 }
 
 /** The web and mail links opened in the system's apps (VIEW-3.3), in order. */
@@ -851,6 +858,9 @@ function answer(command: string, args: unknown): unknown {
         }
         case 'open_repository':
             repositoryOpened++;
+            return null;
+        case 'open_credits':
+            creditsOpened++;
             return null;
         case 'reveal_path':
             if (path === undefined || kindOf(path) === 'missing') throw 'The path was not found';

@@ -30,21 +30,21 @@ A window of its own, 380 px wide, not resizable, titled **About Arkdo**, on `--d
 2. **Arkdo**, 24 px in `--font-display`
 3. **Version 0.4.0**, in `--ui-muted`, which can be selected and copied
 4. **A viewer for Markdown files.** It doesn't mention GitHub's rendering (owner)
-5. **Open source, under the MIT licence.**
-6. Two links, side by side: **Arkdo on GitHub**, and **Credits and Licences**, which opens `CREDITS.md` there
+5. **Open source, under the MIT license.**
+6. Two links, side by side: **Arkdo on GitHub**, and **Credits and Licenses**, which opens `CREDITS.md` there
 
-## Credits and Licences (T5)
+## Credits and Licenses (T5)
 
-No window. The mockup of one, with 500 entries to look through, was far more than the owner wanted: the aim is to do what the licences ask. Most ask for their notices to travel with the app, which a link alone doesn't do, so the texts go inside the app as a plain text file that nothing in the app shows, and **Credits and Licences** opens `CREDITS.md` on GitHub in the browser.
+No window. The mockup of one, with 500 entries to look through, was far more than the owner wanted: the aim is to do what the licenses ask. Most ask for their notices to travel with the app, which a link alone doesn't do, so the texts go inside the app as a plain text file that nothing in the app shows, and **Credits and Licenses** opens `CREDITS.md` on GitHub in the browser.
 
 ## The menus (T4 and T6)
 
 - **The Mac:**
   - The app menu starts with **About Arkdo**, in a group of its own before **Settings…**.
   - **View** ends with **Show Outline** (⇧⌘B), in a group of its own.
-  - **Help** comes after **Window**, with **Credits and Licences** and **Arkdo on GitHub**.
+  - **Help** comes after **Window**, with **Credits and Licenses** and **Arkdo on GitHub**.
 - **Windows' ☰:**
   - **Show Outline** (Ctrl+Shift+B) is a group of its own after **Collapse All**.
-  - **Help ▸** starts the last group, above **Preferences…**, with **About Arkdo**, **Credits and Licences** and **Arkdo on GitHub**.
+  - **Help ▸** starts the last group, above **Preferences…**, with **About Arkdo**, **Credits and Licenses** and **Arkdo on GitHub**.
   - **Help** takes H as its access key from **Show Sidebar**. Neither that nor **Show Outline** has one then, as **Collapse All** has none, since no letter in their names is free. Both have a shortcut.
   - That makes 26 items, which should still fit a 1080p laptop's screen at 150%. It's on the milestone's list to try on Windows.

@@ -12,7 +12,7 @@ Read the doc that fits the task before starting. The top-level docs are numbered
 - [docs/06-releasing.md](docs/06-releasing.md): cutting a release, installing the Mac's app, and trying a bundle
 - [docs/requirements/](docs/requirements/README.md): requirements by domain, with stable IDs and each domain's open questions
 - [docs/planning/](docs/planning/roadmap.md): the roadmap (one line per milestone), the backlog, and one file per milestone in `milestones/`. The current one is [M04](docs/planning/milestones/M04-feature-complete.md), feature complete. [M01](docs/planning/milestones/M01-foundation.md), [M02](docs/planning/milestones/M02-mac-native.md) and [M03](docs/planning/milestones/M03-daily-viewer.md) are closed
-- [CREDITS.md](CREDITS.md): everything third-party that ships, with its licence notices
+- [CREDITS.md](CREDITS.md): everything third-party that ships, with its license notices
 
 ## Workflow
 
@@ -31,6 +31,6 @@ Rules for every change:
 - Bugs before features: a bug found in what's built, in use, in a review or in a PR's second review, is fixed before the next task starts, unless the owner defers it to the backlog. A test that fails now and then is fixed, not retried.
 - When behavior changes, update the matching requirement in `docs/requirements/` (its status or wording) in the same PR.
 - An open question has a default, which is built unless the owner decides otherwise. The owner decides it at the latest when the task that needs it starts. Once decided, it becomes a requirement (or a decision in the milestone file, for plan and code choices) and leaves the Open questions list.
-- Bringing in a third-party library, font or image that ships adds a row to `CREDITS.md` in the same PR, with any notice its licence asks for.
+- Bringing in a third-party library, font or image that ships adds a row to `CREDITS.md` in the same PR, with any notice its license asks for.
 - The Rust core never gets a command that writes, moves or deletes the user's files (APP-5.4).
 - Nothing Windows-only: shortcuts, menus, paths and file-open events go through the cross-platform code (vision principle 5), and the Mac build must stay green.

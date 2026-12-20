@@ -1,7 +1,7 @@
 //! The app's menus and context menus, the system's own (APP-3.5, APP-1.5). An item appears once the task that builds
 //! its feature does (APP-3.1). Choosing one sends its id to the front end as a [`crate::events::MENU`] event, except
 //! **Exit**, which the core handles itself, once the front end has saved the session (`ask_to_close`),
-//! **Preferences…** and **About Arkdo**, whose windows the core opens (`small_window.rs`), **Arkdo on GitHub**, and **Open Recent**'s items: a recent is sent to be opened as a second Arkdo's paths are ([`crate::events::OPEN_PATHS`]), and
+//! **Preferences…** and **About Arkdo**, whose windows the core opens (`small_window.rs`), **Credits and Licenses** and **Arkdo on GitHub**, and **Open Recent**'s items: a recent is sent to be opened as a second Arkdo's paths are ([`crate::events::OPEN_PATHS`]), and
 //! **Clear Recently Opened** is done here (HOME-2.3).
 //!
 //! On the Mac, **File**, **View** and **Go** are the system's menu bar, with the app menu, **Edit** for the clipboard's
@@ -82,8 +82,9 @@ const CLEAR_RECENT: &str = "clear-recent";
 const CLOSE_WINDOW: &str = "close-window";
 /// **Preferences…**, or the Mac's **Settings…**, which the core opens itself (PREF-1.1).
 const PREFERENCES: &str = "preferences";
-/// **About Arkdo** and **Arkdo on GitHub**, which the core opens itself (APP-6.1).
+/// **About Arkdo**, **Credits and Licenses** and **Arkdo on GitHub**, which the core opens itself (APP-6).
 const ABOUT: &str = "about";
+const CREDITS: &str = "credits";
 const REPOSITORY: &str = "repository";
 const EXIT: &str = "exit";
 
@@ -248,6 +249,7 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
     let reopen_tab = MenuItem::with_id(app, REOPEN_TAB, "Reopen Closed Ta&b", false, Some("CmdOrCtrl+Shift+T"))?;
 
     let about = MenuItem::with_id(app, ABOUT, "&About Arkdo", true, None::<&str>)?;
+    let credits = MenuItem::with_id(app, CREDITS, "&Credits and Licenses", true, None::<&str>)?;
     let repository = MenuItem::with_id(app, REPOSITORY, "Arkdo on &GitHub", true, None::<&str>)?;
 
     // The groups of items, in order, each group a menu's share of them, with a line between groups.
@@ -308,7 +310,7 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
         #[cfg(target_os = "macos")]
         window.set_as_windows_menu_for_nsapp()?;
         // The system puts its search of the menus in the Help menu.
-        let help = Submenu::with_items(app, "Help", true, &[&repository])?;
+        let help = Submenu::with_items(app, "Help", true, &[&credits, &repository])?;
         #[cfg(target_os = "macos")]
         help.set_as_help_menu_for_nsapp()?;
         let bar = Menu::with_items(app, &[&arkdo, &file, &edit, &view, &go, &window, &help])?;
@@ -318,7 +320,7 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
         // The ☰ button's menu: File's items first, with Find and Quick Open after the ones that open something, then
         // View's and Go's, with Help, Preferences and Exit last. Show Sidebar and Collapse All have no access key, since
         // the letters run out: one has a shortcut, and the sidebar has a button for the other.
-        let help = Submenu::with_items(app, "&Help", true, &[&about, &repository])?;
+        let help = Submenu::with_items(app, "&Help", true, &[&about, &credits, &repository])?;
         let last: [&[&dyn IsMenuItem<R>]; 1] = [&[&help, &preferences, &exit]];
         let find: [&[&dyn IsMenuItem<R>]; 1] = [&[&find, &search_folder, &quick_open]];
         let go: [&[&dyn IsMenuItem<R>]; 3] = [&[&back, &forward], &[&next_tab, &previous_tab], &[&reopen_tab]];
@@ -759,6 +761,9 @@ pub fn handle<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
             };
             let app = app.clone();
             tauri::async_runtime::spawn_blocking(move || crate::commands::show_small_window(&app, small));
+        }
+        CREDITS => {
+            tauri::async_runtime::spawn(crate::commands::open_credits());
         }
         REPOSITORY => {
             tauri::async_runtime::spawn(crate::commands::open_repository());

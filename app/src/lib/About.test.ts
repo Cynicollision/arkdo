@@ -5,6 +5,7 @@ import core from '../../src-tauri/src/small_window.rs?raw';
 import '../app.css';
 import {
     fakeAppInfo,
+    fakeCreditsOpened,
     fakeRepositoryOpened,
     fakeWindowCloses,
     installFakeCore,
@@ -25,11 +26,11 @@ async function opened() {
     return screen;
 }
 
-test('APP-6.1 About says what Arkdo is, its version and its licence', async () => {
+test('APP-6.1 About says what Arkdo is, its version and its license', async () => {
     const screen = await opened();
     await expect.element(screen.getByRole('heading', { name: 'Arkdo' })).toBeVisible();
     await expect.element(screen.getByText('A viewer for Markdown files.')).toBeVisible();
-    await expect.element(screen.getByText('Open source, under the MIT licence.')).toBeVisible();
+    await expect.element(screen.getByText('Open source, under the MIT license.')).toBeVisible();
     const icon = screen.container.querySelector('img');
     await expect.poll(() => icon?.naturalWidth).toBeGreaterThan(0);
 });
@@ -45,6 +46,14 @@ test('APP-6.1 its link opens the project on GitHub', async () => {
     const screen = await opened();
     await screen.getByRole('link', { name: 'Arkdo on GitHub' }).click();
     await expect.poll(fakeRepositoryOpened).toBe(1);
+    expect(fakeCreditsOpened()).toBe(0);
+});
+
+test('APP-6.2 Credits and Licenses opens the credits on GitHub', async () => {
+    const screen = await opened();
+    await screen.getByRole('link', { name: 'Credits and Licenses' }).click();
+    await expect.poll(fakeCreditsOpened).toBe(1);
+    expect(fakeRepositoryOpened()).toBe(0);
 });
 
 test('APP-6.1 a page that can’t be opened says so', async () => {

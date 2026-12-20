@@ -35,7 +35,7 @@ The app isn't signed by a registered developer or notarized (M02, decision 2). I
 
 ## Building the bundle locally
 
-`npm run build` on the Mac leaves `Arkdo.app` and the `.dmg` in `target/release/bundle/`. Building the `.dmg` arranges its window with Finder, which macOS may ask to allow; `CI=true npm run build` skips that, as the workflow does.
+`npm run build` on the Mac leaves `Arkdo.app` and the `.dmg` in `target/release/bundle/`, with the licenses' file in the app (APP-6.2). Building the `.dmg` arranges its window with Finder, which macOS may ask to allow; `CI=true npm run build` skips that, as the workflow does.
 
 To try a bundle without touching the installed Arkdo's session and settings, give it a name and identifier of its own:
 

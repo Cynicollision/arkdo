@@ -59,3 +59,11 @@ jobs:
             # With its bundle on the Mac (tauri.macos.conf.json). Windows has none until its installer.
             - name: Build the app
               run: npm run build
+            # Where its installer, or the Mac's bundle, has it (APP-6.2).
+            - name: Check that the app carries the licenses' file
+              shell: bash
+              run: |
+                  test -s target/release/THIRD-PARTY-LICENSES.txt
+                  if [ "$RUNNER_OS" = macOS ]; then
+                      test -s target/release/bundle/macos/Arkdo.app/Contents/Resources/THIRD-PARTY-LICENSES.txt
+                  fi
