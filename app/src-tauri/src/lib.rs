@@ -6,6 +6,8 @@
 mod diagrams;
 mod document;
 mod folder;
+#[cfg(windows)]
+mod folder_lock;
 #[cfg(target_os = "macos")]
 mod full_screen;
 mod links;
@@ -1010,13 +1012,18 @@ mod commands {
     #[tauri::command]
     pub async fn pick_folder<R: Runtime>(window: WebviewWindow<R>) -> Option<PathBuf> {
         let dialog = window.dialog().file().set_parent(&window);
-        tauri::async_runtime::spawn_blocking(move || dialog.blocking_pick_folder())
-            .await
-            .ok()
-            .flatten()
-            .and_then(|path| path.into_path().ok())
-            .filter(|path| path.to_str().is_some())
-            .inspect(|path| window.state::<Shares>().note([path.as_path()]))
+        tauri::async_runtime::spawn_blocking(move || {
+            let picked = dialog.blocking_pick_folder();
+            // Windows' dialog can make the folder picked in the working one.
+            crate::leave_working_folder();
+            picked
+        })
+        .await
+        .ok()
+        .flatten()
+        .and_then(|path| path.into_path().ok())
+        .filter(|path| path.to_str().is_some())
+        .inspect(|path| window.state::<Shares>().note([path.as_path()]))
     }
 
     /// Asks what opening a folder needs asked first, in the system's own dialogs: whether to replace the folder open
@@ -1074,16 +1081,21 @@ mod commands {
             .file()
             .set_parent(&window)
             .add_filter("Markdown", &["md", "markdown"]);
-        tauri::async_runtime::spawn_blocking(move || dialog.blocking_pick_files())
-            .await
-            .ok()
-            .flatten()
-            .unwrap_or_default()
-            .into_iter()
-            .filter_map(|path| path.into_path().ok())
-            .filter(|path| path.to_str().is_some())
-            .inspect(|path| window.state::<Shares>().note([path.as_path()]))
-            .collect()
+        tauri::async_runtime::spawn_blocking(move || {
+            let picked = dialog.blocking_pick_files();
+            // Windows' dialog can make the folder picked in the working one.
+            crate::leave_working_folder();
+            picked
+        })
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|path| path.into_path().ok())
+        .filter(|path| path.to_str().is_some())
+        .inspect(|path| window.state::<Shares>().note([path.as_path()]))
+        .collect()
     }
 
     /// Whether the window calling a command is the one it's for. Each window's capability grants only its own
@@ -1177,6 +1189,8 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(forward_paths))
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            // Not before: the single-instance plugin, set up by now, sends this folder to the Arkdo already running.
+            leave_working_folder();
             let config_dir = app.path().app_config_dir()?;
             let settings = manage_stores(app.handle(), &config_dir);
             window_place::manage(app.handle(), config_dir.join("window.json"));
@@ -1252,6 +1266,18 @@ pub fn run() {
                 _ => {}
             }
         });
+}
+
+/// Moves from the folder Arkdo was started in, which can be a document's own, to the one its program is in. Windows
+/// lets nobody rename a program's working folder, or one above it, while the program runs (FILE-6.7), and the
+/// webview's processes take theirs from Arkdo's. Elsewhere nothing needs it.
+fn leave_working_folder() {
+    if cfg!(windows)
+        && let Ok(program) = std::env::current_exe()
+        && let Some(folder) = program.parent()
+    {
+        let _ = std::env::set_current_dir(folder);
+    }
 }
 
 /// The core's state and commands, on any runtime, so the commands can be tested as the window calls them.

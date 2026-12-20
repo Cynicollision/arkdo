@@ -13,17 +13,23 @@
 //! [`POLL_EVERY`] instead, and what it holds compared with what it held (FILE-6.6).
 
 use crate::document::is_markdown;
+#[cfg(windows)]
+use crate::folder_lock::FolderLock;
 use crate::watch::{self, same_name};
 use ignore::{WalkBuilder, WalkState};
 use notify::event::ModifyKind;
-use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
-use notify_debouncer_full::{Config, DebounceEventResult, Debouncer, NoCache, new_debouncer_opt};
+use notify::{EventKind, RecommendedWatcher, RecursiveMode};
+#[cfg(windows)]
+use notify_debouncer_full::Debouncer;
+use notify_debouncer_full::{Config, DebounceEventResult, NoCache, new_debouncer_opt};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
+#[cfg(windows)]
+use std::sync::{PoisonError, Weak};
 use std::time::{Duration, Instant};
 
 /// How many folders a walk visits before it stops by itself (FILE-5.4, owner, 2026-12-03).
@@ -467,9 +473,9 @@ pub fn watch_folder(
     on_report: impl Fn(Report) + Send + Sync + 'static,
 ) -> FolderWatcher {
     let on_report: Arc<dyn Fn(Report) + Send + Sync> = Arc::new(on_report);
-    match watch_with::<RecommendedWatcher>(root, closed.clone(), known.clone(), on_report.clone()) {
-        Ok(debouncer) => FolderWatcher {
-            _watching: Box::new(debouncer),
+    match watch_tree(root, closed.clone(), known.clone(), on_report.clone()) {
+        Ok(watching) => FolderWatcher {
+            _watching: Box::new(watching),
             polling: false,
         },
         Err(_) => poll_folder(root, closed, known, on_report),
@@ -512,17 +518,21 @@ fn poll_folder(
     }
 }
 
-fn watch_with<W: Watcher + Send + 'static>(
+/// Watches the folder at `root` and everything inside it.
+fn watch_tree(
     root: &Path,
     closed: Arc<AtomicBool>,
     known: Arc<Known>,
     on_report: Arc<dyn Fn(Report) + Send + Sync>,
-) -> Result<Debouncer<W, NoCache>, notify::Error> {
+) -> Result<impl Send + 'static, notify::Error> {
+    #[cfg(windows)]
+    let (report_missed, closing) = (on_report.clone(), closed.clone());
     let folder = Root::new(root);
     // No cache of file IDs is kept: it's only for pairing a rename's two names, which `changes` doesn't need since it
     // looks at each path on its own, and building it walks every file in the folder, skipped folders too, before
     // watching begins.
-    let mut debouncer = new_debouncer_opt::<_, W, NoCache>(
+    #[cfg_attr(windows, expect(unused_mut))]
+    let mut debouncer = new_debouncer_opt::<_, RecommendedWatcher, NoCache>(
         Config::default().with_timeout(DEBOUNCE),
         move |result: DebounceEventResult| {
             if let Some(report) = report(&folder, result, &closed, &known)
@@ -533,8 +543,91 @@ fn watch_with<W: Watcher + Send + 'static>(
         },
         NoCache::new(),
     )?;
-    debouncer.watch(root, RecursiveMode::Recursive)?;
-    Ok(debouncer)
+    #[cfg(not(windows))]
+    {
+        debouncer.watch(root, RecursiveMode::Recursive)?;
+        Ok(debouncer)
+    }
+    #[cfg(windows)]
+    LockedTree::watch(debouncer, root, closing, report_missed)
+}
+
+/// The open folder's watcher with a lock on the folder, so the folders above it can still be renamed (FILE-6.7,
+/// `folder_lock.rs`).
+#[cfg(windows)]
+struct LockedTree {
+    debouncer: Debouncer<RecommendedWatcher, NoCache>,
+    root: PathBuf,
+    lock: Option<FolderLock>,
+    /// Itself, for the lock to stop the watching and start it again.
+    me: Weak<Mutex<LockedTree>>,
+    closed: Arc<AtomicBool>,
+    on_report: Arc<dyn Fn(Report) + Send + Sync>,
+}
+
+#[cfg(windows)]
+impl LockedTree {
+    fn watch(
+        debouncer: Debouncer<RecommendedWatcher, NoCache>,
+        root: &Path,
+        closed: Arc<AtomicBool>,
+        on_report: Arc<dyn Fn(Report) + Send + Sync>,
+    ) -> Result<Arc<Mutex<LockedTree>>, notify::Error> {
+        let tree = Arc::new_cyclic(|me| {
+            Mutex::new(LockedTree {
+                debouncer,
+                root: root.to_path_buf(),
+                lock: None,
+                me: me.clone(),
+                closed,
+                on_report,
+            })
+        });
+        tree.lock().unwrap_or_else(PoisonError::into_inner).start()?;
+        Ok(tree)
+    }
+
+    fn start(&mut self) -> Result<(), notify::Error> {
+        // The lock comes first, so a rename never finds the folder watched without one.
+        let (resting, rested) = (self.me.clone(), self.me.clone());
+        let lock = FolderLock::new(
+            &self.root,
+            move || LockedTree::rest(&resting),
+            move || LockedTree::rested(&rested),
+        );
+        self.debouncer.watch(&self.root, RecursiveMode::Recursive)?;
+        self.lock = lock.ok();
+        Ok(())
+    }
+
+    /// Stops watching, for a rename that waits for it.
+    fn rest(me: &Weak<Mutex<LockedTree>>) {
+        if let Some(tree) = me.upgrade() {
+            let mut tree = tree.lock().unwrap_or_else(PoisonError::into_inner);
+            let root = tree.root.clone();
+            let _ = tree.debouncer.unwatch(&root);
+        }
+    }
+
+    /// Watches again after a rename, and says that changes were missed meanwhile. While the folder is gone, it checks
+    /// every [`POLL_EVERY`] for it to come back, until the folder is closed or opened anew.
+    fn rested(me: &Weak<Mutex<LockedTree>>) {
+        while let Some(tree) = me.upgrade() {
+            let (watching, on_report) = {
+                let mut tree = tree.lock().unwrap_or_else(PoisonError::into_inner);
+                if tree.closed.load(Ordering::Relaxed) {
+                    return;
+                }
+                (tree.root.is_dir() && tree.start().is_ok(), tree.on_report.clone())
+            };
+            if watching {
+                on_report(Report::Missed);
+                return;
+            }
+            drop(tree);
+            std::thread::sleep(POLL_EVERY);
+        }
+    }
 }
 
 /// What a batch of events from the folder's watcher amounts to, if anything.
