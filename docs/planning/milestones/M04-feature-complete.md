@@ -1,0 +1,122 @@
+# M04 — Feature complete
+
+Status: planned
+
+# Plan
+
+## Question
+
+Is everything in Arkdo but installing, updating and publishing it built, usable by anyone, and solid on both systems?
+
+"Yes" means:
+
+- A tab says when its document is outside the open folder, and a long document has an outline to move around by.
+- **About Arkdo** and **Credits and Licences** open from the menus, and the app's build fails when something that ships isn't credited.
+- Everything can be done without a mouse, and VoiceOver can read it.
+- On Windows, a folder above an open document or the open folder can be renamed in File Explorer.
+- CI opens the built Windows app and reads a document in it, on every PR.
+- Every area changed since M01's reviews has been reviewed again, and each finding is fixed, or deferred or turned down by the owner.
+
+## Scope
+
+In:
+
+- Requirements: TAB-1.10; FILE-6.7; VIEW-8; APP-6; the rest of APP-3.1 and APP-3.4 except **Check for Updates…**; APP-3.2, APP-9.2 and APP-9.3.
+- Tests that drive the built app, on Windows.
+- Fresh-eyes reviews and their fixes.
+
+Out (and where it goes instead):
+
+- The Windows installer and file association, updates with **Check for Updates…** and their setting, the decision on signing the Mac's app, and the public release: M05 (the backlog).
+- The backlog's other Ideas, and everything in its Parked section.
+- Ctrl+W on a pinned tab. It closes it (TAB-4.1), and Ctrl+Shift+T brings it back pinned (owner, 2026-12-20).
+
+## Decisions taken in this plan
+
+From the planning session of 2026-12-20 (owner). Each is cheap to change before its task starts.
+
+1. **Features first, hardening last.** About, Credits and the keyboard pass come here from M05, so the reviews see the interface as it will ship.
+2. **An outside tab shows its parent folder after a mark of its own.** The folder alone wouldn't say it, since tabs with the same name show one inside the open folder too (TAB-1.2).
+3. **The Windows fix comes second.** It's the one known bug (bugs before features, `CLAUDE.md`), and the least certain task.
+4. **The Windows fix uses an opportunistic lock** rather than watching from the top of the drive, which would hear every change on the disk for every open document. Microsoft documents that renaming a folder above waits for the lock's holder to let go, but doesn't say so plainly for a lock on a folder, so T2 proves it before building on it.
+5. **The outline is the one idea pulled in.** Where it shows is VIEW-Q3, which the design pass (T3) settles.
+6. **The credits come from what the build puts in the app,** not only from the list of dependencies: the modules Vite bundles, the crates built for that system, and what neither lists, such as fonts, grammars and Rust's own library.
+7. **The Mac gets a Help menu**, after **Window**, with **Credits and Licences** and **Arkdo on GitHub**. **About Arkdo** is in the app menu. On Windows' ☰ menu they're in a **Help ▸** submenu above **Preferences…**. T4 words APP-3.4 and APP-3.5 to say so.
+8. **The built app is tested on Windows only,** in CI, since `tauri-driver` has no support for the Mac's webview. It stands in for some of the trying by hand that Windows no longer gets.
+9. **The Mac comes first, and Windows isn't to break.** The owner tries each task on the Mac and doesn't try Windows regularly. A task that changes something only a person can check there adds it to **To try on Windows**, below. The list doesn't hold up v0.4.0: what hasn't been tried when the milestone closes goes to the backlog's M05 section, where the installer is tried on Windows anyway.
+
+## How to work on a task
+
+1. Read `CLAUDE.md`, this file, `02-architecture.md`, `M04-design.md` once T3 writes it, and the task's requirements.
+2. Branch `claude/<short-kebab-summary>` from a freshly fetched `origin/main`. One PR per task. Split a task (T5a, T5b) before its first PR if it's more than one session.
+3. Name tests after their requirement IDs.
+4. Try what the task changed in the running app on the Mac (`04-development.md`, Try it). Add what only a person can check on Windows to the list below.
+5. In the PR: tick the task, add a *Changed while doing it* note under it, update requirement statuses, credit anything third-party in `CREDITS.md`, and correct `02-architecture.md` where the code proved it wrong.
+6. Let the owner review and merge before starting the next task.
+
+## Tasks
+
+- [ ] **T1 — Tabs outside the folder.** TAB-1.10, decision 2. `tabLabels` (`tabs.ts`) and `TabRows.svelte`, and the ▾ list, which names tabs as they're named. The mark is an Octicon, with words for a screen reader. *Done when:* with a folder open, a document from elsewhere shows the mark and its parent folder on its tab, pinned or not, and one inside doesn't; closing the folder takes the mark away; and an outside tab that shares its name with another can still be told from it.
+- [ ] **T2 — Windows' folder renames.** FILE-6.7, decision 4: `watch_chain` (`watch.rs`), `watch_with` (`folder.rs`).
+  - **First, tests that fail.** On CI's Windows, with a document open, then a folder, then both, through the commands as the window calls them: rename a folder two levels above, as File Explorer does as well as with Rust's `fs::rename`, put it back, then save. They're pushed before the fix, to see them fail there.
+  - **Then the lock.** On each folder watched, a handle with a read and handle lock (`FSCTL_REQUEST_OPLOCK`). When Windows says the lock is breaking, stop watching, close the handle so the rename goes on, and watch again after. Any change to the folder's contents also ends the lock, so it's taken again each time.
+  - **And the working folder.** Windows also holds the folder a program was started in, which can be the document's own. Arkdo takes its paths from it (`command_line_paths`) and never leaves it, so it has to move to a folder of its own once they're read, before the webview starts its processes.
+  - If the tests show the lock doesn't work for this, stop and decide with the owner. The other way to hold nothing open is to check every 2 seconds, as FILE-6.6 does.
+
+  *Done when:* those tests pass on CI's Windows: the rename succeeds, the document's tab is marked gone, and after the folder is put back a save shows. FILE's known gap goes.
+- [ ] **T3 — Design pass.** Mockups in light and dark, as a private page for review: the outline and how it's opened (VIEW-Q3), with its menu item and key; the About window; and Credits and Licences, with a few hundred entries to look through. *Done when:* the owner has approved them, `M04-design.md` holds what they decided, VIEW-Q3 is a requirement, and APP-3.1 has the outline's item.
+- [ ] **T4 — About, and the Help menu.** APP-6.1, APP-3.1, APP-3.4 and APP-3.5, decision 7. A window of its own, made as Preferences' is (`preferences.rs`), with its own capability. ☰ has only G, J and Y free as access keys, so an item with a shortcut or button of its own, such as **Show Sidebar**, gives one up. *Done when:* **About Arkdo** opens from the Mac's app menu and from ☰, shows everything APP-6.1 lists with the running version, and its link and **Arkdo on GitHub** open the repository in the browser.
+- [ ] **T5 — Credits and Licences.** APP-6.2, decision 6. A list made when the app is built, for the system it's built for, and the window that shows it.
+  - It holds each item's name, version, source, licence and the notice its licence asks for. A package with no licence file, or with a choice of licences, is settled by hand in one file that the check reads.
+  - Some licences ask for more than a notice: `elkjs`, which Mermaid brings, is EPL-2.0, and a few crates are MPL-2.0. Both ask for a pointer to the source.
+  - `CREDITS.md` stays, as the list of what Arkdo uses directly, and the check compares it with the dependencies.
+
+  *Done when:* the window lists everything that ships, with licences readable offline; a test shows that leaving out a package, a crate or a font fails `npm run build` and names it; and CI builds it on both systems.
+- [ ] **T6 — The outline.** VIEW-8, as T3 designed it. *Done when:* in a long document the owner opens the outline from the keyboard, sees where they are, goes to a heading and comes back with **Back**, and a heading added on disk appears in it without reopening it.
+- [ ] **T7 — The keyboard.** APP-3.2. Go through everything the app does without a mouse, on the Mac with Full Keyboard Access and without it: the tabs, Back and Forward, the tree and the sidebar's edge, Home, the bars, the find bar, the search panel, Quick Open, Preferences, About, Credits, the outline and the diagrams' expanded view. Known already: a tab can't be moved along its row (TAB's known gaps). Also where the focus goes when what had it closes. *Done when:* each of those is used from start to end with the keyboard alone, with a test for each fix, and TAB's known gap is gone.
+- [ ] **T8 — Screen readers, motion and text size.** APP-9.2 and APP-9.3. The same places with VoiceOver, and every animation under **Reduce Motion**. For Windows' text size, find out first whether WebView2 follows it by itself. *Done when:* VoiceOver says what each control is and its state, and what changes by itself, such as a reload, a count or an error; nothing glides or fades under Reduce Motion; the interface is whole with its text at 150%, checked by a test; and how Windows' setting reaches it is built and on the list below.
+- [ ] **T9 — Tests of the built app.** Decision 8, `05-testing.md`, End to end. `tauri-driver` over WebDriver against the Windows release build, in `ci.yml`. A few smoke tests, each with settings and a session of its own: a document given on the command line is shown, with a diagram; a save shows up; a folder's tree opens a document; a folder above is renamed (T2); and a restart brings the session back. *Done when:* they pass on every PR, breaking one of those on purpose fails CI, and ten runs in a row pass.
+- [ ] **T10 — Fresh-eyes reviews.** As M01's T9: each area goes to a fresh reviewer briefed only with its paths, its requirements and M01's checklist, and each finding is checked against the code before it's kept. The areas:
+  1. **The core's reading and watching:** `document.rs`, `folder.rs`, `watch.rs`, `paths.rs`, with T2's lock, and their commands in `lib.rs`.
+  2. **The core's search:** `search.rs` with its commands, the panel (`search.svelte.ts`, `SearchPanel.svelte`) and Quick Open. Never reviewed.
+  3. **Storage and the window's place:** `settings.rs`, `session.rs`, `storage.rs`, `window_place.rs`.
+  4. **What a document may load or run, and what ships:** the renderer's changes since M01's review, `links.rs`, `shares.rs`, `diagrams.rs`, the Content Security Policy, the capabilities with the new windows', the credits' build step, and `.github/workflows/`.
+  5. **The front end, and the input behind it:** `App.svelte`, `app/src/lib/` and `app/src/document/` with find and the outline, `menu.rs`, `preferences.rs`, and the Mac's `swipe.rs`, `smooth_scroll.rs` and `full_screen.rs`.
+
+  The reviews change only docs, in one PR: each area's row in the backlog's Reviews table, and its findings in the Inbox. They also check that dialogs and context menus are native throughout (APP-1.5), and each requirement's status. A security hole is fixed at once, in a PR of its own. *Done when:* every area has its row, and the owner has sorted each finding.
+- [ ] **T11 — Fixes.** What T10 found, split by area into T11a and on once the owner has sorted it. *Done when:* each is fixed with a test where one can catch it, and CI passes on `main`.
+
+## To try on Windows
+
+By hand, in one sitting, once T11 is done or whenever the owner is next at a Windows computer (decision 9). Tasks add to it.
+
+- [ ] Rename, in File Explorer, a folder above an open document, and one above the open folder. Both work, and the document comes back when the folder does (T2). Then the same with Arkdo started by **Open with** on that document.
+- [ ] What M03 built and only tests have tried there: find, folder search, Quick Open and Preferences, with their keys, and ☰'s access keys.
+- [ ] Ctrl+Shift+− zooms out, and on a touchscreen a pinch leaves the window's own zoom alone (PR 54).
+- [ ] About, Credits and the outline, from ☰ (T4 to T6).
+- [ ] The main tasks with Narrator, and with Windows' text size at 150% (T8).
+
+## Definition of done
+
+- [ ] Every sub-requirement in scope is `Implemented`, or `Retired` or moved to a later milestone or the backlog, with the reason in its row and in Changes to the plan. APP-3.1 stays `Partial`, for **Check for Updates…** alone.
+- [ ] Every area has been reviewed (T10), and each finding is fixed, or deferred or turned down by the owner.
+- [ ] Every bug found during the milestone is fixed, or deferred by the owner with a backlog item.
+- [ ] CI passes on `main`, on both platforms, with the tests of the built app, and no test is known to fail now and then.
+- [ ] The owner has used the built app on the Mac for their normal reading since T11, and nothing they found is left open.
+- [ ] What's left of **To try on Windows** is in the backlog's M05 section.
+- [ ] `02-architecture.md`, `03-conventions.md`, `04-development.md` and `05-testing.md` describe the app as built, and what stays true of `M04-design.md` is folded into them.
+- [ ] v0.4.0 is tagged with a GitHub Release note and the Mac's app, the Outcome is filled in, the roadmap says released, and M05's file is written.
+
+# Outcome
+
+Written when the milestone closes.
+
+## Answer
+
+## What was built
+
+## What we learned
+
+## Changes to the plan
+
+## Follow-ups

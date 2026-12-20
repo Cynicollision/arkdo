@@ -58,6 +58,7 @@ How documents and folders get into Arkdo: double-clicking, the command line, the
 | FILE-6.4 | A renamed document shall show in the tree as one file gone and one new, since renames can't be tracked reliably on every platform. An open tab of the old name acts as in FILE-6.3. | Implemented |
 | FILE-6.5 | If the open folder itself is deleted or moved, the sidebar shall say **This folder no longer exists** with **Close Folder**. | Implemented |
 | FILE-6.6 | Where the system can't report changes in a folder or to a document (some network shares), the app shall check for changes every 2 seconds instead (owner, 2026-12-03). | Implemented |
+| FILE-6.7 | Having a document or a folder open in Arkdo shall never stop the user moving or renaming the folders above it in the file manager. | Partial |
 
 ## FILE-7 It reveals a file in the file manager
 
@@ -69,7 +70,7 @@ How documents and folders get into Arkdo: double-clicking, the command line, the
 
 - **Opening from File Explorer** waits for the Windows installer, in M05 (FILE-1.1). Finder works.
 - **A folder whose system takes the watch but never reports changes** (some network shares) isn't checked every 2 seconds, since only a watch the system refuses is noticed (FILE-6.6). **Rescan** brings its tree up to date (M01 T7b).
-- **On Windows, the folders above an open document or the open folder can't be moved or renamed** while it's open: Windows refuses to move a folder while a folder inside it is watched, and says it's in use. The document's own folder can be (FILE-6.3). The fix is in M04.
+- **On Windows, the folders above an open document or the open folder can't be moved or renamed** while it's open: Windows refuses to move a folder while a folder inside it is watched, and says it's in use. The document's own folder can be (FILE-6.3). The fix is in M04 (FILE-6.7).
 - **A document or folder whose name isn't valid Unicode**, which Windows allows, isn't shown in the tree or opened from the command line or a dialog, since the window can't be sent its path.
 - **A folder checked every 2 seconds** (FILE-6.6) is checked only once its walk has reached every folder: one whose walk was stopped (FILE-5.2), or that's past the 20,000-folder limit (FILE-5.4), shows no changes until a **Rescan**.
 
