@@ -11,8 +11,8 @@
 //! the watching up again on the folders there now, since a folder deleted ends its watching on Windows, and so a
 //! folder that comes back brings the document's changes with it. Which folders are watched differs by system:
 //!
-//! - On Windows, the document's folder and the one above it. Windows refuses to move or rename a folder while a
-//!   folder inside it is watched, so the folders further up can't move while the document is open.
+//! - On Windows, the document's folder and the one above it. Each has a lock beside its watching, which tells of a
+//!   folder further up being moved or renamed, and lets it (FILE-6.7, `folder_lock.rs`).
 //! - On the Mac, only the document's folder: FSEvents reports that folder moving or going wherever above it the
 //!   change is (`kFSEventStreamCreateFlagWatchRoot`), and a watch on a folder high up would hand every change on the
 //!   disk to each document's watcher.
@@ -28,6 +28,8 @@
 //! (FILE-6.6).
 
 use crate::folder::POLL_EVERY;
+#[cfg(windows)]
+use crate::folder_lock::FolderLock;
 use notify::event::ModifyKind;
 use notify::{EventKind, RecommendedWatcher, RecursiveMode};
 use notify_debouncer_full::{Config, DebounceEventResult, Debouncer, NoCache, new_debouncer_opt};
@@ -168,6 +170,12 @@ struct Chain {
     debouncer: Option<Debouncer<RecommendedWatcher, NoCache>>,
     target: Target,
     watched: Vec<PathBuf>,
+    /// A lock on each folder watched, where the system has them, so the folders above can still be renamed.
+    #[cfg(windows)]
+    locks: Vec<FolderLock>,
+    /// Whether nothing is watched just now, so that a folder can be renamed.
+    #[cfg(windows)]
+    resting: bool,
     /// Itself, for the check that waits for a folder to watch.
     me: Weak<Mutex<Chain>>,
     is_there: fn(&Path) -> bool,
@@ -183,14 +191,17 @@ impl Chain {
     /// watched too, so the folder coming back is seen wherever the system stopped watching. With none to watch, it
     /// checks every [`POLL_EVERY`] for one, and watches again once there is. Says whether it's watching any.
     fn rearm(&mut self) -> bool {
-        let Some(debouncer) = self.debouncer.as_mut() else {
+        if self.debouncer.is_none() {
             return false;
-        };
-        for folder in self.watched.drain(..) {
-            let _ = debouncer.unwatch(&folder);
         }
-        let mut wanted: Vec<&Path> = self.target.folders.iter().map(PathBuf::as_path).collect();
-        if let Some(own) = self.target.folders.first()
+        self.stop_watching();
+        #[cfg(windows)]
+        {
+            self.resting = false;
+        }
+        let folders = self.target.folders.clone();
+        let mut wanted: Vec<&Path> = folders.iter().map(PathBuf::as_path).collect();
+        if let Some(own) = folders.first()
             && !own.is_dir()
             && let Some(nearest) = own.ancestors().find(|folder| folder.is_dir())
             && !wanted.contains(&nearest)
@@ -198,8 +209,8 @@ impl Chain {
             wanted.push(nearest);
         }
         for folder in wanted {
-            if folder.is_dir() && debouncer.watch(folder, RecursiveMode::NonRecursive).is_ok() {
-                self.watched.push(folder.to_path_buf());
+            if folder.is_dir() {
+                let _ = self.watch(folder);
             }
         }
         if !self.watched.is_empty() {
@@ -208,6 +219,61 @@ impl Chain {
             self.waiting = Some(self.wait_for_a_folder());
         }
         !self.watched.is_empty()
+    }
+
+    /// Watches one folder, not what's inside its folders.
+    fn watch(&mut self, folder: &Path) -> Result<(), notify::Error> {
+        let Some(debouncer) = self.debouncer.as_mut() else {
+            return Err(notify::Error::generic("the chain has its watcher"));
+        };
+        // The lock comes first, so a rename never finds the folder watched without one.
+        #[cfg(windows)]
+        let lock = {
+            let (resting, rested) = (self.me.clone(), self.me.clone());
+            FolderLock::new(folder, move || Chain::rest(&resting), move || Chain::rested(&rested))
+        };
+        debouncer.watch(folder, RecursiveMode::NonRecursive)?;
+        #[cfg(windows)]
+        self.locks.extend(lock);
+        self.watched.push(folder.to_path_buf());
+        Ok(())
+    }
+
+    /// Stops watching every folder, and lets go of their handles.
+    fn stop_watching(&mut self) {
+        if let Some(debouncer) = self.debouncer.as_mut() {
+            for folder in self.watched.drain(..) {
+                let _ = debouncer.unwatch(&folder);
+            }
+        }
+        #[cfg(windows)]
+        self.locks.clear();
+    }
+
+    /// Stops watching, for a rename that waits for it.
+    #[cfg(windows)]
+    fn rest(me: &Weak<Mutex<Chain>>) {
+        if let Some(chain) = me.upgrade() {
+            let mut chain = chain.lock().unwrap_or_else(PoisonError::into_inner);
+            chain.stop_watching();
+            chain.resting = true;
+        }
+    }
+
+    /// Watches again after a rename, and reports whether the path is there. Every folder's lock breaks on the same
+    /// rename, so only the first to come here does it.
+    #[cfg(windows)]
+    fn rested(me: &Weak<Mutex<Chain>>) {
+        let Some(chain) = me.upgrade() else { return };
+        let (path, is_there, on_change) = {
+            let mut chain = chain.lock().unwrap_or_else(PoisonError::into_inner);
+            if !chain.resting {
+                return;
+            }
+            chain.rearm();
+            (chain.target.path.clone(), chain.is_there, chain.on_change.clone())
+        };
+        on_change(is_there(&path));
     }
 
     /// Checks every [`POLL_EVERY`] for a folder on the way to be there again, then watches again and reports whether
@@ -245,6 +311,10 @@ fn watch_chain(
             debouncer: None,
             target: target.clone(),
             watched: Vec::new(),
+            #[cfg(windows)]
+            locks: Vec::new(),
+            #[cfg(windows)]
+            resting: false,
             me: me.clone(),
             is_there,
             on_change: on_change.clone(),
@@ -253,7 +323,7 @@ fn watch_chain(
     });
     let weak: Weak<Mutex<Chain>> = Arc::downgrade(&chain);
     let handler_target = target.clone();
-    let mut debouncer = new_debouncer_opt::<_, RecommendedWatcher, NoCache>(
+    let debouncer = new_debouncer_opt::<_, RecommendedWatcher, NoCache>(
         Config::default().with_timeout(DEBOUNCE),
         move |result: DebounceEventResult| {
             let Some(rearm) = what_changed(&handler_target, &result) else {
@@ -271,17 +341,13 @@ fn watch_chain(
         .folders
         .split_first()
         .ok_or_else(|| notify::Error::generic("a document's path has a folder"))?;
-    debouncer.watch(own, RecursiveMode::NonRecursive)?;
-    let mut watched = vec![own.clone()];
-    for folder in above {
-        if debouncer.watch(folder, RecursiveMode::NonRecursive).is_ok() {
-            watched.push(folder.clone());
-        }
-    }
     {
-        let mut locked = chain.lock().unwrap_or_else(PoisonError::into_inner);
-        locked.debouncer = Some(debouncer);
-        locked.watched = watched;
+        let mut chain = chain.lock().unwrap_or_else(PoisonError::into_inner);
+        chain.debouncer = Some(debouncer);
+        chain.watch(own)?;
+        for folder in above {
+            let _ = chain.watch(folder);
+        }
     }
     Ok(ChainWatcher { _chain: chain })
 }
@@ -551,8 +617,6 @@ mod tests {
         assert!(settled(&changes));
     }
 
-    /// Windows refuses this while the document's folder is watched.
-    #[cfg(not(windows))]
     #[test]
     fn file_6_3_reports_a_folder_further_up_moved() {
         let (dir, _path, _watcher, changes) = nested();

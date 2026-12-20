@@ -380,6 +380,174 @@ fn file_6_1_file_6_3_a_watched_document_reports_its_saves_and_its_deletion_until
     assert!(!core.told_of_a_save(&document, Duration::from_secs(1)));
 }
 
+/// Renames a folder as a program does. Says why it couldn't.
+fn rename(from: &Path, to: &Path) -> Result<(), String> {
+    fs::rename(from, to).map_err(|error| error.to_string())
+}
+
+/// Renames a folder as File Explorer does, through the shell. Says why it couldn't.
+#[cfg(windows)]
+fn rename_in_the_shell(from: &Path, to: &Path) -> Result<(), String> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::UI::Shell::{
+        FO_RENAME, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, SHFILEOPSTRUCTW, SHFileOperationW,
+    };
+    // Each is a list of paths, ended by an empty one.
+    let list = |path: &Path| -> Vec<u16> { path.as_os_str().encode_wide().chain([0, 0]).collect() };
+    let (old, new) = (list(from), list(to));
+    let mut operation = SHFILEOPSTRUCTW {
+        wFunc: FO_RENAME,
+        pFrom: old.as_ptr(),
+        pTo: new.as_ptr(),
+        fFlags: (FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT) as u16,
+        ..Default::default()
+    };
+    // SAFETY: the operation and the lists it points at live until the call returns.
+    let result = unsafe { SHFileOperationW(&mut operation) };
+    if result != 0 || operation.fAnyOperationsAborted != 0 {
+        return Err(format!("the shell's error {result}"));
+    }
+    Ok(())
+}
+
+/// With `docs` open as a folder, its document open, or both, renames the folder two levels above `docs` and puts it
+/// back, twice, since the first changes end what let the rename through. Each time, what's open is reported gone and
+/// then back, and a save after it shows.
+fn a_folder_above_can_be_renamed(
+    document_open: bool,
+    folder_open: bool,
+    rename: fn(&Path, &Path) -> Result<(), String>,
+) {
+    /// Waits for a report that what's open is there, or isn't.
+    fn told(reports: &mpsc::Receiver<Value>, exists: bool) {
+        while let Ok(report) = reports.recv_timeout(LIMIT) {
+            if report["exists"] == exists {
+                return;
+            }
+        }
+        panic!("not told that it {}", if exists { "came back" } else { "went" });
+    }
+    // With a limit, since a rename whose folders are never let go waits for ever.
+    let rename = |from: &Path, to: &Path| {
+        let (old, new) = (from.to_path_buf(), to.to_path_buf());
+        let (sender, renamed) = mpsc::channel();
+        std::thread::spawn(move || sender.send(rename(&old, &new)));
+        match renamed.recv_timeout(LIMIT) {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => panic!("{} can't be renamed: {error}", from.display()),
+            Err(_) => panic!("{} is still waiting to be renamed after {LIMIT:?}", from.display()),
+        }
+    };
+    let core = Core::new(Vec::new());
+    let docs = core.folder("above/middle/docs", &["a.md"]);
+    let document = docs.join("a.md");
+    let (above, moved) = (core.dir.path().join("above"), core.dir.path().join("moved"));
+    if document_open {
+        core.ok::<()>("watch_document", json!({ "path": document }));
+    }
+    if folder_open {
+        core.open_folder(&docs, 1);
+    }
+    for _ in 0..2 {
+        rename(&above, &moved);
+        if document_open {
+            told(&core.documents, false);
+        }
+        if folder_open {
+            told(&core.changes, false);
+        }
+        rename(&moved, &above);
+        if document_open {
+            told(&core.documents, true);
+            while core.documents.recv_timeout(Duration::from_millis(500)).is_ok() {}
+            assert!(core.told_of_a_save(&document, LIMIT), "the document's save shows");
+        }
+        if folder_open {
+            // Windows' watcher stopped for the rename, and asks for a new walk once it's watching again. The Mac's never
+            // stops.
+            let (mut back, mut watching) = (false, !cfg!(windows));
+            while !back || !watching {
+                let report = core.changes.recv_timeout(LIMIT).expect("told that it came back");
+                back |= report["exists"] == true;
+                watching |= report["rescan"] == true;
+            }
+            while core.changes.recv_timeout(Duration::from_millis(500)).is_ok() {}
+            let new = docs.join("new.md");
+            fs::write(&new, "# New").expect("write");
+            loop {
+                let report = core.changes.recv_timeout(LIMIT).expect("the new document shows");
+                let added = report["added"].as_array().expect("a list");
+                if added.iter().any(|found| found["path"] == json!(new)) {
+                    break;
+                }
+            }
+            fs::remove_file(docs.join("new.md")).expect("delete");
+        }
+    }
+}
+
+#[test]
+fn file_6_7_a_folder_above_an_open_document_can_be_renamed() {
+    a_folder_above_can_be_renamed(true, false, rename);
+}
+
+#[test]
+fn file_6_7_a_folder_above_the_open_folder_can_be_renamed() {
+    a_folder_above_can_be_renamed(false, true, rename);
+}
+
+#[test]
+fn file_6_7_a_folder_above_an_open_document_in_the_open_folder_can_be_renamed() {
+    a_folder_above_can_be_renamed(true, true, rename);
+}
+
+#[cfg(windows)]
+#[test]
+fn file_6_7_a_folder_above_an_open_document_can_be_renamed_in_the_shell() {
+    a_folder_above_can_be_renamed(true, false, rename_in_the_shell);
+}
+
+#[cfg(windows)]
+#[test]
+fn file_6_7_a_folder_above_the_open_folder_can_be_renamed_in_the_shell() {
+    a_folder_above_can_be_renamed(false, true, rename_in_the_shell);
+}
+
+#[cfg(windows)]
+#[test]
+fn file_6_7_a_folder_above_an_open_document_in_the_open_folder_can_be_renamed_in_the_shell() {
+    a_folder_above_can_be_renamed(true, true, rename_in_the_shell);
+}
+
+/// The folder a program was started in is the whole program's, and so is that of the programs it starts, as other
+/// tests do. So this test runs itself again, alone, in a program started in the folder to be renamed.
+#[cfg(windows)]
+#[test]
+fn file_6_7_the_folder_arkdo_was_started_in_can_be_renamed() {
+    const STARTED_IN: &str = "ARKDO_TEST_STARTED_IN";
+    if let Some(dir) = std::env::var_os(STARTED_IN).map(PathBuf::from) {
+        let (above, moved) = (dir.join("above"), dir.join("moved"));
+        assert!(rename(&above, &moved).is_err(), "Windows holds the working folder");
+        crate::leave_working_folder();
+        rename(&above, &moved).expect("renamed");
+        return;
+    }
+    let dir = tempfile::tempdir().expect("dir");
+    let docs = dir.path().join("above").join("docs");
+    fs::create_dir_all(&docs).expect("folder");
+    let run = std::process::Command::new(std::env::current_exe().expect("the tests' program"))
+        .args([
+            "--exact",
+            "command_tests::file_6_7_the_folder_arkdo_was_started_in_can_be_renamed",
+        ])
+        .env(STARTED_IN, dir.path())
+        .current_dir(&docs)
+        .output()
+        .expect("the test runs again");
+    assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stdout));
+    assert!(dir.path().join("moved").exists(), "it was renamed");
+}
+
 #[test]
 fn view_3_6_images_are_let_through_the_asset_protocol_one_image_file_at_a_time() {
     use tauri::Manager;

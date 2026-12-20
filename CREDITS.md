@@ -52,6 +52,7 @@ The libraries below are the ones Arkdo uses directly. Each brings in libraries o
 | `tauri-plugin-single-instance` | 2.5.5 | Apache-2.0 or MIT, used under MIT | https://github.com/tauri-apps/plugins-workspace | Keeps Arkdo to one running copy, which opens what a second launch was given |
 | open | 5.4.5 | MIT | https://github.com/Byron/open-rs | The opener plugin's way of handing a link to the system |
 | objc2, objc2-app-kit, objc2-core-graphics, objc2-foundation and block2 | 0.6.5, 0.3.2, 0.3.2, 0.3.2 and 0.6.2 | MIT (objc2-app-kit and objc2-core-graphics are Zlib, Apache-2.0 or MIT, used under MIT) | https://github.com/madsmtm/objc2 | The Mac's app only: hearing when the window has left full screen, and of swipes on the trackpad, easing the mouse wheel, and comparing accented file names |
+| windows-sys | 0.61.2 | MIT or Apache-2.0, used under MIT | https://github.com/microsoft/windows-rs | Calls Windows for the locks that let the folders above a watched one be renamed |
 | serde_json | 1.0.154 | MIT or Apache-2.0, used under MIT | https://github.com/serde-rs/json | Reads and writes the settings and session files |
 
 The app's icon was drawn for Arkdo, and is under Arkdo's MIT licence.
@@ -60,7 +61,7 @@ The app's icon was drawn for Arkdo, and is under Arkdo's MIT licence.
 
 ### MIT
 
-Tauri, wry, `@tauri-apps/api`, `tauri-plugin-dialog`, `tauri-plugin-opener`, `tauri-plugin-single-instance`, open, Svelte, serde, serde_json, Octicons, Mermaid, morphdom, notify-debouncer-full, ignore, rfd, objc2 and its crates, Shiki, oniguruma-to-es, KaTeX, and unified with the remark, rehype and syntax-tree libraries above, are used under the MIT licence, with these copyright notices:
+Tauri, wry, `@tauri-apps/api`, `tauri-plugin-dialog`, `tauri-plugin-opener`, `tauri-plugin-single-instance`, open, Svelte, serde, serde_json, Octicons, Mermaid, morphdom, notify-debouncer-full, windows-sys, ignore, rfd, objc2 and its crates, Shiki, oniguruma-to-es, KaTeX, and unified with the remark, rehype and syntax-tree libraries above, are used under the MIT licence, with these copyright notices:
 
 - Tauri, `@tauri-apps/api`, `tauri-plugin-dialog`, `tauri-plugin-opener` and `tauri-plugin-single-instance`: Copyright (c) 2017 - Present Tauri Apps Contributors
 - wry: Copyright (c) 2020-2023 Ngo Iok Ui & Tauri Programme within The Commons Conservancy
@@ -76,6 +77,7 @@ Tauri, wry, `@tauri-apps/api`, `tauri-plugin-dialog`, `tauri-plugin-opener`, `ta
 - regex: Copyright (c) 2014 The Rust Project Developers
 - rfd: Copyright (c) 2022 Bartłomiej Maryńczak
 - objc2, objc2-app-kit, objc2-core-graphics, objc2-foundation and block2: Mads Marquart and the objc2 contributors (the crates carry no licence file)
+- windows-sys: Copyright (c) Microsoft Corporation
 - Shiki and its packages: Copyright (c) 2021 Pine Wu, Copyright (c) 2023 Anthony Fu
 - oniguruma-to-es: Copyright (c) 2024-2026 Steven Levithan
 - KaTeX and its fonts: Copyright (c) 2013-2020 Khan Academy and other contributors
