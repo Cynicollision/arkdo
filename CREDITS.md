@@ -2,7 +2,7 @@
 
 Arkdo is built on the work of others. This file lists every third-party library, font and image that ships in the app, and it gains a row in the PR that brings one in. Tools that only build or test the app (Vite, TypeScript, Vitest and so on) don't ship, so they aren't listed.
 
-The libraries below are the ones Arkdo uses directly. Each brings in libraries of its own. The app carries a text file with all of them and their licenses, `THIRD-PARTY-LICENSES.txt`, written from the dependencies when it's built, and its **Credits and Licenses** opens this page (APP-6.2). The file is in `Arkdo.app/Contents/Resources` on the Mac, and beside `arkdo.exe` on Windows.
+The libraries below are the ones Arkdo uses directly. Each brings in libraries of its own. The app carries a text file with all of them and their licenses, `THIRD-PARTY-LICENSES.txt`, written from the dependencies when it's built, and its **Credits and Licenses** opens this page. The file is in `Arkdo.app/Contents/Resources` on the Mac, and beside `arkdo.exe` on Windows.
 
 ## What ships
 
