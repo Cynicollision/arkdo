@@ -132,7 +132,7 @@ fn window_to_ease<R: Runtime>(app: &AppHandle<R>, event: &NSEvent) -> Option<Ret
         return None;
     }
     let over = event.window(MainThreadMarker::new()?)?;
-    [crate::MAIN_WINDOW, crate::preferences::LABEL]
+    [crate::MAIN_WINDOW, crate::small_window::PREFERENCES.label]
         .into_iter()
         .filter_map(|label| app.get_webview_window(label)?.ns_window().ok())
         .any(|window| window.cast_const().cast() == Retained::as_ptr(&over))

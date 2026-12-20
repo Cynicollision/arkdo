@@ -151,6 +151,16 @@ export function shortcutFor(event: KeyboardEvent, mac = isMac()): Action | undef
     )?.action;
 }
 
+/** Whether a key press closes one of the small windows, Preferences or About: Esc, and Ctrl+W or ⌘W (PREF-1.1). */
+export function closesSmallWindow(event: KeyboardEvent): boolean {
+    // Esc leaves the spelling being composed, or an open list, first.
+    if (event.isComposing || event.defaultPrevented) return false;
+    return (
+        event.key === 'Escape' ||
+        (commandHeld(event) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'w')
+    );
+}
+
 /**
  * The toggle a key press asks for in a search box (SRCH-1.4): Alt+C for **Match Case** and Alt+W for **Whole Word**,
  * or ⌥⌘C and ⌥⌘W on the Mac, where ⌥ alone types another letter. ⌥ changes the letter there with ⌘ held too, so then

@@ -947,7 +947,7 @@ fn open_preferences(core: &Core) -> WebviewWindow<MockRuntime> {
     use tauri::Manager;
     let () = core.ok("open_preferences", json!({}));
     core._app
-        .get_webview_window(crate::preferences::LABEL)
+        .get_webview_window(crate::small_window::PREFERENCES.label)
         .expect("the window opens")
 }
 
@@ -958,6 +958,20 @@ fn pref_1_1_opening_preferences_again_keeps_the_one_window() {
     open_preferences(&core);
     open_preferences(&core);
     assert_eq!(core._app.webview_windows().len(), 2, "the main window and Preferences");
+}
+
+#[test]
+fn app_6_1_opening_about_again_keeps_the_one_window_and_it_reads_the_version() {
+    use crate::small_window::ABOUT;
+    use tauri::Manager;
+    let core = Core::new(Vec::new());
+    for _ in 0..2 {
+        crate::commands::show_small_window(core._app.handle(), &ABOUT).expect("the window opens");
+    }
+    assert_eq!(core._app.webview_windows().len(), 2, "the main window and About");
+    let about = core._app.get_webview_window(ABOUT.label).expect("the window opens");
+    let info: Value = ok(&about, "app_info", json!({}));
+    assert_eq!(info, json!({ "name": "Arkdo", "version": env!("CARGO_PKG_VERSION") }));
 }
 
 #[test]

@@ -15,7 +15,7 @@
         type Width,
     } from './core.ts';
     import { Settings, showTheme } from './settings.svelte.ts';
-    import { commandHeld, isMac } from './shortcuts.ts';
+    import { closesSmallWindow, isMac } from './shortcuts.ts';
 
     const THEMES: readonly [Theme, string][] = [
         ['system', 'System'],
@@ -63,12 +63,7 @@
     }
 
     function keydown(event: KeyboardEvent): void {
-        // Esc leaves the spelling being composed, or an open list, first.
-        if (event.isComposing || event.defaultPrevented) return;
-        const close =
-            event.key === 'Escape' ||
-            (commandHeld(event) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'w');
-        if (!close) return;
+        if (!closesSmallWindow(event)) return;
         event.preventDefault();
         void closeWindow().catch(() => undefined);
     }
@@ -213,7 +208,7 @@
         flex-direction: column;
         height: 100%;
         overflow-y: auto;
-        /* Fixed, so the page is as high as its window (`preferences.rs`) whatever the system's font. */
+        /* Fixed, so the page is as high as its window (`small_window.rs`) whatever the system's font. */
         line-height: 16px;
         color: var(--ui-fg);
         background: var(--doc-bg);

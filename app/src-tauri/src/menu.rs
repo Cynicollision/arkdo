@@ -1,11 +1,11 @@
 //! The app's menus and context menus, the system's own (APP-3.5, APP-1.5). An item appears once the task that builds
 //! its feature does (APP-3.1). Choosing one sends its id to the front end as a [`crate::events::MENU`] event, except
 //! **Exit**, which the core handles itself, once the front end has saved the session (`ask_to_close`),
-//! **Preferences…**, whose window the core opens (`preferences.rs`), and **Open Recent**'s items: a recent is sent to be opened as a second Arkdo's paths are ([`crate::events::OPEN_PATHS`]), and
+//! **Preferences…** and **About Arkdo**, whose windows the core opens (`small_window.rs`), **Arkdo on GitHub**, and **Open Recent**'s items: a recent is sent to be opened as a second Arkdo's paths are ([`crate::events::OPEN_PATHS`]), and
 //! **Clear Recently Opened** is done here (HOME-2.3).
 //!
 //! On the Mac, **File**, **View** and **Go** are the system's menu bar, with the app menu, **Edit** for the clipboard's
-//! keys and Find, and **Window**, and **Exit** is the app menu's **Quit Arkdo** (APP-3.4). Elsewhere the
+//! keys and Find, **Window** and **Help**, and **Exit** is the app menu's **Quit Arkdo** (APP-3.4). Elsewhere the
 //! window has no menu bar: their items, **Find…**, **Search Folder…** and **Quick Open…** are one menu, in groups split by lines, that the window's ☰ button opens
 //! ([`ContextMenu::AppMenu`]), which saves the menu bar's row and keeps the system's title bar (APP-3.5).
 //!
@@ -15,6 +15,7 @@
 //! change, and the front end says what the tabs' items depend on ([`set_state`]).
 
 use crate::settings::{Settings, Theme, Width, ZOOM_DEFAULT, ZOOM_MAX, ZOOM_MIN};
+use crate::small_window::{self, SmallWindow};
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -81,6 +82,9 @@ const CLEAR_RECENT: &str = "clear-recent";
 const CLOSE_WINDOW: &str = "close-window";
 /// **Preferences…**, or the Mac's **Settings…**, which the core opens itself (PREF-1.1).
 const PREFERENCES: &str = "preferences";
+/// **About Arkdo** and **Arkdo on GitHub**, which the core opens itself (APP-6.1).
+const ABOUT: &str = "about";
+const REPOSITORY: &str = "repository";
 const EXIT: &str = "exit";
 
 /// FILE-7.1's name for the system's file manager.
@@ -184,12 +188,12 @@ pub struct Menus<R: Runtime> {
     window: Mutex<WindowMenus>,
 }
 
-/// What the greyed-out items depend on: what the front end last said, whether the window is open (APP-8.4), and whether
-/// the Preferences window is in front of it.
+/// What the greyed-out items depend on: what the front end last said, whether the window is open (APP-8.4), and
+/// which small window, Preferences or About, is in front of it.
 struct WindowMenus {
     state: MenuState,
     open: bool,
-    preferences: bool,
+    small: Option<&'static str>,
 }
 
 /// Builds the menus, showing `settings`: on the Mac as the menu bar, and elsewhere as the ☰ button's menu. `&` marks
@@ -223,7 +227,7 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
                 .map(|item| (theme, item))
         })
         .collect::<tauri::Result<Vec<_>>>()?;
-    let show_sidebar = CheckMenuItem::with_id(app, SHOW_SIDEBAR, "S&how Sidebar", false, true, Some("CmdOrCtrl+B"))?;
+    let show_sidebar = CheckMenuItem::with_id(app, SHOW_SIDEBAR, "Show Sidebar", false, true, Some("CmdOrCtrl+B"))?;
     let expand_all = MenuItem::with_id(app, EXPAND_ALL, "Expand A&ll", false, None::<&str>)?;
     let collapse_all = MenuItem::with_id(app, COLLAPSE_ALL, "Collapse All", false, None::<&str>)?;
     let width = Submenu::with_items(app, "&Width", true, &items(&widths))?;
@@ -243,12 +247,14 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
     let previous_tab = MenuItem::with_id(app, PREVIOUS_TAB, "Pre&vious Tab", false, Some(TAB_KEYS.1))?;
     let reopen_tab = MenuItem::with_id(app, REOPEN_TAB, "Reopen Closed Ta&b", false, Some("CmdOrCtrl+Shift+T"))?;
 
+    let about = MenuItem::with_id(app, ABOUT, "&About Arkdo", true, None::<&str>)?;
+    let repository = MenuItem::with_id(app, REPOSITORY, "Arkdo on &GitHub", true, None::<&str>)?;
+
     // The groups of items, in order, each group a menu's share of them, with a line between groups.
-    let file: [&[&dyn IsMenuItem<R>]; 4] = [
+    let file: [&[&dyn IsMenuItem<R>]; 3] = [
         &[&open_file, &open_folder, &open_recent],
         &[&close_tab, &close_folder],
         &[&reveal],
-        &[&preferences, &exit],
     ];
     let view: [&[&dyn IsMenuItem<R>]; 3] = [
         &[&zoom_in, &zoom_out, &actual_size],
@@ -256,7 +262,7 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
         &[&show_sidebar, &expand_all, &collapse_all],
     ];
     let app_menu = if cfg!(target_os = "macos") {
-        // The Mac's menu bar: the app menu, File, Edit, View, Go and Window (APP-3.4). The app menu has the system's
+        // The Mac's menu bar: the app menu, File, Edit, View, Go, Window and Help (APP-3.4). The app menu has the system's
         // own items and the app's Quit, which saves the session first as Exit does; File has no Exit.
         // ⌘C reaches the webview only through Edit's Copy, the system's own item, since WKWebView copies when the menu
         // bar sends it `copy:`; Windows' webview takes Ctrl+C itself. Cut and Paste are there the same way, for the
@@ -266,7 +272,8 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
         let hide = PredefinedMenuItem::hide(app, None)?;
         let hide_others = PredefinedMenuItem::hide_others(app, None)?;
         let show_all = PredefinedMenuItem::show_all(app, None)?;
-        let arkdo: [&[&dyn IsMenuItem<R>]; 4] = [
+        let arkdo: [&[&dyn IsMenuItem<R>]; 5] = [
+            &[&about],
             &[&preferences],
             &[&services],
             &[&hide, &hide_others, &show_all],
@@ -300,16 +307,22 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
         let window = Submenu::with_items(app, "Window", true, &with_lines(app, &window)?.items())?;
         #[cfg(target_os = "macos")]
         window.set_as_windows_menu_for_nsapp()?;
-        let bar = Menu::with_items(app, &[&arkdo, &file, &edit, &view, &go, &window])?;
+        // The system puts its search of the menus in the Help menu.
+        let help = Submenu::with_items(app, "Help", true, &[&repository])?;
+        #[cfg(target_os = "macos")]
+        help.set_as_help_menu_for_nsapp()?;
+        let bar = Menu::with_items(app, &[&arkdo, &file, &edit, &view, &go, &window, &help])?;
         app.set_menu(bar.clone())?;
         bar
     } else {
         // The ☰ button's menu: File's items first, with Find and Quick Open after the ones that open something, then
-        // View's and Go's, with Preferences and Exit last. Collapse All has no access key, since the letters run out and
-        // the sidebar has a button for it.
+        // View's and Go's, with Help, Preferences and Exit last. Show Sidebar and Collapse All have no access key, since
+        // the letters run out: one has a shortcut, and the sidebar has a button for the other.
+        let help = Submenu::with_items(app, "&Help", true, &[&about, &repository])?;
+        let last: [&[&dyn IsMenuItem<R>]; 1] = [&[&help, &preferences, &exit]];
         let find: [&[&dyn IsMenuItem<R>]; 1] = [&[&find, &search_folder, &quick_open]];
         let go: [&[&dyn IsMenuItem<R>]; 3] = [&[&back, &forward], &[&next_tab, &previous_tab], &[&reopen_tab]];
-        let groups = [&file[..1], &find[..], &file[1..3], &view[..], &go[..], &file[3..]].concat();
+        let groups = [&file[..1], &find[..], &file[1..], &view[..], &go[..], &last[..]].concat();
         Menu::with_items(app, &with_lines(app, &groups)?.items())?
     };
     app.manage(Menus {
@@ -341,7 +354,7 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
         window: Mutex::new(WindowMenus {
             state: MenuState::default(),
             open: true,
-            preferences: false,
+            small: None,
         }),
     });
     sync(app, settings);
@@ -482,10 +495,20 @@ pub struct MenuState {
 }
 
 impl WindowMenus {
-    /// What the items show: with the window closed, or the Preferences window in front, as if it had nothing open, so
+    /// A small window came to the front, or no longer is. When one takes over from the other, the two can be heard of
+    /// in either order, so only the one in front can say it no longer is.
+    fn small_focused(&mut self, label: &'static str, focused: bool) {
+        if focused {
+            self.small = Some(label);
+        } else if self.small == Some(label) {
+            self.small = None;
+        }
+    }
+
+    /// What the items show: with the window closed, or a small window in front, as if it had nothing open, so
     /// none acts on what can't be seen or isn't in use.
     fn shown(&self) -> MenuState {
-        if self.open && !self.preferences {
+        if self.open && self.small.is_none() {
             self.state
         } else {
             MenuState::default()
@@ -505,10 +528,11 @@ pub fn set_window_open<R: Runtime>(app: &AppHandle<R>, open: bool) {
     let _ = app.run_on_main_thread(move || change_window_menus(&handle, |window| window.open = open));
 }
 
-/// The Preferences window came to the front, or no longer is.
-pub fn set_preferences_focused<R: Runtime>(app: &AppHandle<R>, focused: bool) {
+/// Preferences or About came to the front, or no longer is.
+pub fn set_small_window_focused<R: Runtime>(app: &AppHandle<R>, small: &'static SmallWindow, focused: bool) {
     let handle = app.clone();
-    let _ = app.run_on_main_thread(move || change_window_menus(&handle, |window| window.preferences = focused));
+    let _ = app
+        .run_on_main_thread(move || change_window_menus(&handle, |window| window.small_focused(small.label, focused)));
 }
 
 fn change_window_menus<R: Runtime>(app: &AppHandle<R>, change: impl FnOnce(&mut WindowMenus)) {
@@ -516,14 +540,14 @@ fn change_window_menus<R: Runtime>(app: &AppHandle<R>, change: impl FnOnce(&mut 
         return;
     };
     // The lock isn't held while the items change, which waits on the main thread, whose handlers take it.
-    let (state, open, preferences) = {
+    let (state, open, small) = {
         let mut window = menus.window.lock().expect("the menus' lock isn't poisoned");
         change(&mut window);
-        (window.shown(), window.open, window.preferences)
+        (window.shown(), window.open, window.small.is_some())
     };
-    let _ = menus.close_window.set_enabled(open || preferences);
-    // Home has it too, so only the window being closed or behind Preferences greys it out.
-    let _ = menus.quick_open.set_enabled(open && !preferences);
+    let _ = menus.close_window.set_enabled(open || small);
+    // Home has it too, so only the window being closed or behind a small one greys it out.
+    let _ = menus.quick_open.set_enabled(open && !small);
     let _ = menus.select_all.set_enabled(state.document_open || state.text_box);
     for item in [&menus.find, &menus.find_next, &menus.find_previous] {
         let _ = item.set_enabled(state.document_open);
@@ -532,7 +556,7 @@ fn change_window_menus<R: Runtime>(app: &AppHandle<R>, change: impl FnOnce(&mut 
         .search_folder
         .set_enabled(state.document_open || state.folder_open);
     let _ = menus.reveal.set_enabled(state.document_open);
-    let _ = menus.close_tab.set_enabled(state.document_open || preferences);
+    let _ = menus.close_tab.set_enabled(state.document_open || small);
     let _ = menus.close_folder.set_enabled(state.folder_open);
     let _ = menus.show_sidebar.set_enabled(state.folder_open);
     let _ = menus.expand_all.set_enabled(state.folder_open);
@@ -727,12 +751,20 @@ pub fn handle<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
             }
         }
         // Making a window here, on the main thread, deadlocks on Windows.
-        PREFERENCES => {
+        id @ (PREFERENCES | ABOUT) => {
+            let small = if id == ABOUT {
+                &small_window::ABOUT
+            } else {
+                &small_window::PREFERENCES
+            };
             let app = app.clone();
-            tauri::async_runtime::spawn_blocking(move || crate::commands::show_preferences(&app));
+            tauri::async_runtime::spawn_blocking(move || crate::commands::show_small_window(&app, small));
+        }
+        REPOSITORY => {
+            tauri::async_runtime::spawn(crate::commands::open_repository());
         }
         // The window in front is the one they're for, as ⌘W is in any Mac app.
-        CLOSE_TAB | CLOSE_WINDOW if crate::preferences::focused(app) => crate::preferences::close(app),
+        CLOSE_TAB | CLOSE_WINDOW if let Some(small) = small_window::focused(app) => small_window::close(app, small),
         CLOSE_WINDOW => {
             if let Some(window) = app.get_webview_window(crate::MAIN_WINDOW) {
                 let _ = window.close();
@@ -829,17 +861,28 @@ mod tests {
             can_go_forward: true,
             text_box: true,
         };
-        let shown = |open, preferences| {
-            WindowMenus {
-                state,
-                open,
-                preferences,
-            }
-            .shown()
+        let shown = |open, small| WindowMenus { state, open, small }.shown();
+        assert_eq!(shown(true, None), state);
+        assert_eq!(shown(false, None), MenuState::default());
+        assert_eq!(shown(true, Some("about")), MenuState::default(), "About is in front");
+    }
+
+    #[test]
+    fn app_3_4_the_small_window_in_front_is_told_whichever_is_heard_of_first() {
+        let mut window = WindowMenus {
+            state: MenuState::default(),
+            open: true,
+            small: None,
         };
-        assert_eq!(shown(true, false), state);
-        assert_eq!(shown(false, false), MenuState::default());
-        assert_eq!(shown(true, true), MenuState::default(), "Preferences is in front");
+        window.small_focused("preferences", true);
+        window.small_focused("about", true);
+        window.small_focused("preferences", false);
+        assert_eq!(window.small, Some("about"));
+        window.small_focused("about", false);
+        window.small_focused("preferences", true);
+        assert_eq!(window.small, Some("preferences"));
+        window.small_focused("preferences", false);
+        assert_eq!(window.small, None);
     }
 
     #[test]
