@@ -134,7 +134,10 @@ fn hold(handle: &File, broken: &Event, stop: &Event, taken: &mpsc::Sender<io::Re
                     continue;
                 }
                 _ => {
-                    eprintln!("LOCK refused: {error}");
+                    {
+                        use std::io::Write;
+                        let _ = writeln!(io::stderr(), "LOCK refused: {error}");
+                    }
                     let _ = taken.send(Err(error));
                     return false;
                 }
@@ -153,20 +156,22 @@ fn hold(handle: &File, broken: &Event, stop: &Event, taken: &mpsc::Sender<io::Re
             }
             GetOverlappedResult(file, &overlapped, &mut length, 1) != 0
         };
-        eprintln!(
-            "LOCK {} stopped={stopped} ended={ended} new={} flags={} error={}",
-            std::process::id(),
-            output.NewOplockLevel,
-            output.Flags,
-            io::Error::last_os_error()
-        );
+        {
+            use std::io::Write;
+            let _ = writeln!(
+                io::stderr(),
+                "LOCK {:?} stopped={stopped} ended={ended} internal={:#x} old={} new={} flags={}",
+                std::thread::current().id(),
+                overlapped.Internal,
+                output.OriginalOplockLevel,
+                output.NewOplockLevel,
+                output.Flags,
+            );
+        }
         // A rename leaves the lock's read half and takes its handle half. A change to the folder's contents takes both,
         // and can have the same flag though nothing waits on it. A lock broken just as it was stopped still has a
         // rename waiting for what else is open on the folder.
-        if ended
-            && output.NewOplockLevel == OPLOCK_LEVEL_CACHE_READ
-            && output.Flags & REQUEST_OPLOCK_OUTPUT_FLAG_ACK_REQUIRED != 0
-        {
+        if ended && output.Flags & REQUEST_OPLOCK_OUTPUT_FLAG_ACK_REQUIRED != 0 {
             return true;
         }
         if stopped || !ended {
@@ -263,5 +268,59 @@ mod tests {
         // The channel closes once the lock's thread has ended, and its handle with it.
         assert_eq!(told.recv_timeout(WAIT), Err(mpsc::RecvTimeoutError::Disconnected));
         fs::rename(dir.path().join("above"), dir.path().join("moved")).expect("rename");
+    }
+}
+
+#[cfg(test)]
+mod probe {
+    use super::*;
+    use std::io::Write;
+
+    #[test]
+    fn probe() {
+        let say = |text: &str| {
+            let _ = writeln!(io::stderr(), "PROBE {text}");
+        };
+        for what in [
+            "create",
+            "write",
+            "delete file",
+            "make folder",
+            "rename inside",
+            "rename itself",
+            "rename above",
+            "remove itself",
+        ] {
+            let dir = tempfile::tempdir().expect("dir");
+            let folder = dir.path().join("above").join("folder");
+            std::fs::create_dir_all(&folder).expect("create");
+            std::fs::write(folder.join("old.md"), "a").expect("write");
+            if what == "remove itself" {
+                std::fs::remove_file(folder.join("old.md")).expect("delete");
+            }
+            let lock = FolderLock::new(
+                &folder,
+                || {
+                    let _ = writeln!(io::stderr(), "PROBE   let go");
+                },
+                || (),
+            )
+            .expect("lock");
+            say(what);
+            let result = match what {
+                "create" => std::fs::write(folder.join("new.md"), "a"),
+                "write" => std::fs::write(folder.join("old.md"), "abc"),
+                "delete file" => std::fs::remove_file(folder.join("old.md")),
+                "make folder" => std::fs::create_dir(folder.join("new")),
+                "rename inside" => std::fs::rename(folder.join("old.md"), folder.join("x.md")),
+                "rename itself" => std::fs::rename(&folder, dir.path().join("above").join("x")),
+                "rename above" => std::fs::rename(dir.path().join("above"), dir.path().join("x")),
+                _ => std::fs::remove_dir(&folder),
+            };
+            say(&format!("  {what}: {result:?}"));
+            std::thread::sleep(Duration::from_millis(500));
+            drop(lock);
+            std::thread::sleep(Duration::from_millis(100));
+        }
     }
 }
