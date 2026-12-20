@@ -2,7 +2,7 @@
 
 Arkdo is built on the work of others. This file lists every third-party library, font and image that ships in the app, and it gains a row in the PR that brings one in. Tools that only build or test the app (Vite, TypeScript, Vitest and so on) don't ship, so they aren't listed.
 
-The libraries below are the ones Arkdo uses directly. Each brings in libraries of its own. From M04 the app's **Credits and Licences** lists all of them, generated from the dependencies when the app is built (APP-6.2).
+The libraries below are the ones Arkdo uses directly. Each brings in libraries of its own. From M04 the app carries a text file with all of them and their licences, written from the dependencies when it's built, and its **Credits and Licences** opens this page (APP-6.2).
 
 ## What ships
 
@@ -108,7 +108,7 @@ SOFTWARE.
 
 ### Apache-2.0
 
-tao is used under the Apache License, Version 2.0, whose full text is at https://www.apache.org/licenses/LICENSE-2.0. It has no NOTICE file. The app's **Credits and Licences** will carry the licence's full text (APP-6.2).
+tao is used under the Apache License, Version 2.0, whose full text is at https://www.apache.org/licenses/LICENSE-2.0. It has no NOTICE file. The text file in the app will carry the licence's full text (APP-6.2).
 
 ### ISC
 

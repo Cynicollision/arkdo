@@ -81,10 +81,11 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 
 | ID | Requirement | Status |
 |---|---|---|
-| VIEW-8.1 | The user can open an outline of the active document's headings, in order and indented by level, named as they read in the document. A document with no headings shall say so. | Planned |
+| VIEW-8.1 | The user can show an outline of the active document's headings, in a panel at the document's right, in order and indented by how they're nested, named as they read in the document. A document with no headings shall say so. | Planned |
 | VIEW-8.2 | Choosing a heading shall scroll the document to it and add a step to the window's history, as following a `#heading` link does (TAB-5.2). | Planned |
-| VIEW-8.3 | The outline shall show which heading the reader is under, and follow live reloads (VIEW-5). | Planned |
-| VIEW-8.4 | The outline shall open from a menu and a shortcut, and be usable without a mouse (APP-3.2). | Planned |
+| VIEW-8.3 | The outline shall mark the heading the reader is under, and follow live reloads (VIEW-5). | Planned |
+| VIEW-8.4 | **View → Show Outline** (Ctrl+Shift+B) shall show and hide it, and showing it shall put the keyboard on the heading the reader is under. Its keys shall be the tree's (TREE-2.4): ↑ and ↓ move, Enter goes to the heading, and typing its first letters jumps to it. Esc shall return to the document, leaving the outline open. | Planned |
+| VIEW-8.5 | The outline is hidden until it's first shown, and can be resized by dragging its edge. Whether it shows and its width shall be remembered, for every document (owner, 2026-12-20, was VIEW-Q3). | Planned |
 
 ## Known gaps
 
@@ -113,10 +114,6 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
   - A diagram has one button, to expand it (DIAG-4.1), shown on hover, where GitHub's has buttons to pan and zoom it in place. A diagram's error shows without GitHub's heading and its link to help.
   - A missing image, or a web image held back, is a labelled placeholder (VIEW-3.6, VIEW-4.2), rather than the browser's broken image.
   - A web address inside HTML that's shown as text, such as an `<iframe>`'s, isn't a link.
-
-## Open questions
-
-- **VIEW-Q3: Where does the outline show?** (VIEW-8) A box over the document, as Quick Open is, which closes once a heading is chosen; or a panel that stays beside the document, which takes width from it. **Default:** the box. Decided in M04's design pass (T3), with its menu item and shortcut.
 
 ## Notes
 
