@@ -16,6 +16,9 @@ const file = join(root, 'app/src-tauri/gen/THIRD-PARTY-LICENSES.txt');
 // Tauri names the system it's building for.
 const target = process.env.TAURI_ENV_TARGET_TRIPLE ?? hostTarget();
 
+// The same on every system, with 0.9 before 0.10.
+const order = new Intl.Collator('en', { numeric: true });
+
 const problems: string[] = [];
 function items(found: readonly Found[], settled: Readonly<Record<string, Settled>> = {}): Item[] {
     return found
@@ -25,7 +28,7 @@ function items(found: readonly Found[], settled: Readonly<Record<string, Settled
             problems.push(item.problem);
             return [];
         })
-        .sort((a, b) => (a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1));
+        .sort((a, b) => order.compare(a.name, b.name) || order.compare(a.version ?? '', b.version ?? ''));
 }
 
 const npm = npmPackages(root);

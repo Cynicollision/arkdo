@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { LEFT_OUT_GRAMMARS } from '../packages/render/src/grammars.ts';
 import { leaveOutGrammars } from '../packages/render/vite.ts';
 import { grammarNotices, grammars, npmPackages, webAddress } from '../tools/licenses/gather.ts';
-import { allowedWays, waysToComply } from '../tools/licenses/kinds.ts';
+import { allowedWays, licensesIn, waysToComply } from '../tools/licenses/kinds.ts';
 import { licensesFile, settle, uncredited, type Found, type Item } from '../tools/licenses/licenses.ts';
 import { GRAMMARS } from '../tools/licenses/settled.ts';
 
@@ -118,6 +118,14 @@ describe('APP-6.2 the license used', () => {
         expect(item.texts).toEqual(['By me', MIT.trim()]);
     });
 
+    test('a BSD license with a third condition isn’t taken for the one with two', () => {
+        const three = readFileSync('tools/licenses/texts/rust-alloc-no-stdlib.txt', 'utf8');
+        const two = readFileSync('tools/licenses/texts/matlab-language-grammar.txt', 'utf8');
+        expect(licensesIn(three)).toEqual(['BSD-3-Clause']);
+        expect(licensesIn(two)).toEqual(['BSD-2-Clause']);
+        expect(licensesIn(`${two}\nAll advertising materials mentioning features must say so.`)).toEqual([]);
+    });
+
     test('expressions with AND, OR, WITH and brackets', () => {
         expect(waysToComply('(MIT OR Apache-2.0) AND Unicode-3.0')).toEqual([
             ['MIT', 'Unicode-3.0'],
@@ -140,19 +148,25 @@ test('APP-6.2 the file has each item, and a text that several share once', () =>
 });
 
 describe('APP-6.2 what ships', () => {
-    let root: string;
-    afterEach(() => rmSync(root, { recursive: true, force: true }));
-    function write(files: Record<string, unknown>): void {
-        root = mkdtempSync(join(tmpdir(), 'arkdo-licenses-'));
+    let made: string | undefined;
+    afterEach(() => {
+        if (made !== undefined) rmSync(made, { recursive: true, force: true });
+        made = undefined;
+    });
+    /** Writes files in a folder of their own, and gives it. */
+    function write(files: Record<string, unknown>): string {
+        const root = mkdtempSync(join(tmpdir(), 'arkdo-licenses-'));
+        made = root;
         for (const [path, content] of Object.entries(files)) {
             mkdirSync(dirname(join(root, path)), { recursive: true });
             writeFileSync(join(root, path), typeof content === 'string' ? content : JSON.stringify(content));
         }
+        return root;
     }
 
     test('the app’s packages and all they bring, each at the version its user gets, without the tools', () => {
         const about = (name: string, version: string) => ({ name, version, license: 'MIT', repository: `me/${name}` });
-        write({
+        const root = write({
             'package-lock.json': {
                 packages: {
                     app: { dependencies: { '@own/render': '*', a: '1' }, devDependencies: { tool: '1' } },

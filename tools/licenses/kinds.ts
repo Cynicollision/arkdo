@@ -3,11 +3,15 @@
  * that isn't here, such as the GPL, fails the build.
  */
 
-/** Each license, the one Arkdo would rather use first, with words only its text has. */
-const KINDS: readonly { id: string; marks: readonly RegExp[]; source?: true }[] = [
+/** Each license, the one Arkdo would rather use first, with words its text has, and any that only a stricter one adds. */
+const KINDS: readonly { id: string; marks: readonly RegExp[]; not?: RegExp; source?: true }[] = [
     { id: 'MIT', marks: [/permission is hereby granted, ?free of charge, to any/, /above copyright notice/] },
     { id: 'ISC', marks: [/permission to use, copy, modify,? and(?:\/or)? distribute/, /permission notice appear/] },
-    { id: 'BSD-2-Clause', marks: [/redistribution and use in source and binary forms/] },
+    {
+        id: 'BSD-2-Clause',
+        marks: [/redistribution and use in source and binary forms/, /binary form must reproduce the above copyright/],
+        not: /neither the name|may not be used to endorse|advertising materials/,
+    },
     {
         id: 'BSD-3-Clause',
         marks: [
@@ -31,7 +35,9 @@ const KINDS: readonly { id: string; marks: readonly RegExp[]; source?: true }[] 
 /** The licenses a text holds: a file can have more than one. */
 export function licensesIn(text: string): string[] {
     const words = text.toLowerCase().replace(/\s+/g, ' ');
-    return KINDS.filter(({ marks }) => marks.every((mark) => mark.test(words))).map(({ id }) => id);
+    return KINDS.filter(({ marks, not }) => marks.every((mark) => mark.test(words)) && !not?.test(words)).map(
+        ({ id }) => id,
+    );
 }
 
 /** Whether a license asks for a pointer to the source code. */
