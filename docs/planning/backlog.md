@@ -21,13 +21,22 @@ Nothing here now.
 
 ---
 
-## M04 Version one
+## M04 Hardening
+
+Fixes, trying things by hand, and whichever of the Ideas the owner pulls in when it's planned. (owner, 2026-12-19)
+
+- **On Windows, an open document or folder stops the folders above it being moved or renamed.** Windows refuses to move a folder while a folder inside it is watched, and says it's in use, so renaming a project's parent folder in File Explorer fails while one of its documents is open in Arkdo. Every watcher holds its folder open: a document's (`watch_chain` in `watch.rs`) and the open folder's (`watch_with` in `folder.rs`). Two ways round it: keep watching as now, but have Windows say when something wants to move a folder above (an opportunistic lock on the folder), let go and watch again after; or watch from the top of the drive, which blocks no renames but hears every change on the disk. CI's Windows can test either, with folders renamed above an open document and an open folder and a save after. FILE's known gaps say so meanwhile. (noticed in M01 T10b2; moved from M03 T7, owner, 2026-12-19)
+- **Try the window's place and scales on other screens** (APP-1.4, APP-1.6, `window_place.rs`), then mark both `Implemented` and drop their known gap. On Windows at 100% and 150%: the window comes back the same moved, resized and maximized, and text and icons are sharp, also when it's moved between screens of different scales. On the Mac with an external screen: it's sharp there, comes back there, and opens on the built-in screen once the external one is unplugged, also when it was closed maximized there. (M03 T6; owner, 2026-12-19)
+- **A hardening pass.** What it covers is decided when M04 is planned; candidates are fresh-eyes reviews of the areas changed since M01's, tests that drive the built app, and the native menus and dialogs checked throughout (APP-1.5). (owner, 2026-12-05)
+
+---
+
+## M05 Version one
 
 - **The installer and default viewer.** APP-1.1, APP-7.1 to APP-7.3, APP-7.5, APP-8.1 and FILE-1.1: the Windows installer with file associations (the Mac's are in `tauri.macos.conf.json`), added to `release.yml` and `06-releasing.md`, and a README section on installing. Done when a pre-release tag puts an installer on GitHub Releases, it installs without admin rights, the owner sets Arkdo as the default for `.md`, and double-clicking a document shows it within a second. (M01 replanning, 2026-12-05)
 - **The keyboard and screen-reader pass.** APP-3.2, APP-9.2 and APP-9.3, at 100%, 150% and with Windows' text size raised, and on the Mac with VoiceOver and Full Keyboard Access. M01's tasks left checks for it: the diagrams' expanded view, the tabs (moving one without a mouse), Back and Forward, the tree and the sidebar's edge, and Home; M03 adds the find bar, the search panel, Quick Open and the Preferences window. (M01 replanning, 2026-12-05)
 - **About and credits.** APP-6, generated from `CREDITS.md` and the npm and Rust dependencies at build time, and the **Help** menu (APP-3.1). (planning, 2026-11-29)
 - **Updates.** APP-7.4 and its setting in Preferences (PREF-2.6): the updater plugin, its signing key kept as a repository secret, and the release workflow publishing its manifest. (planning, 2026-11-29)
-- **A hardening pass** before the public release. What it covers is decided when M04 is planned; candidates are fresh-eyes reviews of the areas changed since M01's, tests that drive the built app, and the native menus and dialogs checked throughout (APP-1.5). (owner, 2026-12-05)
 - **The public release.** A README written for strangers, with screenshots and install steps on both platforms (including SmartScreen, and Gatekeeper unless the Mac's app is notarized), release notes, and a project page linking to GitHub Releases. (planning, 2026-11-29)
 - **Decide on signing for the Mac.** An unsigned Mac app has to be allowed in System Settings before it opens the first time. Notarizing it needs the Apple Developer Program ($99 a year). M02 releases it unsigned for the owner; decide before the public release. (planning, 2026-11-29; replanning, 2026-12-12)
 
@@ -41,7 +50,6 @@ Nothing here now.
 
 ## Parked
 
-- **Try the window's place and scales on other screens** (APP-1.4, APP-1.6, `window_place.rs`), then mark both `Implemented` and drop their known gap. On Windows at 100% and 150%: the window comes back the same moved, resized and maximized, and text and icons are sharp, also when it's moved between screens of different scales. On the Mac with an external screen: it's sharp there, comes back there, and opens on the built-in screen once the external one is unplugged, also when it was closed maximized there. **Revisit when** v0.3.0 is released. (M03 T6; owner, 2026-12-19)
 - **Respect `.gitignore` in the tree**, as a setting, for folders slowed or cluttered by generated output. The `ignore` crate already supports it (TREE-1.3, FILE-5). **Revisit when** a folder the owner opens is slowed or cluttered by ignored files. (owner, 2026-11-29)
 - **One window per folder**, for reading several folders at once: a new window from **File → New Window**, and a document opened from outside going to the window whose folder holds it (FILE-4.1, M01 decision 10). **Revisit when** the owner misses it in daily reading (M03), or when planning after version 1. (planning, 2026-11-29)
 - **Code signing for Windows**, to remove SmartScreen's warning (APP-7.5), through Microsoft's cloud signing service at about $10 a month. **Revisit when** people other than the owner start using Arkdo. (planning, 2026-11-29)

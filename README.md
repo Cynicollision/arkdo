@@ -2,7 +2,7 @@
 
 A desktop viewer for Markdown, and only a viewer. Double-click a `.md` file and see it rendered the way GitHub would show it, Mermaid diagrams included, updating the moment the file is saved.
 
-> **Status:** early work. Version 1 is built in four milestones, and the first two are done: the foundation ([M01](docs/planning/milestones/M01-foundation.md)) and the Mac ([M02](docs/planning/milestones/M02-mac-native.md)). Arkdo shows documents live in tabs, with a folder's tree, sessions and Home. Its Mac app, for Apple silicon and macOS 15 or later, is on [GitHub Releases](https://github.com/Cynicollision/arkdo/releases), unsigned ([how to install it](docs/06-releasing.md)). Search and preferences come next ([M03](docs/planning/milestones/M03-daily-viewer.md)), then the Windows installer. [The roadmap](docs/planning/roadmap.md) has the rest. What the app will do is in [docs/requirements/](docs/requirements/README.md).
+> **Status:** early work. Version 1 is built in five milestones, and the first two are done: the foundation ([M01](docs/planning/milestones/M01-foundation.md)) and the Mac ([M02](docs/planning/milestones/M02-mac-native.md)). Arkdo shows documents live in tabs, with a folder's tree, sessions and Home. Its Mac app, for Apple silicon and macOS 15 or later, is on [GitHub Releases](https://github.com/Cynicollision/arkdo/releases), unsigned ([how to install it](docs/06-releasing.md)). Search and preferences come next ([M03](docs/planning/milestones/M03-daily-viewer.md)), then hardening, then the Windows installer. [The roadmap](docs/planning/roadmap.md) has the rest. What the app will do is in [docs/requirements/](docs/requirements/README.md).
 
 ## What it will do
 

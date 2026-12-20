@@ -2,7 +2,7 @@
 
 Arkdo is a Tauri 2 desktop app. A small Rust core reads, scans, watches and searches files, and a Svelte 5 front end, running in the system's webview, draws the window and shows documents. Turning Markdown into HTML is the job of a framework-free package, `@arkdo/render`, so it can be tested on its own and reused by a later Android app.
 
-This file describes the app as it's built. The little that's designed ahead names the milestone that builds it: updates and the Windows installer (M04). When code proves part of this wrong, fix it in the same PR.
+This file describes the app as it's built. The little that's designed ahead names the milestone that builds it: updates and the Windows installer (M05). When code proves part of this wrong, fix it in the same PR.
 
 ## Layers
 
@@ -174,8 +174,8 @@ The front end keeps the window's state (folder, tabs, tree) in one Svelte store 
 - **Renderer:** fixtures pair a Markdown file with its expected HTML, and are checked against what GitHub renders for the same file. They run under Vitest in Node, and the document view's behavior runs in Playwright's Chromium and WebKit.
 - **Rust core:** `cargo test` for decoding, the walk's pruning and limits, what a search matches, and the watcher's event merging.
 - **Front end:** component tests in a real browser, Chromium and WebKit, against the fake core that stands in for Tauri's commands and events (`@tauri-apps/api/mocks`). The same fake lets the front end run in a plain browser for quick previews.
-- **End to end:** none yet. Tests that drive the built app are a candidate for M04's hardening pass.
+- **End to end:** none yet. Tests that drive the built app are a candidate for M04, the hardening milestone.
 
 ## Builds and releases
 
-GitHub Actions (`.github/workflows/ci.yml`) runs the checks on each PR and builds the app on Windows and the Mac (M01, decision 8). Bundling is on for the Mac alone (`tauri.macos.conf.json`), so on Windows the build is the app without an installer, until M04. Pushing a version tag runs `release.yml`, which builds the Mac's app, unsigned, and attaches its `.dmg` to a GitHub Release. The job that builds can only read the repository, and the one that publishes runs none of its code. M04 adds the Windows installer, and from then the release also publishes the updater's manifest, signed with the updater's own key. That key is free and isn't code signing (APP-7). How to cut a release is in [06-releasing.md](06-releasing.md).
+GitHub Actions (`.github/workflows/ci.yml`) runs the checks on each PR and builds the app on Windows and the Mac (M01, decision 8). Bundling is on for the Mac alone (`tauri.macos.conf.json`), so on Windows the build is the app without an installer, until M05. Pushing a version tag runs `release.yml`, which builds the Mac's app, unsigned, and attaches its `.dmg` to a GitHub Release. The job that builds can only read the repository, and the one that publishes runs none of its code. M05 adds the Windows installer, and from then the release also publishes the updater's manifest, signed with the updater's own key. That key is free and isn't code signing (APP-7). How to cut a release is in [06-releasing.md](06-releasing.md).
