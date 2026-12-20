@@ -219,8 +219,12 @@ mod tests {
         let again = sender.clone();
         let lock = FolderLock::new(
             folder,
-            move || drop(sender.send("let go")),
-            move || drop(again.send("again")),
+            move || {
+                let _ = sender.send("let go");
+            },
+            move || {
+                let _ = again.send("again");
+            },
         )
         .expect("a lock on a local folder");
         (lock, told)
