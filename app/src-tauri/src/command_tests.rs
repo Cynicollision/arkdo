@@ -380,14 +380,14 @@ fn file_6_1_file_6_3_a_watched_document_reports_its_saves_and_its_deletion_until
     assert!(!core.told_of_a_save(&document, Duration::from_secs(1)));
 }
 
-/// Renames a folder as a program does.
-fn rename(from: &Path, to: &Path) {
-    fs::rename(from, to).unwrap_or_else(|error| panic!("{} can't be renamed: {error}", from.display()));
+/// Renames a folder as a program does. Says why it couldn't.
+fn rename(from: &Path, to: &Path) -> Result<(), String> {
+    fs::rename(from, to).map_err(|error| error.to_string())
 }
 
-/// Renames a folder as File Explorer does, through the shell.
+/// Renames a folder as File Explorer does, through the shell. Says why it couldn't.
 #[cfg(windows)]
-fn rename_in_the_shell(from: &Path, to: &Path) {
+fn rename_in_the_shell(from: &Path, to: &Path) -> Result<(), String> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::UI::Shell::{
         FO_RENAME, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, SHFILEOPSTRUCTW, SHFileOperationW,
@@ -404,14 +404,20 @@ fn rename_in_the_shell(from: &Path, to: &Path) {
     };
     // SAFETY: the operation and the lists it points at live until the call returns.
     let result = unsafe { SHFileOperationW(&mut operation) };
-    assert_eq!(result, 0, "{} can't be renamed in the shell", from.display());
-    assert_eq!(operation.fAnyOperationsAborted, 0, "the shell gave up the rename");
+    if result != 0 || operation.fAnyOperationsAborted != 0 {
+        return Err(format!("the shell's error {result}"));
+    }
+    Ok(())
 }
 
 /// With `docs` open as a folder, its document open, or both, renames the folder two levels above `docs` and puts it
 /// back, twice, since the first changes end what let the rename through. Each time, what's open is reported gone and
 /// then back, and a save after it shows.
-fn a_folder_above_can_be_renamed(document_open: bool, folder_open: bool, rename: fn(&Path, &Path)) {
+fn a_folder_above_can_be_renamed(
+    document_open: bool,
+    folder_open: bool,
+    rename: fn(&Path, &Path) -> Result<(), String>,
+) {
     /// Waits for a report that what's open is there, or isn't.
     fn told(reports: &mpsc::Receiver<Value>, exists: bool) {
         while let Ok(report) = reports.recv_timeout(LIMIT) {
@@ -421,6 +427,17 @@ fn a_folder_above_can_be_renamed(document_open: bool, folder_open: bool, rename:
         }
         panic!("not told that it {}", if exists { "came back" } else { "went" });
     }
+    // With a limit, since a rename whose folders are never let go waits for ever.
+    let rename = |from: &Path, to: &Path| {
+        let (old, new) = (from.to_path_buf(), to.to_path_buf());
+        let (sender, renamed) = mpsc::channel();
+        std::thread::spawn(move || sender.send(rename(&old, &new)));
+        match renamed.recv_timeout(LIMIT) {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => panic!("{} can't be renamed: {error}", from.display()),
+            Err(_) => panic!("{} is still waiting to be renamed after {LIMIT:?}", from.display()),
+        }
+    };
     let core = Core::new(Vec::new());
     let docs = core.folder("above/middle/docs", &["a.md"]);
     let document = docs.join("a.md");
