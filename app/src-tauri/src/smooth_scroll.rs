@@ -14,7 +14,7 @@ use std::cell::RefCell;
 use std::ptr::{NonNull, null_mut};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager, Runtime};
 
 /// How far WebKit scrolls for a line, in points. A wheel's notch is given in lines.
@@ -23,6 +23,9 @@ const LINE: f64 = 40.0;
 const PACE: f64 = 0.06;
 /// How often a step is sent, in seconds: as often as the fastest of the Mac's screens is drawn.
 const EVERY: f64 = 1.0 / 120.0;
+/// What's left once a glide has arrived, in points: at most this. A step of a whole point with exactly this left would
+/// only go as far past.
+const ARRIVED: f64 = 0.5;
 
 /// Whether the setting is on (PREF-2.7). Kept here so a notch never waits for the settings' lock, which is held
 /// while they're written.
@@ -50,7 +53,7 @@ impl Glide {
     /// The whole points to scroll after `elapsed` seconds more, which are taken from what's left. `None` once it has
     /// arrived.
     fn step(&mut self, elapsed: f64) -> Option<(i32, i32)> {
-        if self.x.abs() < 0.5 && self.y.abs() < 0.5 {
+        if self.x.abs() <= ARRIVED && self.y.abs() <= ARRIVED {
             return None;
         }
         let share = 1.0 - (-elapsed / PACE).exp();
@@ -64,7 +67,7 @@ fn added(left: f64, notch: f64) -> f64 {
 
 /// Takes a share of what's left, in whole points: at least one, so the end of a glide doesn't creep.
 fn taken(left: &mut f64, share: f64) -> i32 {
-    if left.abs() < 0.5 {
+    if left.abs() <= ARRIVED {
         return 0;
     }
     let step = left.signum() * (left.abs() * share).round().max(1.0);
@@ -156,12 +159,14 @@ fn notch(gliding: &Rc<RefCell<Option<Gliding>>>, event: &NSEvent, window: Retain
         let timer = unsafe { NSTimer::timerWithTimeInterval_repeats_block(EVERY, true, &tick) };
         // SAFETY: as above. The common modes have it go on while the system tracks a menu or a drag.
         unsafe { NSRunLoop::currentRunLoop().addTimer_forMode(&timer, NSRunLoopCommonModes) };
+        let now = Instant::now();
         // Replacing a glide in another window ends it.
         *going = Some(Gliding {
             glide: Glide { x, y },
             notch: event.retain(),
             window,
-            last: Instant::now(),
+            // As if the last step was a step ago, so the first one, sent at once, is a whole one.
+            last: now.checked_sub(Duration::from_secs_f64(EVERY)).unwrap_or(now),
             timer,
         });
     }
@@ -250,6 +255,24 @@ mod tests {
         glide.add(0.0, 400.0);
         glide.add(0.0, -40.0);
         assert_eq!(steps(&mut glide).iter().sum::<i32>(), -40);
+    }
+
+    /// A mouse's speed makes its notches fractions of a line.
+    #[test]
+    fn app_3_6_a_notch_of_half_points_arrives() {
+        for far in [0.5, 1.5, 2.5, 7.5, -12.5, 119.5] {
+            let mut glide = Glide::default();
+            glide.add(0.0, far);
+            let steps: Vec<i32> = std::iter::from_fn(|| glide.step(EVERY))
+                .map(|(_, y)| y)
+                .take(1000)
+                .collect();
+            assert!(steps.len() < 1000, "{far} never arrives");
+            assert!(
+                (f64::from(steps.iter().sum::<i32>()) - far).abs() <= ARRIVED,
+                "{far}: {steps:?}"
+            );
+        }
     }
 
     #[test]
