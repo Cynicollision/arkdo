@@ -123,9 +123,10 @@ fn hold(handle: File, broken: &Event, stop: &Event, taken: &mpsc::Sender<io::Res
         }
         held = true;
         let _ = taken.send(Ok(()));
-        let events = [broken.raw(), stop.raw()];
+        // Stopped first: with both set, the first counts, and a lock that's stopped has nothing to let go any more.
+        let events = [stop.raw(), broken.raw()];
         // SAFETY: both events are open for as long as they're borrowed.
-        let stopped = unsafe { WaitForMultipleObjects(2, events.as_ptr(), 0, INFINITE) } != WAIT_OBJECT_0;
+        let stopped = unsafe { WaitForMultipleObjects(2, events.as_ptr(), 0, INFINITE) } == WAIT_OBJECT_0;
         if stopped {
             // Closing the handle ends the lock and its request. Were the request cancelled first, a rename could find
             // the folder open with no lock to wait for, and fail.
