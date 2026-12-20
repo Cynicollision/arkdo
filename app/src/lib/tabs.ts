@@ -1,5 +1,6 @@
 /**
- * Pure helpers for the tabs: comparing paths (FILE-1.4) and naming tabs whose files share a name (TAB-1.2).
+ * Pure helpers for the tabs: comparing paths (FILE-1.4), and naming tabs whose files share a name (TAB-1.2) or are
+ * outside the open folder (TAB-1.10).
  */
 
 /** The system the app runs on, which decides how paths are split and compared. */
@@ -66,38 +67,56 @@ export function pathKey(path: string, system = currentSystem()): string {
     return nameKey(system === 'windows' ? path.replaceAll('/', '\\') : path, system);
 }
 
-/** A tab's label: the file's name, and the nearest folder that tells it apart from another tab's of the same name. */
+/**
+ * A tab's label: the file's name, with a folder above it when another tab has the same name, or when the document is
+ * outside the open folder.
+ */
 export interface TabLabel {
     name: string;
     folder?: string;
+    /** The document is outside the open folder, which the tab marks (TAB-1.10). */
+    outside?: true;
+}
+
+/** A label in one line, for a menu, which can't hold the tab's icon (TAB-1.8). */
+export function labelText({ name, folder, outside }: TabLabel): string {
+    return folder === undefined ? name : `${name} ${outside ? '↗' : '·'} ${folder}`;
 }
 
 /**
  * Labels for the tabs of these paths, in order (TAB-1.2). A tab whose file name no other tab has shows the name
  * alone. One that shares it shows the nearest folder above it whose name, at the same distance up, no other tab of
- * that name has.
+ * that name has. With a folder open, one outside it always shows a folder, its parent if no other is needed (TAB-1.10).
  */
-export function tabLabels(paths: readonly string[], system = currentSystem()): TabLabel[] {
+export function tabLabels(
+    paths: readonly string[],
+    open?: { contains(path: string): boolean },
+    system = currentSystem(),
+): TabLabel[] {
+    const windows = system === 'windows';
+    // A root keeps its separator (`C:\`, `/`). Only Windows has drives: elsewhere a name can end in `:`.
+    const shown = (folder: string) => (folder === '' ? '/' : windows && folder.endsWith(':') ? `${folder}\\` : folder);
     const split = paths.map((path) => namesOf(path, system));
     const nameOf = (folders: string[]) => folders.at(-1) ?? '';
-    return split.map((folders, index) => {
+    return paths.map((path, index) => {
+        const folders = split[index] ?? [];
+        const mark = open && !open.contains(path) ? { outside: true as const } : undefined;
         const name = nameOf(folders);
         const key = (value: string) => pathKey(value, system);
         const others = split.filter(
             (other, at) =>
                 at !== index && key(nameOf(other)) === key(name) && key(other.join('/')) !== key(folders.join('/')),
         );
-        if (others.length === 0) return { name };
+        if (others.length === 0) return mark ? { name, folder: shown(folders.at(-2) ?? ''), ...mark } : { name };
         // Folders upwards from the file's own: 1 is its folder, 2 the one above, and so on.
         for (let up = 1; up < folders.length; up++) {
             const folder = folders[folders.length - 1 - up] ?? '';
             if (others.every((other) => key(other[other.length - 1 - up] ?? '') !== key(folder))) {
-                return { name, folder };
+                return { name, folder: shown(folder), ...mark };
             }
         }
         // No single folder tells them apart, so the whole folder path does, written as the system writes it.
-        const windows = system === 'windows';
         const parent = folders.slice(0, -1).join(windows ? '\\' : '/');
-        return { name, folder: windows ? parent : `/${parent}` };
+        return { name, folder: windows ? parent : `/${parent}`, ...mark };
     });
 }

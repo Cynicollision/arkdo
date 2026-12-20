@@ -11,7 +11,7 @@ Read the doc that fits the task before starting. The top-level docs are numbered
 - [docs/05-testing.md](docs/05-testing.md): what's tested where, the fake core, and how tests are named
 - [docs/06-releasing.md](docs/06-releasing.md): cutting a release, installing the Mac's app, and trying a bundle
 - [docs/requirements/](docs/requirements/README.md): requirements by domain, with stable IDs and each domain's open questions
-- [docs/planning/](docs/planning/roadmap.md): the roadmap (one line per milestone), the backlog, and one file per milestone in `milestones/`. The next one is [M04](docs/planning/milestones/M04-feature-complete.md), feature complete. [M01](docs/planning/milestones/M01-foundation.md), [M02](docs/planning/milestones/M02-mac-native.md) and [M03](docs/planning/milestones/M03-daily-viewer.md) are closed
+- [docs/planning/](docs/planning/roadmap.md): the roadmap (one line per milestone), the backlog, and one file per milestone in `milestones/`. The current one is [M04](docs/planning/milestones/M04-feature-complete.md), feature complete. [M01](docs/planning/milestones/M01-foundation.md), [M02](docs/planning/milestones/M02-mac-native.md) and [M03](docs/planning/milestones/M03-daily-viewer.md) are closed
 - [CREDITS.md](CREDITS.md): everything third-party that ships, with its licence notices
 
 ## Workflow

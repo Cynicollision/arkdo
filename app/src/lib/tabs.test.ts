@@ -1,6 +1,7 @@
 import { clearMocks } from '@tauri-apps/api/mocks';
 import { afterEach, expect, test } from 'vitest';
 import { deleteFakeFile, fakeWatched, installFakeCore, setFakeDelay, setFakeFile } from '../fake/fake-core.ts';
+import { Folder } from './folder.svelte.ts';
 import { pathKey, splitPath, tabLabels } from './tabs.ts';
 import { partsKey } from './tree.ts';
 import type { Place } from '../document/place.ts';
@@ -43,23 +44,41 @@ function tab(state: WindowState, path: string) {
 }
 
 test('TAB-1.2 tabs of files with the same name add the nearest folder that tells them apart', () => {
-    expect(tabLabels(['C:\\repo\\README.md', 'C:\\repo\\docs\\README.md', 'C:\\repo\\notes.md'], 'windows')).toEqual([
-        { name: 'README.md', folder: 'repo' },
-        { name: 'README.md', folder: 'docs' },
-        { name: 'notes.md' },
-    ]);
-    expect(tabLabels(['C:\\a\\docs\\README.md', 'C:\\b\\docs\\README.md'], 'windows')).toEqual([
+    expect(
+        tabLabels(['C:\\repo\\README.md', 'C:\\repo\\docs\\README.md', 'C:\\repo\\notes.md'], undefined, 'windows'),
+    ).toEqual([{ name: 'README.md', folder: 'repo' }, { name: 'README.md', folder: 'docs' }, { name: 'notes.md' }]);
+    expect(tabLabels(['C:\\a\\docs\\README.md', 'C:\\b\\docs\\README.md'], undefined, 'windows')).toEqual([
         { name: 'README.md', folder: 'a' },
         { name: 'README.md', folder: 'b' },
     ]);
 });
 
 test('TAB-1.2 when no one folder tells them apart, the whole folder path does, as the system writes it', () => {
-    expect(tabLabels(['/a/docs/README.md', '/b/docs/README.md', '/b/notes/README.md'], 'linux')[1]).toEqual({
+    expect(tabLabels(['/a/docs/README.md', '/b/docs/README.md', '/b/notes/README.md'], undefined, 'linux')[1]).toEqual({
         name: 'README.md',
         folder: '/b/docs',
     });
-    expect(tabLabels(['/README.md', '/docs/README.md'], 'linux')[0]).toEqual({ name: 'README.md', folder: '/' });
+    expect(tabLabels(['/README.md', '/docs/README.md'], undefined, 'linux')[0]).toEqual({
+        name: 'README.md',
+        folder: '/',
+    });
+});
+
+test('TAB-1.10 a tab outside the open folder shows its parent, or the folder that tells it apart, and is marked', () => {
+    const repo = new Folder('C:\\repo', 'windows');
+    const paths = ['C:\\repo\\a.md', 'C:\\repo\\docs\\README.md', 'D:\\x\\docs\\README.md', 'D:\\x\\b.md', 'D:\\c.md'];
+    expect(tabLabels(paths, repo, 'windows')).toEqual([
+        { name: 'a.md' },
+        { name: 'README.md', folder: 'repo' },
+        { name: 'README.md', folder: 'x', outside: true },
+        { name: 'b.md', folder: 'x', outside: true },
+        { name: 'c.md', folder: 'D:\\', outside: true },
+    ]);
+    expect(tabLabels(['/a.md', '/Users/me/b:/c.md'], new Folder('/Users/me/repo', 'mac'), 'mac')).toEqual([
+        { name: 'a.md', folder: '/', outside: true },
+        { name: 'c.md', folder: 'b:', outside: true },
+    ]);
+    expect(tabLabels(['/a.md'], undefined, 'mac')).toEqual([{ name: 'a.md' }]);
 });
 
 test('FILE-1.4 paths are compared without case on Windows and the Mac, and / and \\ are the same on Windows only', () => {
@@ -81,11 +100,11 @@ test('FILE-1.4 on the Mac, an accented name is the same file whether its accents
 });
 
 test('TAB-1.2 on the Mac, \\ is part of a name, and names differing only in case are the same file', () => {
-    expect(tabLabels(['/a/x\\README.md', '/b/README.md'], 'mac')).toEqual([
+    expect(tabLabels(['/a/x\\README.md', '/b/README.md'], undefined, 'mac')).toEqual([
         { name: 'x\\README.md' },
         { name: 'README.md' },
     ]);
-    expect(tabLabels(['/Users/me/Docs/README.md', '/Users/me/notes/readme.md'], 'mac')).toEqual([
+    expect(tabLabels(['/Users/me/Docs/README.md', '/Users/me/notes/readme.md'], undefined, 'mac')).toEqual([
         { name: 'README.md', folder: 'Docs' },
         { name: 'readme.md', folder: 'notes' },
     ]);

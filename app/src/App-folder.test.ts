@@ -7,6 +7,7 @@ import App from './App.svelte';
 import { isMac } from './lib/shortcuts.ts';
 import {
     chooseFakeMenuItem,
+    deleteFakeFile,
     deleteFakeFolder,
     fakeClosedFolders,
     fakeContextMenus,
@@ -58,8 +59,9 @@ function rows(): string[] {
     );
 }
 
+/** The tabs' documents' names, without the folder some show. */
 function tabNames(): string[] {
-    return [...document.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent.trim());
+    return [...document.querySelectorAll('[role="tab"] .name')].map((name) => name.textContent);
 }
 
 /** Drops paths on the window, as the system does. */
@@ -103,7 +105,7 @@ test('TREE-3.1 the active document comes back into view after a tab outside the 
     await expect.poll(rows).toEqual(['docs', 'guide.md *', 'README.md']);
     await screen.getByRole('treeitem', { name: 'docs' }).click();
     await expect.poll(rows).toEqual(['docs', 'README.md']);
-    await screen.getByRole('tab', { name: 'loose.md' }).click();
+    await screen.getByRole('tab', { name: /^loose\.md/ }).click();
     await screen.getByRole('tab', { name: 'guide.md' }).click();
     await expect.poll(rows).toEqual(['docs', 'guide.md *', 'README.md']);
 });
@@ -289,7 +291,9 @@ test('TAB-1.7 closing the last tab with a folder open shows the folder with no t
 
 /** Right-clicks a tab. */
 function tabMenu(name: string): void {
-    const tab = [...document.querySelectorAll('[role="tab"]')].find((element) => element.textContent.trim() === name);
+    const tab = [...document.querySelectorAll('[role="tab"]')].find(
+        (element) => element.querySelector('.name')?.textContent === name,
+    );
     tab?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
 }
 
@@ -494,4 +498,56 @@ test('TREE-2.6 Alt+← on the sidebar’s edge goes Back, and leaves the width a
     await userEvent.keyboard('{Alt>}{ArrowLeft}{/Alt}');
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(fakeSettings().sidebarWidth).toBe(260);
+});
+
+test('TAB-1.10 a tab outside the open folder has an arrow and its parent folder, pinned or not, until the folder closes', async () => {
+    const todo = 'C:\\notes\\todo.md';
+    const screen = await started({
+        files: { ...files, [todo]: '# Todo' },
+        startupPaths: [repo, `${repo}\\docs\\guide.md`, todo, 'C:\\loose.md'],
+    });
+    const tab = (name: string) => screen.getByRole('tab', { name: new RegExp(`^${name}`) });
+    const arrow = (name: string) => tab(name).element().querySelector('.outside svg');
+    await expect.element(tab('loose.md')).toHaveTextContent('loose.md C:\\, outside the open folder');
+    await expect.element(tab('todo.md')).toHaveTextContent('todo.md notes, outside the open folder');
+    expect(arrow('todo.md')).not.toBeNull();
+    expect(tab('todo.md').element().getAttribute('title')).toBe(`${todo} (outside the open folder)`);
+    await expect.element(tab('guide.md')).toHaveTextContent('guide.md');
+    expect(arrow('guide.md')).toBeNull();
+
+    await screen.getByRole('button', { name: 'All tabs' }).click();
+    expect(fakeContextMenus().at(-1)).toMatchObject({
+        kind: 'tabList',
+        names: ['guide.md', 'todo.md ↗ notes', 'loose.md ↗ C:\\'],
+    });
+
+    tabMenu('todo.md');
+    await chooseFakeMenuItem('tab-pin');
+    await expect.element(screen.getByRole('tablist', { name: 'Pinned tabs' })).toMatchTextContent('todo.md notes');
+    expect(arrow('todo.md')).not.toBeNull();
+
+    await chooseFakeMenuItem('close-folder');
+    await expect.poll(tabNames).toEqual(['todo.md', 'loose.md']);
+    expect(document.querySelector('[role="tab"] .outside')).toBeNull();
+    expect(tab('todo.md').element().getAttribute('title')).toBe(todo);
+});
+
+test('TAB-1.10 TAB-1.9 a tab outside the open folder whose document is deleted says both', async () => {
+    const screen = await started({ startupPaths: [repo, 'C:\\loose.md'] });
+    await expect.element(screen.getByRole('tab', { name: /^loose\.md/ })).toBeVisible();
+    await deleteFakeFile('C:\\loose.md');
+    await expect
+        .poll(() => document.querySelector('[role="tab"]')?.getAttribute('title'))
+        .toBe('C:\\loose.md (deleted or moved, outside the open folder)');
+    expect(document.querySelector('[role="tab"] .outside')).not.toBeNull();
+});
+
+test('TAB-1.10 in a tab too narrow for its name, the arrow stays whole and in view', async () => {
+    const path = `C:\\a-folder-with-a-long-name\\${'a-long-name-'.repeat(6)}.md`;
+    await started({ files: { ...files, [path]: '# Long' }, startupPaths: [repo, path] });
+    await expect.poll(() => document.querySelector('[role="tab"] .outside')).not.toBeNull();
+    const tab = document.querySelector('[role="tab"]')?.getBoundingClientRect();
+    const arrow = document.querySelector('[role="tab"] .outside')?.getBoundingClientRect();
+    expect(arrow?.width).toBe(16);
+    expect(arrow?.right).toBeLessThan(tab?.right ?? 0);
 });

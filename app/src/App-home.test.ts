@@ -50,8 +50,9 @@ async function started(options: FakeCoreOptions = {}) {
     return screen;
 }
 
+/** The tabs' documents' names, without the folder some show. */
 function tabNames(): string[] {
-    return [...document.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent.trim());
+    return [...document.querySelectorAll('[role="tab"] .name')].map((name) => name.textContent);
 }
 
 test('HOME-1.1 HOME-1.2 with nothing open, Home shows the open buttons, the hint and the setting', async () => {
