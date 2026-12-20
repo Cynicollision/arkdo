@@ -57,8 +57,9 @@ async function started(options: FakeCoreOptions = {}) {
     return screen;
 }
 
+/** The tabs' documents' names, without the folder some show. */
 function tabNames(): string[] {
-    return [...document.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent.trim());
+    return [...document.querySelectorAll('[role="tab"] .name')].map((name) => name.textContent);
 }
 
 function rows(): string[] {
@@ -301,7 +302,7 @@ test('HOME-3.2 a tab on a share still offline is read again each time it’s sho
         offline: [share],
     });
     await expect.element(screen.getByText(/This file can't be read/)).toBeVisible();
-    await screen.getByRole('tab', { name: 'loose.md' }).click();
+    await screen.getByRole('tab', { name: /^loose\.md/ }).click();
     await expect.element(screen.getByRole('heading', { name: 'Loose' })).toBeVisible();
     setFakeOffline(share, false);
     await screen.getByRole('tab', { name: 'README.md' }).click();
@@ -360,7 +361,7 @@ test('HOME-3.3 starting with something that can’t open alone brings back the l
 test('HOME-3.3 APP-8.4 a document opened with the window closed opens alone, and the Dock brings the session back', async () => {
     const screen = await started({ session: last });
     await expect.element(screen.getByRole('heading', { name: 'Readme' })).toBeVisible();
-    await screen.getByRole('tab', { name: 'loose.md' }).click();
+    await screen.getByRole('tab', { name: /^loose\.md/ }).click();
     await hideFakeWindow();
     await showFakeWindow([`${other}\\index.md`]);
     // Sent while the window starts again, it opens after.
@@ -380,7 +381,7 @@ test('HOME-3.3 APP-8.4 a document opened with the window closed opens alone, and
     await showFakeWindow();
     await expect.poll(tabNames).toEqual(['guide.md', 'README.md', 'loose.md']);
     await expect.poll(fakeOpenFolder).toBe(repo);
-    expect(document.querySelector('[role="tab"][aria-selected="true"]')?.textContent.trim()).toBe('loose.md');
+    expect(document.querySelector('[role="tab"][aria-selected="true"] .name')?.textContent).toBe('loose.md');
     await expect.element(screen.getByRole('heading', { name: 'Loose' })).toBeVisible();
     // It's the session again, saved as it changes.
     await screen.getByRole('tab', { name: 'README.md' }).click();

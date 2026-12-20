@@ -1,6 +1,6 @@
 # M04 — Feature complete
 
-Status: planned
+Status: in progress
 
 # Plan
 
@@ -56,7 +56,8 @@ From the planning session of 2026-12-20 (owner). Each is cheap to change before 
 
 ## Tasks
 
-- [ ] **T1 — Tabs outside the folder.** TAB-1.10, decision 2. `tabLabels` (`tabs.ts`) and `TabRows.svelte`, and the ▾ list, which names tabs as they're named. The mark is an Octicon, with words for a screen reader. *Done when:* with a folder open, a document from elsewhere shows the mark and its parent folder on its tab, pinned or not, and one inside doesn't; closing the folder takes the mark away; and an outside tab that shares its name with another can still be told from it.
+- [x] **T1 — Tabs outside the folder.** TAB-1.10, decision 2. `tabLabels` (`tabs.ts`) and `TabRows.svelte`, and the ▾ list, which names tabs as they're named. The mark is an Octicon, with words for a screen reader. *Done when:* with a folder open, a document from elsewhere shows the mark and its parent folder on its tab, pinned or not, and one inside doesn't; closing the folder takes the mark away; and an outside tab that shares its name with another can still be told from it.
+  - *Changed while doing it:* The mark is `arrow-up-right`, in the place of the dot before the folder rather than an icon before the name, which the owner chose from three mockups. The ▾ list is a system menu, which can't hold the icon, so it has the character ↗ there. Not in the plan: the tooltip says "outside the open folder" after the path too, and the folder of a file at the top of a drive is written `C:\`, not `C:`, TAB-1.2's as well.
 - [ ] **T2 — Windows' folder renames.** FILE-6.7, decision 4: `watch_chain` (`watch.rs`), `watch_with` (`folder.rs`).
   - **First, tests that fail.** On CI's Windows, with a document open, then a folder, then both, through the commands as the window calls them: rename a folder two levels above, as File Explorer does as well as with Rust's `fs::rename`, put it back, then save. They're pushed before the fix, to see them fail there.
   - **Then the lock.** On each folder watched, a handle with a read and handle lock (`FSCTL_REQUEST_OPLOCK`). When Windows says the lock is breaking, stop watching, close the handle so the rename goes on, and watch again after. Any change to the folder's contents also ends the lock, so it's taken again each time.

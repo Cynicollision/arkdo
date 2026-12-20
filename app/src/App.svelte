@@ -61,7 +61,7 @@
     import { Settings, showTheme } from './lib/settings.svelte.ts';
     import Sidebar from './lib/Sidebar.svelte';
     import TabRows from './lib/TabRows.svelte';
-    import { tabLabels } from './lib/tabs.ts';
+    import { labelText, tabLabels } from './lib/tabs.ts';
     import type { TreeRow } from './lib/tree.ts';
     import { WindowState, type Tab } from './lib/window-state.svelte.ts';
 
@@ -415,12 +415,15 @@
         }).catch(() => undefined);
     }
 
-    /** The ▾ list of the unpinned row's tabs, named as their tabs are (TAB-1.8, TAB-1.2). */
+    /** The ▾ list of the unpinned row's tabs, named as their tabs are (TAB-1.8, TAB-1.2, TAB-1.10). */
     function tabList(x: number, y: number): void {
-        const labels = tabLabels(windowState.tabs.map((tab) => tab.document.path));
+        const labels = tabLabels(
+            windowState.tabs.map((tab) => tab.document.path),
+            windowState.folder,
+        );
         const names = windowState.unpinnedTabs.map((tab) => {
             const label = labels[windowState.tabs.indexOf(tab)];
-            return label?.folder === undefined ? tab.document.name : `${label.name} · ${label.folder}`;
+            return label ? labelText(label) : tab.document.name;
         });
         if (names.length === 0) return;
         const active = windowState.active ? windowState.unpinnedTabs.indexOf(windowState.active) : -1;
@@ -858,6 +861,7 @@
                     {#if windowState.active}
                         <TabRows
                             tabs={windowState.tabs}
+                            folder={windowState.folder}
                             active={windowState.active}
                             onactivate={(tab) => windowState.activate(tab)}
                             onclose={(tab) => windowState.closeTab(tab)}

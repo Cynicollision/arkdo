@@ -6,6 +6,7 @@
 -->
 <script lang="ts">
     import { MediaQuery } from 'svelte/reactivity';
+    import type { Folder } from './folder.svelte.ts';
     import Icon from './Icon.svelte';
     import { mainPress } from './shortcuts.ts';
     import { tabLabels, type TabLabel } from './tabs.ts';
@@ -13,6 +14,7 @@
 
     let {
         tabs,
+        folder,
         active,
         onactivate,
         onclose,
@@ -22,6 +24,8 @@
     }: {
         /** Every tab, the pinned ones first. */
         tabs: Tab[];
+        /** The open folder, if one is: a tab outside it is marked (TAB-1.10). */
+        folder: Folder | undefined;
         active: Tab | undefined;
         onactivate: (tab: Tab) => void;
         onclose: (tab: Tab) => void;
@@ -36,7 +40,10 @@
     const pinned = $derived(tabs.filter((tab) => tab.pinned));
     const unpinned = $derived(tabs.filter((tab) => !tab.pinned));
     const labels = $derived.by(() => {
-        const all = tabLabels(tabs.map((tab) => tab.document.path));
+        const all = tabLabels(
+            tabs.map((tab) => tab.document.path),
+            folder,
+        );
         return new Map<Tab, TabLabel>(tabs.map((tab, index) => [tab, all[index] ?? { name: tab.document.name }]));
     });
 
@@ -223,6 +230,15 @@
         onlist(rect.left, rect.bottom);
     }
 
+    /** A tab's tooltip: its document's path (TAB-1.1), and what its marks say (TAB-1.9, TAB-1.10). */
+    function tooltip(tab: Tab): string {
+        const marks = [
+            ...(tab.document.deleted ? ['deleted or moved'] : []),
+            ...(labels.get(tab)?.outside ? ['outside the open folder'] : []),
+        ];
+        return marks.length > 0 ? `${tab.document.path} (${marks.join(', ')})` : tab.document.path;
+    }
+
     /** Which tab in a row takes the focus from the keyboard: the active one, or else the first. */
     function focusable(row: Tab[], tab: Tab): boolean {
         return row.includes(active as Tab) ? tab === active : tab === row[0];
@@ -236,7 +252,12 @@
     {/if}
     <span class="name" class:deleted={tab.document.deleted}>{named?.name ?? tab.document.name}</span>
     {#if named?.folder !== undefined}
-        <span class="folder">· {named.folder}</span>
+        {#if named.outside}
+            <span class="outside"><Icon name="arrow-up-right" /></span>
+            <span class="folder">{named.folder}<span class="spoken">, outside the open folder</span></span>
+        {:else}
+            <span class="folder">· {named.folder}</span>
+        {/if}
     {/if}
 {/snippet}
 
@@ -250,7 +271,7 @@
         class:drop-after={drop === 'end' && tab === row.at(-1)}
         aria-selected={tab === active}
         tabindex={focusable(row, tab) ? 0 : -1}
-        title={tab.document.deleted ? `${tab.document.path} (deleted or moved)` : tab.document.path}
+        title={tooltip(tab)}
         onpointerdown={(event) => pointerdown(event, tab)}
         onpointermove={pointermove}
         onpointerup={pointerup}
@@ -542,6 +563,22 @@
     .deleted-icon {
         display: flex;
         color: var(--alert-caution);
+    }
+
+    /* A document outside the open folder has an arrow where the folder's dot would be (TAB-1.10). */
+    .outside {
+        display: flex;
+        flex: none;
+        color: var(--ui-muted);
+    }
+
+    /* Only for a screen reader, which can't see the arrow. */
+    .spoken {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
     }
 
     /* The name and the folder both cut short to fit the tab, the folder first. */

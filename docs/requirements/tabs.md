@@ -15,7 +15,7 @@ The row of open documents across the top, the separate row of pinned tabs above 
 | TAB-1.7 | Closing the active tab shall activate the tab to its right, or else the one to its left. Closing the last tab shows the folder with no tab (TREE-1.1), or Home if no folder is open. | Implemented |
 | TAB-1.8 | When the tabs don't fit, the unpinned row shall scroll sideways (with the mouse wheel too), always keeping the active tab in view, with ‹ and › at its ends that scroll it while its tabs don't fit. The row ends with a ▾ button listing all of its tabs, as the design shows it, whether or not they fit. | Implemented |
 | TAB-1.9 | The tab of a document that was deleted or moved shall be marked as such (FILE-6.3). | Implemented |
-| TAB-1.10 | While a folder is open, the tab of a document outside it shall show a mark of its own and the document's parent folder, or the folder TAB-1.2 picks when another tab has the same name (owner, 2026-12-20). | Planned |
+| TAB-1.10 | While a folder is open, the tab of a document outside it shall show the document's parent folder, or the folder TAB-1.2 picks when another tab has the same name, after an arrow pointing up and out (`ideas.md ↗ drafts`) where another tab has a dot (owner, 2026-12-20). | Implemented |
 
 ## TAB-2 Tabs can be pinned
 
