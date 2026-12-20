@@ -63,7 +63,7 @@ impl FolderLock {
         std::thread::Builder::new()
             .name("folder lock".to_string())
             .spawn(move || {
-                if hold(&handle, &broken, &stopped, &sender) {
+                if let Some(handle) = hold(handle, &broken, &stopped, &sender) {
                     let_go();
                     // This is what the rename waits for.
                     drop(handle);
@@ -86,16 +86,16 @@ impl Drop for FolderLock {
 }
 
 /// Holds the lock on the folder open as `handle`, taking it again each time a change to the folder's contents ends
-/// it. Says on `taken` how taking it first went. Gives whether the folder must be let go: a rename is waiting for its
-/// handles, or the lock was lost. Otherwise it was stopped, or never taken. Either way `handle` is to be closed, since
-/// a broken lock that's neither answered nor closed would leave the next rename waiting for ever.
-fn hold(handle: &File, broken: &Event, stop: &Event, taken: &mpsc::Sender<io::Result<()>>) -> bool {
+/// it. Says on `taken` how taking it first went. Gives the handle back if the folder must be let go: a rename is
+/// waiting for its handles, or the lock was lost. Otherwise the lock was stopped, or never taken, and the handle is
+/// closed. It's never kept after that, since a broken lock that's neither answered nor closed leaves the next rename
+/// waiting for ever.
+fn hold(handle: File, broken: &Event, stop: &Event, taken: &mpsc::Sender<io::Result<()>>) -> Option<File> {
     let file = handle.as_raw_handle() as HANDLE;
     let mut held = false;
     loop {
         let mut request = Request::new(broken);
-        // SAFETY: `request` is neither moved nor dropped before it has ended: it's waited for below, after being
-        // cancelled if need be.
+        // SAFETY: `request` is neither moved nor dropped before it has ended, which is waited for below.
         let asked = unsafe {
             request.send(
                 file,
@@ -111,13 +111,13 @@ fn hold(handle: &File, broken: &Event, stop: &Event, taken: &mpsc::Sender<io::Re
                 Some(ERROR_OPLOCK_NOT_GRANTED) => {
                     let _ = taken.send(Ok(()));
                     if stop.is_set_within(POLL_EVERY) {
-                        return false;
+                        return None;
                     }
                     continue;
                 }
                 _ => {
                     let _ = taken.send(Err(error));
-                    return held;
+                    return held.then_some(handle);
                 }
             }
         }
@@ -126,24 +126,20 @@ fn hold(handle: &File, broken: &Event, stop: &Event, taken: &mpsc::Sender<io::Re
         let events = [broken.raw(), stop.raw()];
         // SAFETY: both events are open for as long as they're borrowed.
         let stopped = unsafe { WaitForMultipleObjects(2, events.as_ptr(), 0, INFINITE) } != WAIT_OBJECT_0;
-        let mut length = 0;
-        // SAFETY: the request was made with this handle. Waiting for its result means that the system is done with it.
-        let ended = unsafe {
-            if stopped {
-                CancelIoEx(file, &request.overlapped);
-            }
-            GetOverlappedResult(file, &request.overlapped, &mut length, 1) != 0
-        };
-        if !ended {
-            return !stopped;
-        }
-        // A rename or delete takes the lock's handle half and leaves its read half. One that comes just as the lock is
-        // stopped still waits for what else is open on the folder. A change to the folder's contents takes both.
-        if request.output.NewOplockLevel & OPLOCK_LEVEL_CACHE_READ != 0 {
-            return true;
-        }
         if stopped {
-            return false;
+            // Closing the handle ends the lock and its request. Were the request cancelled first, a rename could find
+            // the folder open with no lock to wait for, and fail.
+            drop(handle);
+            broken.wait();
+            return None;
+        }
+        let mut length = 0;
+        // SAFETY: the request was made with this handle, and has ended.
+        let ended = unsafe { GetOverlappedResult(file, &request.overlapped, &mut length, 1) } != 0;
+        // A rename or delete takes the lock's handle half and leaves its read half. A change to the folder's contents
+        // takes both.
+        if !ended || request.output.NewOplockLevel & OPLOCK_LEVEL_CACHE_READ != 0 {
+            return Some(handle);
         }
         // The change itself waits for nothing, but Windows wants an answer before the lock can be taken again.
         if request.output.Flags & REQUEST_OPLOCK_OUTPUT_FLAG_ACK_REQUIRED != 0 {
@@ -155,7 +151,7 @@ fn hold(handle: &File, broken: &Event, stop: &Event, taken: &mpsc::Sender<io::Re
                         CancelIoEx(file, &answer.overlapped);
                         GetOverlappedResult(file, &answer.overlapped, &mut length, 1);
                     }
-                    return true;
+                    return Some(handle);
                 }
             }
         }
@@ -240,6 +236,11 @@ impl Event {
     fn set(&self) {
         // SAFETY: the event is open for as long as it's borrowed.
         unsafe { SetEvent(self.raw()) };
+    }
+
+    fn wait(&self) {
+        // SAFETY: the event is open for as long as it's borrowed.
+        unsafe { WaitForSingleObject(self.raw(), INFINITE) };
     }
 
     fn is_set_within(&self, wait: Duration) -> bool {
