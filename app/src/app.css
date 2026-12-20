@@ -13,6 +13,8 @@ body {
     height: 100%;
     /* The window never moves under a swipe or a scroll past the end, as a web page does on the Mac. */
     overscroll-behavior: none;
+    /* Nor does pinching a touchscreen zoom it: WebView2 would, since its own zoom is on (`open_main_window`). */
+    touch-action: pan-x pan-y;
 }
 
 #app {

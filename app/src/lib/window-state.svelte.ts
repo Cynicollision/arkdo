@@ -1152,12 +1152,16 @@ export class WindowState {
             this.alone = false;
         } finally {
             this.#arriving--;
+            // Saved again even if the window is as it was, so a session with nothing left is noted as emptied.
+            this.#saved = undefined;
         }
     }
 
     async #restore(session: Session): Promise<void> {
         const [found] = session.folder === null ? [] : await inspectPaths([session.folder]).catch(() => []);
-        const folderGone = session.folder !== null && found?.kind !== 'folder' && found?.kind !== 'unavailable';
+        // One that couldn't be looked at is kept, as a tab is, since what's gone is forgotten.
+        const kind = found?.kind ?? 'unavailable';
+        const folderGone = session.folder !== null && kind !== 'folder' && kind !== 'unavailable';
         const opening =
             session.folder === null || folderGone
                 ? undefined

@@ -44,7 +44,15 @@
         type Width,
     } from './lib/core.ts';
     import { appMenuAnchor, shownMenuButton } from './lib/MenuButton.svelte';
-    import { commandHeld, followControl, isMac, pinched, shortcutFor, type Action } from './lib/shortcuts.ts';
+    import {
+        commandHeld,
+        followControl,
+        isMac,
+        pinched,
+        shortcutFor,
+        zoomsWebview,
+        type Action,
+    } from './lib/shortcuts.ts';
     import { scrolledDuring, watchSideways } from './lib/sideways.ts';
     import { Search } from './lib/search.svelte.ts';
     import SearchPanel from './lib/SearchPanel.svelte';
@@ -445,6 +453,8 @@
             find.close();
             return;
         }
+        // Ctrl+Shift+− among them, which isn't one of the app's shortcuts.
+        if (zoomsWebview(event)) event.preventDefault();
         const action = shortcutFor(event);
         if (!action || (action === 'select-all' && inField(event))) return;
         event.preventDefault();

@@ -89,6 +89,14 @@ test('HOME-3.2 HOME-3.4 tabs whose files are gone are left out without a word, a
     ]);
 });
 
+test('HOME-3.2 a session with nothing left, reopened from Home, is noted as emptied', async () => {
+    const session = { folder: null, tabs: [{ path: 'C:\\gone.md', pinned: false }], active: 0, expanded: [] };
+    const screen = await started({ session, settings: { reopenSession: false } });
+    await screen.getByRole('button', { name: 'Reopen', exact: true }).click();
+    await expect.element(screen.getByText("The last session's files no longer exist.")).toBeVisible();
+    await expect.poll(() => fakeSession().endedEmpty, { timeout: 3000 }).toBe(true);
+});
+
 test('HOME-3.2 a session with nothing left to bring back says so', async () => {
     const session = { folder: null, tabs: [{ path: 'C:\\gone.md', pinned: false }], active: 0, expanded: [] };
     const screen = await started({ session });

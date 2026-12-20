@@ -114,6 +114,17 @@ export function pinched(event: WheelEvent, mac = isMac()): boolean {
     return event.ctrlKey && (mac || !controlDown);
 }
 
+/**
+ * The + and − keys, the keyboard's and its number pad's, by the Windows key codes WebView2's own zoom goes by, which
+ * stay the same whatever the key types.
+ */
+const ZOOM_KEYS = [187, 189, 107, 109];
+
+/** Whether WebView2 would zoom the whole window on a key press, which the app never lets it (VIEW-6.3). */
+export function zoomsWebview(event: KeyboardEvent, mac = isMac()): boolean {
+    return !mac && event.ctrlKey && ZOOM_KEYS.includes(event.keyCode);
+}
+
 /** Whether Alt is held alone, of Alt, Ctrl and ⌘. */
 function altHeld(event: KeyboardEvent): boolean {
     return event.altKey && !event.ctrlKey && !event.metaKey;
