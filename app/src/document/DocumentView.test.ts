@@ -849,6 +849,12 @@ test('DIAG-4.1 dragging pans the expanded diagram, and the wheel zooms it', asyn
     await tick();
     expect(wheel.defaultPrevented).toBe(true);
     expect(svg()?.width).toBeGreaterThan(width);
+
+    // A pinch comes in small amounts, each about the percentage pinched, where the wheel's would hardly show.
+    const before = svg()?.width ?? 0;
+    stage.dispatchEvent(new WheelEvent('wheel', { deltaY: -10, ctrlKey: true, bubbles: true, cancelable: true }));
+    await tick();
+    expect((svg()?.width ?? 0) / before).toBeCloseTo(Math.exp(0.1), 2);
 });
 
 test('DIAG-4.1 on the Mac, scrolling pans the expanded diagram, pinching or ⌘ + wheel zooms it, and a ⌃-click never drags it', async () => {

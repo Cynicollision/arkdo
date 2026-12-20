@@ -1512,6 +1512,9 @@ fn open_main_window<R: tauri::Runtime>(app: &tauri::App<R>, settings: &settings:
     let window = WebviewWindowBuilder::from_config(app.handle(), &config)?
         .theme(window_theme(settings.theme))
         .visible(false)
+        // WebView2 keeps a touchpad's pinch from the page unless its own zoom is on. The page takes every pinch and
+        // Ctrl + wheel for itself (APP-3.3), so the webview never zooms the window. Elsewhere this adds Tauri's zoom.
+        .zoom_hotkeys_enabled(cfg!(windows))
         .on_navigation(move |url| links::is_app_page(url, dev_server.as_ref(), &links::MAIN_PAGES))
         .on_new_window(|_, _| NewWindowResponse::Deny)
         .build()?;

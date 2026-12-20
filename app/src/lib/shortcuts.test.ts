@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { shortcutFor, toggleFor } from './shortcuts.ts';
+import { followControl, pinched, shortcutFor, toggleFor, zoomsWebview } from './shortcuts.ts';
 
 function press(key: string, modifiers: KeyboardEventInit = {}): KeyboardEvent {
     return new KeyboardEvent('keydown', { key, ...modifiers });
@@ -133,4 +133,30 @@ test('SRCH-1.4 the toggles are Alt+C and Alt+W, and ⌥⌘C and ⌥⌘W on the M
 test('PREF-1.1 Ctrl+, is Preferences…, and ⌘, is Settings… on the Mac', () => {
     expect(shortcutFor(press(',', { ctrlKey: true }), false)).toBe('preferences');
     expect(shortcutFor(press(',', { metaKey: true }), true)).toBe('preferences');
+});
+
+test('VIEW-6.3 on Windows, the webview’s own zoom keys are the app’s, whatever they type', () => {
+    const minus = press('_', { ctrlKey: true, shiftKey: true, keyCode: 189 });
+    expect(shortcutFor(minus, false)).toBeUndefined();
+    expect(zoomsWebview(minus, false)).toBe(true);
+    expect(zoomsWebview(minus, true)).toBe(false);
+    expect(zoomsWebview(press('_', { shiftKey: true, keyCode: 189 }), false)).toBe(false);
+    expect(zoomsWebview(press('o', { ctrlKey: true, keyCode: 79 }), false)).toBe(false);
+});
+
+test('APP-3.3 on Windows, a wheel with Control is a pinch only while the key is up', () => {
+    const turned = new WheelEvent('wheel', { deltaY: -6, ctrlKey: true });
+    const stop = followControl();
+    try {
+        expect(pinched(turned, false)).toBe(true);
+        expect(pinched(new WheelEvent('wheel', { deltaY: -6 }), false)).toBe(false);
+        window.dispatchEvent(press('Control', { ctrlKey: true }));
+        expect(pinched(turned, false)).toBe(false);
+        expect(pinched(turned, true)).toBe(true);
+        // Let go of in another window, so its release is never heard.
+        window.dispatchEvent(new FocusEvent('blur'));
+        expect(pinched(turned, false)).toBe(true);
+    } finally {
+        stop();
+    }
 });

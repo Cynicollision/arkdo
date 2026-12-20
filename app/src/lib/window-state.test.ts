@@ -11,6 +11,7 @@ import {
     fakeWatched,
     installFakeCore,
     setFakeDelay,
+    setFakeFailing,
     setFakeFile,
 } from '../fake/fake-core.ts';
 import type { RenderOptions } from '../document/render-client.ts';
@@ -511,6 +512,16 @@ test('FILE-2.3 Close Folder while another folder is opening leaves none open', a
     await opening;
     expect(state.folder).toBeUndefined();
     expect(fakeOpenFolder()).toBeUndefined();
+});
+
+test('HOME-3.2 a folder and tabs that can’t be looked at are kept, not forgotten', async () => {
+    installFakeCore({ files: folders });
+    setFakeFailing('inspect_paths');
+    const state = new WindowState();
+    await state.restore({ folder: repo, tabs: [{ path: readme, pinned: true }], active: 0, expanded: [] });
+    expect(state.folder?.path).toBe(repo);
+    expect(state.tabs.map((tab) => tab.document.path)).toEqual([readme]);
+    expect(state.notice).toBeUndefined();
 });
 
 test('HOME-3.4 a folder’s session isn’t saved while its tabs are coming back', async () => {

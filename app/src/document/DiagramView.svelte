@@ -101,7 +101,8 @@
     /** The most a pinch zooms in one event, so turning a mouse's wheel with Control held doesn't jump. */
     const PINCH_MOST = 25;
 
-    // The wheel zooms. On the Mac, where most scroll with two fingers, scrolling pans, and pinching or ⌘ + wheel zooms.
+    // The wheel zooms, and so does pinching. On the Mac, where most scroll with two fingers, scrolling pans, and ⌘ +
+    // wheel zooms.
     // It never reaches the window, where Ctrl + wheel zooms the document.
     $effect(() => {
         const [area, whole] = [stage, dialog];

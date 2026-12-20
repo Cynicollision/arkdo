@@ -63,6 +63,8 @@ let dialogs = 0;
 let title = '';
 let unreadable = new Map<string, string>();
 let delays = new Map<string, number>();
+/** Commands that fail, whatever they're asked. */
+let failing = new Set<string>();
 const defaultSettings: Settings = {
     webImages: 'ask',
     width: '80',
@@ -199,6 +201,7 @@ export function installFakeCore(options: FakeCoreOptions = {}): void {
     title = '';
     unreadable = new Map();
     delays = new Map();
+    failing = new Set();
     settings = { ...defaultSettings, ...options.settings };
     settingsNote = options.settingsNote;
     settingsFail = options.settingsFail;
@@ -506,6 +509,11 @@ export function setFakeDelay(command: string, ms: number): void {
     delays.set(command, ms);
 }
 
+/** Makes a command fail from now on. */
+export function setFakeFailing(command: string): void {
+    failing.add(command);
+}
+
 /** A drive or share goes offline, or comes back. */
 export function setFakeOffline(root: string, isOffline: boolean): void {
     if (isOffline) offline.add(root);
@@ -643,6 +651,7 @@ function recent(path: string, kind: 'folder' | 'document'): Recent {
 }
 
 async function answerLater(command: string, args: unknown): Promise<unknown> {
+    if (failing.has(command)) throw new Error(`${command} failed`);
     const delay = delays.get(command) ?? 0;
     if (delay > 0) {
         // The answer is what the fake disk holds when the call is made, as a read that started then would see.
