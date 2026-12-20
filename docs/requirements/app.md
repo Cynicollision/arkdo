@@ -9,9 +9,9 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 | APP-1.1 | Double-clicking a document while Arkdo isn't running shall show it rendered within 1 second on a typical laptop. Opening one while Arkdo is running shall take under 300 ms. | Partial |
 | APP-1.2 | The app's own interface (menus, tabs, tree, status bar, dialogs) shall use the system's UI font: Segoe UI Variable on Windows, SF Pro on the Mac. | Implemented |
 | APP-1.3 | The app shall follow the system's light or dark mode, switching live when the system does, unless **View → Theme** (or Preferences, PREF-2.3) sets Light or Dark. | Implemented |
-| APP-1.4 | The window shall have the system's own title bar and window controls, including Snap layouts on Windows. It shall reopen at its last size, position and maximized state, and on a visible screen if that monitor is gone. Closed in full screen, it reopens at the size and position it had before. | Partial |
+| APP-1.4 | The window shall have the system's own title bar and window controls, including Snap layouts on Windows. It shall reopen at its last size, position and maximized state, and on a visible screen if that monitor is gone. Closed in full screen, it reopens at the size and position it had before. | Implemented |
 | APP-1.5 | Dialogs (open file, open folder) shall be the system's own, and context menus shall be native menus. | Implemented |
-| APP-1.6 | Text and icons shall be sharp at every display scale, and the window shall adjust when moved between monitors with different scales. | Partial |
+| APP-1.6 | Text and icons shall be sharp at every display scale, and the window shall adjust when moved between monitors with different scales. | Implemented |
 
 ## APP-2 The window says where you are
 
@@ -90,8 +90,7 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 
 ## Known gaps
 
-- **The window's place and scales aren't tried everywhere** (APP-1.4, APP-1.6). They're built for both systems and tried on the Mac's own screen. Windows at 100% and 150%, and screens of different scales side by side, haven't been tried. That's in the [backlog](../planning/backlog.md)'s M04.
-- **The menus aren't complete** (APP-3.1). They have **Open File…**, **Open Folder…**, **Open Recent**, **Close Tab**, **Close Folder**, **Reveal in File Explorer** and **Exit**; the zoom, **Width**, **Theme**, **Show Sidebar**, **Expand All** and **Collapse All**; **Back**, **Forward**, **Next Tab**, **Previous Tab** and **Reopen Closed Tab**; and **Find…**, **Find Next**, **Find Previous**, **Search Folder…** and **Quick Open…**; and **Preferences…** (the Mac's **Settings…**). The Help menu and **About Arkdo** arrive with M05 (APP-3.4).
+- **The menus aren't complete** (APP-3.1). They have **Open File…**, **Open Folder…**, **Open Recent**, **Close Tab**, **Close Folder**, **Reveal in File Explorer** and **Exit**; the zoom, **Width**, **Theme**, **Show Sidebar**, **Expand All** and **Collapse All**; **Back**, **Forward**, **Next Tab**, **Previous Tab** and **Reopen Closed Tab**; and **Find…**, **Find Next**, **Find Previous**, **Search Folder…** and **Quick Open…**; and **Preferences…** (the Mac's **Settings…**). The Help menu and **About Arkdo** (APP-3.4) arrive with M04, and **Check for Updates…** with M05.
 - **Installing is the Mac's alone so far.** The Windows installer, its file association and its place on the release come with M05 (APP-7.2, APP-7.5), and the time to open a document has been measured only on the Mac: about half a second with Arkdo closed and 150 ms with it running, on an Apple silicon laptop (APP-1.1).
 - **The Mac's app menu isn't complete** (APP-8.2, by APP-3.4, above).
 

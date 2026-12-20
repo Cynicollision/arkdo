@@ -1,6 +1,6 @@
 # The Document (`VIEW`)
 
-How a document is rendered and read: Markdown as GitHub renders it, typography and width, links and local images, web images, live reload, selecting and copying, zoom, and files that aren't quite what they should be. Mermaid diagrams have their own domain, [DIAG](diagrams.md).
+How a document is rendered and read: Markdown as GitHub renders it, typography and width, links and local images, web images, live reload, selecting and copying, zoom, an outline of the headings, and files that aren't quite what they should be. Mermaid diagrams have their own domain, [DIAG](diagrams.md).
 
 ## VIEW-1 It renders Markdown as GitHub does
 
@@ -77,6 +77,15 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 | VIEW-7.5 | A file that can't be read (no permission, locked) shall say why and offer **Retry**, keeping any content already shown. | Implemented |
 | VIEW-7.6 | A file over 10 MB shall not be read, so it can't hold up or run out the window's memory: it shows **This file is too large to show** with its size, and **Reveal in File Explorer** (owner, 2026-12-05). | Implemented |
 
+## VIEW-8 A long document has an outline
+
+| ID | Requirement | Status |
+|---|---|---|
+| VIEW-8.1 | The user can open an outline of the active document's headings, in order and indented by level, named as they read in the document. A document with no headings shall say so. | Planned |
+| VIEW-8.2 | Choosing a heading shall scroll the document to it and add a step to the window's history, as following a `#heading` link does (TAB-5.2). | Planned |
+| VIEW-8.3 | The outline shall show which heading the reader is under, and follow live reloads (VIEW-5). | Planned |
+| VIEW-8.4 | The outline shall open from a menu and a shortcut, and be usable without a mouse (APP-3.2). | Planned |
+
 ## Known gaps
 
 - **A web image at an `http:` address loads over `https:`**, since the Content Security Policy lets only `https:` images in (VIEW-4.6). An image from a server without `https:` stays broken. GitHub shows it, through its own image proxy.
@@ -107,7 +116,7 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 
 ## Open questions
 
-None.
+- **VIEW-Q3: Where does the outline show?** (VIEW-8) A box over the document, as Quick Open is, which closes once a heading is chosen; or a panel that stays beside the document, which takes width from it. **Default:** the box. Decided in M04's design pass (T3), with its menu item and shortcut.
 
 ## Notes
 
