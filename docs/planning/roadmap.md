@@ -6,7 +6,7 @@ The milestones, one line each. Each milestone ends in a release (M01 is v0.1.0),
 |---|---|---|---|
 | [M01 Foundation](milestones/M01-foundation.md) | v0.1.0 | The repository and CI; the renderer and Mermaid; one document, live; tabs and pinning; the folder and its tree; Home, recents and sessions; fresh-eyes reviews of every area and their fixes | Released 2026-12-19 |
 | [M02 Mac Native](milestones/M02-mac-native.md) | v0.2.0 | The Mac's menus, keys, trackpad and life; opening from Finder; the Mac's findings from M01's reviews; the Mac's app bundled and released, unsigned, for the owner | Released 2026-12-19 |
-| [M03 Daily viewer](milestones/M03-daily-viewer.md) | v0.3.0 | Find, folder search and Quick Open; the Preferences window; the window's size, place and scales; whatever else the owner needs to read in Arkdo daily, mostly on the Mac | In progress |
+| [M03 Daily viewer](milestones/M03-daily-viewer.md) | v0.3.0 | Find, folder search and Quick Open; the Preferences window; the window's size, place and scales; whatever else the owner needs to read in Arkdo daily, mostly on the Mac | Released 2026-12-20 |
 | M04 Hardening | v0.4.0 | Windows' folder renames; trying Arkdo by hand on Windows and on other screens; fresh-eyes reviews and other hardening; bugs found along the way; whichever of the backlog's ideas the owner pulls in | Not planned yet |
 | M05 Version one | v1.0.0 | The Windows installer and file association; signing the Mac's app or not; the keyboard and screen-reader pass; About and credits; updates; the public release on both platforms | Not planned yet |
 

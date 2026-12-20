@@ -1,6 +1,6 @@
 # M03 — Daily viewer
 
-Status: in progress. Release: v0.3.0, a tag with a release note and the Mac's app (M01 decision 18).
+Status: released 2026-12-20 as v0.3.0
 
 # Plan
 
@@ -51,6 +51,7 @@ From T7 (owner, 2026-12-19):
 
 8. **T7 is done with the Mac's wheel scrolling and the active tab's line.** Nothing else is missing for daily reading. Windows' folders, the third item on its list, are fixed in M04, a hardening milestone now before version one, which is M05. Until then they're one of FILE's known gaps.
 9. **Smooth wheel scrolling is a setting on the Mac only, on by default**, and off while the Mac's **Reduce Motion** is on. The core does it, for everything that scrolls, since WebKit has no working switch for it. Trackpads are left alone, and so is Windows, whose webview does its own.
+10. **M04 is planned after the owner has tried Arkdo on Windows** (owner, 2026-12-20), so what they find is in its plan. This milestone closes without M04's file.
 
 ## How to work on a task
 
@@ -64,7 +65,7 @@ From T7 (owner, 2026-12-19):
 ## Tasks
 
 - [x] **T1 — Design pass.** Decision 2. Mockups in light and dark of the find bar over a document with its matches, the search panel in the sidebar with results, Quick Open, and the Preferences window; and where **Find…**, **Search Folder…**, **Quick Open…** and **Preferences…** go in the ☰ menu (APP-3.5). *Done when:* the owner has approved the mockups, and `M03-design.md` holds what they decided.
-  - *Changed while doing it:* As in M01, the mockups were a private page for review, not files in the repository. Their outcome is in [M03-design.md](M03-design.md). The owner chose a find bar that floats over the document rather than a row above it, results on up to two lines, and the menus' places: the Mac's Find items in **Edit**, and the ☰ menu without **Find Next** and **Find Previous**. The design also settled what the requirements left open, which they now say: the Mac's keys for Find Next and for the toggles, Quick Open's recents without the document being read, and the serif for headings too. **T2 keeps the current match clear of the floating bar, and adds the match colors to `theme.css` and `theme.test.ts`. T5 gives the Preferences window a capability of its own.**
+  - *Changed while doing it:* As in M01, the mockups were a private page for review, not files in the repository. Their outcome was in `M03-design.md`, until it was folded into [02-architecture.md](../../02-architecture.md). The owner chose a find bar that floats over the document rather than a row above it, results on up to two lines, and the menus' places: the Mac's Find items in **Edit**, and the ☰ menu without **Find Next** and **Find Previous**. The design also settled what the requirements left open, which they now say: the Mac's keys for Find Next and for the toggles, Quick Open's recents without the document being read, and the serif for headings too. **T2 keeps the current match clear of the floating bar, and adds the match colors to `theme.css` and `theme.test.ts`. T5 gives the Preferences window a capability of its own.**
 - [x] **T2 — Find in the document.** SRCH-1, and APP-3.1's **Find…**, **Find Next** and **Find Previous**. The find bar, highlighting matches in the rendered text, opening a collapsed `<details>` around the current match, following live reloads, and the text carrying over between tabs. *Done when:* Ctrl+F finds a word in a long document with code, tables and collapsed details, F3 steps through every match, the highlights stay right across a live reload, and Ctrl+F then F3 works in each tab in turn.
   - *Changed while doing it:* Highlighting uses the CSS Custom Highlight API, in both engines. Not in the plan: where the first line can't be scrolled clear of the floating bar, the bar moves down instead; on the Mac, **Edit** has **Cut** and **Paste**, since ⌘X and ⌘V reach the bar's box only through the menu; **Select All** there selects the box's text; and showing a tab finds its matches without moving the reader, so the first F3 goes to the first one from where they were. The ☰ menu's access keys moved to make one free for **Find…**: **Close Folder** is S, **Show Sidebar** H and **Expand All** L. Finding a common letter in a 1 MB document takes about 0.2 s. **T3 hands a result to the bar through `Find` (`find.svelte.ts`), uses `--match` for its results and `toggleFor` for its toggles' keys, and finds access keys for its ☰ item.**
 - [x] **T3 — Folder search.** SRCH-2, APP-4.1's searching, APP-3.1's **Search Folder…**, and SRCH-Q1 and SRCH-Q2 decided (decision 4). The core's background search with results as they're found, Stop, and results that update when a document changes; the search panel in place of the tree; a result handing off to the find bar. *Done when:* a folder of 2,000 documents is searched in under a second on the owner's computer, the window stays usable while the owner's biggest folder is searched, and editing a document in the results updates them by themselves.
@@ -80,13 +81,49 @@ From T7 (owner, 2026-12-19):
 
 ## Definition of done
 
-- [ ] Every sub-requirement in scope is `Implemented`, or `Retired` or moved to a later milestone or the backlog, with the reason in its row and in Changes to the plan.
-- [ ] T7's list is empty: each item built, or moved with the owner's agreement.
-- [ ] Every bug found during the milestone is fixed, or deferred by the owner with a backlog item.
-- [ ] CI passes on `main`, on both platforms, and no test is known to fail now and then.
-- [ ] `02-architecture.md`, `03-conventions.md`, `04-development.md` and `05-testing.md` describe the app as built, and what stays true of `M03-design.md` is folded into them.
-- [ ] v0.3.0 is tagged with a GitHub Release note and the Mac's app, the Outcome is filled in, the roadmap says released, and M04's file is written.
+- [x] Every sub-requirement in scope is `Implemented`, or `Retired` or moved to a later milestone or the backlog, with the reason in its row and in Changes to the plan.
+- [x] T7's list is empty: each item built, or moved with the owner's agreement.
+- [x] Every bug found during the milestone is fixed, or deferred by the owner with a backlog item.
+- [x] CI passes on `main`, on both platforms, and no test is known to fail now and then.
+- [x] `02-architecture.md`, `03-conventions.md`, `04-development.md` and `05-testing.md` describe the app as built, and what stays true of `M03-design.md` is folded into them.
+- [x] v0.3.0 is tagged with a GitHub Release note and the Mac's app, the Outcome is filled in, and the roadmap says released. M04's file is written after the owner has tried Arkdo on Windows (decision 10).
 
 # Outcome
 
-Written when the milestone closes.
+Written on 2026-12-20.
+
+## Answer
+
+Yes, on the Mac. The owner can find text, search the folder and open a document by name from the keyboard, and says nothing in scope is missing for daily reading. A folder of 2,000 documents is searched in about 30 ms, where the plan allowed a second.
+
+The milestone was built in two days, so daily reading has had little time to turn up more. The window's place and sharpness were tried only on the Mac's own screen, and none of M03 has been tried by hand on Windows, only by the tests.
+
+## What was built
+
+- **Find:** a bar that floats over the document, with every match highlighted, kept right across live reloads and carried between tabs.
+- **Folder search:** the core searches the text as it's read, sends results as it finds them, and keeps them up to date as documents change.
+- **Quick Open:** a document by part of its name or path, or one of the recent ones.
+- **The Preferences window:** every setting in one page, taking effect at once.
+- **The window's size and place,** kept by the core, on both platforms.
+- **Smooth scrolling with a mouse wheel** on the Mac.
+
+## What we learned
+
+- **Simulated input misses what real hardware does.** The wheel's glide passed with whole notches and could have jittered forever on a real mouse's fractions of one. The second model's review caught it.
+- **Measure the webview before planning around it.** None of WebKit's switches for easing a wheel does anything, which a page of a few lines showed before anything was built on one.
+- **The system's own size for a window can't be taken as given.** On the Mac it may count the title bar, so both windows are measured once they're made.
+- **Built on one platform, proven on one platform.** Testing on Windows was put off in each task, and became a list of its own.
+
+## Changes to the plan
+
+- **Not in the plan:** smooth wheel scrolling (APP-3.6, PREF-2.7), from T7.
+- **In scope and not finished here:**
+  - APP-1.4 and APP-1.6 are built, and stay `Partial` until they're tried on Windows and on other screens (decision 7).
+  - Windows refusing to move the folders above an open document or folder, from T7's list, is fixed in M04 (decision 8).
+  - APP-3.1 and APP-3.4 stay `Partial`, for **Help** and **About Arkdo** in M05.
+- **A hardening milestone** comes next, and version one is M05 (decision 8).
+
+## Follow-ups
+
+- **Before M04 is planned:** the owner tries Arkdo on a Windows laptop and an external screen. What they find goes in the backlog's M04 section.
+- **M04:** Windows' folder renames, what that testing finds, the hardening pass, and whichever ideas the owner pulls in.
