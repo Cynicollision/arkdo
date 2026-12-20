@@ -17,7 +17,7 @@ An item is one bullet: a bold title, what's wrong or wanted, and where (file and
 
 ## Inbox
 
-Empty.
+- **Say less about GitHub's rendering.** "Rendered as GitHub would show it" is repeated too visibly across the repository: `README.md`, `CLAUDE.md` and `docs/01-vision.md`, for a start. Keep it where it decides something, as vision principle 3 and VIEW-1 do, and drop it where it only describes Arkdo. (owner, in M04's T3)
 
 ---
 

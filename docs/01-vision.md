@@ -15,7 +15,7 @@ Someone who works with folders full of Markdown documents (specs, plans, READMEs
 3. **A folder at a glance.** A tree of the folder's Markdown files, tabs for the documents being read, pinned tabs for the ones you keep coming back to, and search across the whole folder.
 4. **Renders like GitHub.** What GitHub shows for a document is what Arkdo shows, including Mermaid diagrams, alerts, math and tables.
 5. **Cross-platform.** Windows and the Mac, from one codebase.
-6. **Open source and properly credited.** An About window, the MIT licence, and the credits and licence text of everything that ships.
+6. **Open source and properly credited.** An About window, the MIT licence, credits, and the licence text of everything that ships, inside the app.
 
 ## Non-goals
 
