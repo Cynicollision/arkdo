@@ -1,7 +1,7 @@
 import { clearMocks } from '@tauri-apps/api/mocks';
 import { afterEach, expect, test } from 'vitest';
 import { cleanup, render } from 'vitest-browser-svelte';
-import core from '../../src-tauri/src/preferences.rs?raw';
+import core from '../../src-tauri/src/small_window.rs?raw';
 import '../app.css';
 import {
     changeFakeSettings,
@@ -88,7 +88,7 @@ test('PREF-1.2 a setting changed in the main window shows here too', async () =>
 test('PREF-1.1 the page fits its window, which isn’t resizable', async () => {
     const screen = await opened();
     // The Mac's is the first.
-    const sizes = [...core.matchAll(/SIZE: \(f64, f64\) = \(([\d.]+), ([\d.]+)\)/g)];
+    const sizes = [...core.matchAll(/PREFERENCES_SIZE: \(f64, f64\) = \(([\d.]+), ([\d.]+)\)/g)];
     expect(sizes).toHaveLength(2);
     const [, width, height] = sizes[isMac() ? 0 : 1] ?? [];
     expect(Number(height)).toBeGreaterThan(0);

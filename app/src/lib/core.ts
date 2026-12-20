@@ -393,6 +393,11 @@ export function openLink(url: string): Promise<void> {
     return invoke('open_link', { url });
 }
 
+/** Opens the project's page on GitHub in the browser, whose address the core has (APP-6.1). */
+export function openRepository(): Promise<void> {
+    return invoke('open_repository');
+}
+
 /** Shows a file or folder in the system's file manager, selected (VIEW-3.4, FILE-7). */
 export function revealPath(path: string): Promise<void> {
     return invoke('reveal_path', { path });

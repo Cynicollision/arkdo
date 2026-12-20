@@ -13,11 +13,11 @@ mod full_screen;
 mod links;
 mod menu;
 mod paths;
-mod preferences;
 mod search;
 mod session;
 mod settings;
 mod shares;
+mod small_window;
 #[cfg(target_os = "macos")]
 mod smooth_scroll;
 mod storage;
@@ -101,11 +101,11 @@ mod commands {
     use crate::folder::{self, Changes, FolderWatcher, Found, Report, ScanEnd};
     use crate::links::{self, ImageAccess};
     use crate::paths::{self, InspectedPath};
-    use crate::preferences;
     use crate::search::{self, Matcher, SearchEnd};
     use crate::session::{self, LastSession, RecentList, Session};
     use crate::settings::{self, Settings, SettingsChange};
     use crate::shares::{self, Shares};
+    use crate::small_window::{self, SmallWindow};
     use crate::watch::{FileWatcher, watch_file};
     use serde::Serialize;
     use std::collections::HashMap;
@@ -448,7 +448,10 @@ mod commands {
         crate::menu::sync(app, &settings);
         #[cfg(target_os = "macos")]
         crate::smooth_scroll::set(settings.smooth_scrolling);
-        for label in [crate::MAIN_WINDOW, preferences::LABEL] {
+        if let Some(window) = app.get_webview_window(small_window::ABOUT.label) {
+            let _ = window.set_theme(super::window_theme(settings.theme));
+        }
+        for label in [crate::MAIN_WINDOW, small_window::PREFERENCES.label] {
             if let Some(window) = app.get_webview_window(label) {
                 let _ = window.set_theme(super::window_theme(settings.theme));
                 if from != Some(label) {
@@ -486,19 +489,19 @@ mod commands {
     /// Opens the Preferences window, or brings it to the front (PREF-1.1), for its shortcut in the main window.
     #[tauri::command]
     pub async fn open_preferences<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
-        tauri::async_runtime::spawn_blocking(move || show_preferences(&app))
+        tauri::async_runtime::spawn_blocking(move || show_small_window(&app, &small_window::PREFERENCES))
             .await
             .map_err(|error| error.to_string())?
     }
 
-    /// Opens the Preferences window, off the main thread: the settings' lock is held while they're written.
-    pub fn show_preferences<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+    /// Opens a small window, or brings it to the front, off the main thread: the settings' lock is held while they're written.
+    pub fn show_small_window<R: Runtime>(app: &AppHandle<R>, small: &'static SmallWindow) -> Result<(), String> {
         let theme = {
             let store = app.state::<SettingsStore>();
             let store = store.0.lock().expect("the settings' lock isn't poisoned");
             store.settings().theme
         };
-        preferences::open(app, super::window_theme(theme)).map_err(|error| error.to_string())
+        small_window::open(app, small, super::window_theme(theme)).map_err(|error| error.to_string())
     }
 
     /// The last session, and a note if the session file couldn't be read, said the first time it's asked for
@@ -717,6 +720,13 @@ mod commands {
             .await
             .map_err(|error| error.to_string())?
             .map_err(|error| error.to_string())
+    }
+
+    /// Opens the project's page on GitHub in the browser (APP-6.1). It takes no address, so About, whose capability
+    /// grants it, can open nothing else.
+    #[tauri::command]
+    pub async fn open_repository() -> Result<(), String> {
+        open_link(links::REPOSITORY.into()).await
     }
 
     /// Shows a file or folder in the system's file manager, selected, rather than opening it (VIEW-3.4, FILE-7).
@@ -1229,16 +1239,22 @@ pub fn run() {
                 window_place::changed(window.app_handle());
             }
             // The diagrams window is hidden, so it would keep the app running once the main window has closed, and
-            // so would the Preferences window, which goes with it.
+            // so would Preferences and About, which go with it.
             tauri::WindowEvent::Destroyed if window.label() == MAIN_WINDOW => {
                 diagrams::close_all(window.app_handle());
-                preferences::close(window.app_handle());
+                for small in small_window::ALL {
+                    small_window::close(window.app_handle(), small);
+                }
             }
-            tauri::WindowEvent::Focused(focused) if window.label() == preferences::LABEL => {
-                menu::set_preferences_focused(window.app_handle(), *focused);
+            tauri::WindowEvent::Focused(focused) => {
+                if let Some(small) = small_window::labelled(window.label()) {
+                    menu::set_small_window_focused(window.app_handle(), small, *focused);
+                }
             }
-            tauri::WindowEvent::Destroyed if window.label() == preferences::LABEL => {
-                menu::set_preferences_focused(window.app_handle(), false);
+            tauri::WindowEvent::Destroyed => {
+                if let Some(small) = small_window::labelled(window.label()) {
+                    menu::set_small_window_focused(window.app_handle(), small, false);
+                }
             }
             // What's dragged in is the user's to open, so its computer may be reached (APP-5.2): from the moment it
             // enters, since the drop overlay looks at it to say what a drop would do (FILE-3.5).
@@ -1314,6 +1330,7 @@ fn with_commands<R: tauri::Runtime>(builder: tauri::Builder<R>, startup: Vec<std
             commands::note_recent_files,
             commands::remove_recent,
             commands::open_link,
+            commands::open_repository,
             commands::reveal_path,
             commands::allow_images,
             commands::set_menu_state,
@@ -1676,7 +1693,10 @@ mod tests {
         );
         let capabilities: serde_json::Value =
             serde_json::from_str(include_str!("../capabilities/preferences.json")).expect("preferences.json is JSON");
-        assert_eq!(capabilities["windows"], serde_json::json!([preferences::LABEL]));
+        assert_eq!(
+            capabilities["windows"],
+            serde_json::json!([small_window::PREFERENCES.label])
+        );
         assert_eq!(
             capabilities["permissions"],
             serde_json::json!([
@@ -1688,6 +1708,14 @@ mod tests {
                 "core:event:allow-unlisten"
             ]),
             "the Preferences window reaches the settings alone, never the user's files"
+        );
+        let capabilities: serde_json::Value =
+            serde_json::from_str(include_str!("../capabilities/about.json")).expect("about.json is JSON");
+        assert_eq!(capabilities["windows"], serde_json::json!([small_window::ABOUT.label]));
+        assert_eq!(
+            capabilities["permissions"],
+            serde_json::json!(["allow-app-info", "allow-open-repository", "allow-close-window"]),
+            "About reads the version and opens the one page, never an address it names"
         );
         let diagrams = include_str!("../../diagram.html");
         let policy = diagrams

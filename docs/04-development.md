@@ -88,7 +88,8 @@ The folders are in [02-architecture.md](02-architecture.md), Repository layout. 
 | `app/src-tauri/icons/` | The app's icons, made from `icon.svg` with `npx tauri icon src-tauri/icons/icon.svg` (run in `app/`). It also writes Android, iOS and Windows Store icons, which aren't kept: keep only the files `bundle.icon` in `tauri.conf.json` lists |
 | `app/src/theme.css` | The design tokens: colors for light and dark, fonts and sizes ([02-architecture.md](02-architecture.md), How the window looks) |
 | `app/diagram.html` | The page Mermaid draws diagrams in, in a hidden window of its own (`diagrams.rs`), which `app/vite.config.ts` builds beside `index.html` |
-| `app/preferences.html` | The Preferences window's page (`preferences.rs`), built the same way. `npm run dev:web` serves it at http://localhost:5173/preferences.html, with a fake core of its own, so a change there doesn't reach the main page |
+| `app/preferences.html` | The Preferences window's page (`small_window.rs`), built the same way. `npm run dev:web` serves it at http://localhost:5173/preferences.html, with a fake core of its own, so a change there doesn't reach the main page |
+| `app/about.html` | The About window's page (`small_window.rs`), built and served the same way, at http://localhost:5173/about.html |
 | `packages/render/src/document.css` | How a rendered document looks, using the design tokens, with KaTeX's styles |
 | `packages/render/vite.ts` | `renderAliases`, which every Vite build that bundles the renderer uses, so it runs in a worker |
 | `packages/render/fixtures/` | The renderer's fixtures ([05-testing.md](05-testing.md)) |

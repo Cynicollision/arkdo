@@ -22,6 +22,7 @@ fn main() {
         "note_recent_files",
         "remove_recent",
         "open_link",
+        "open_repository",
         "reveal_path",
         "allow_images",
         "set_menu_state",

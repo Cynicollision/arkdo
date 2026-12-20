@@ -57,8 +57,8 @@ pub const MAIN_PAGES: [&str; 3] = ["", "/", "/index.html"];
 /// The diagrams window's page (`diagrams.rs`).
 pub const DIAGRAM_PAGES: [&str; 1] = ["/diagram.html"];
 
-/// The Preferences window's page (`preferences.rs`).
-pub const PREFERENCES_PAGES: [&str; 1] = ["/preferences.html"];
+/// The project's page on GitHub, which About and the Help menu open (APP-6.1).
+pub const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 
 /// Whether a window may show this address: only its own `pages` of the app, from its build or, in development, from
 /// the dev server (APP-5.5). Any other path on the app's origin would serve `index.html` too, reloading the app.
@@ -77,6 +77,7 @@ pub fn is_app_page(url: &Url, dev_server: Option<&Url>, pages: &[&str]) -> bool 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::small_window::{ABOUT, PREFERENCES};
     use std::fs;
 
     #[test]
@@ -187,6 +188,7 @@ mod tests {
             "/diagram.html",
             "/DIAGRAM.HTML",
             "/preferences.html",
+            "/about.html",
             "/assets/a.js",
         ] {
             assert!(!allowed(&format!("http://tauri.localhost{page}"), None), "{page}");
@@ -214,19 +216,29 @@ mod tests {
     }
 
     #[test]
-    fn app_5_5_the_preferences_window_shows_only_its_own_page() {
+    fn app_5_5_each_small_window_shows_only_its_own_page() {
         let dev = Url::parse("http://localhost:5173").expect("url");
-        let allowed = |address: &str| is_app_page(&Url::parse(address).expect("url"), Some(&dev), &PREFERENCES_PAGES);
-        assert!(allowed("http://tauri.localhost/preferences.html"));
-        assert!(allowed("tauri://localhost/preferences.html"));
-        assert!(allowed("http://localhost:5173/preferences.html"));
-        for address in [
-            "tauri://localhost",
-            "tauri://localhost/index.html",
-            "tauri://localhost/diagram.html",
-            "https://example.com/preferences.html",
-        ] {
-            assert!(!allowed(address), "{address}");
+        for (small, other) in [(&PREFERENCES, &ABOUT), (&ABOUT, &PREFERENCES)] {
+            let page = small.page;
+            let allowed = |address: &str| is_app_page(&Url::parse(address).expect("url"), Some(&dev), &[page]);
+            assert!(allowed(&format!("http://tauri.localhost{page}")));
+            assert!(allowed(&format!("tauri://localhost{page}")));
+            assert!(allowed(&format!("http://localhost:5173{page}")));
+            for address in [
+                "tauri://localhost",
+                "tauri://localhost/index.html",
+                "tauri://localhost/diagram.html",
+                &format!("tauri://localhost{}", other.page),
+                &format!("https://example.com{page}"),
+            ] {
+                assert!(!allowed(address), "{page}: {address}");
+            }
         }
+    }
+
+    #[test]
+    fn app_6_1_the_repository_is_a_web_page() {
+        let url = web_link(REPOSITORY).expect("a web link");
+        assert_eq!((url.scheme(), url.host_str()), ("https", Some("github.com")));
     }
 }
