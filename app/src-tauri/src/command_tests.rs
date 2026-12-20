@@ -504,6 +504,19 @@ fn file_6_7_a_folder_above_an_open_document_in_the_open_folder_can_be_renamed_in
     a_folder_above_can_be_renamed(true, true, rename_in_the_shell);
 }
 
+/// No other test depends on the folder the tests run in, which this one changes.
+#[cfg(windows)]
+#[test]
+fn file_6_7_the_folder_arkdo_was_started_in_can_be_renamed() {
+    let dir = tempfile::tempdir().expect("dir");
+    let (above, moved) = (dir.path().join("above"), dir.path().join("moved"));
+    fs::create_dir_all(above.join("docs")).expect("folder");
+    std::env::set_current_dir(above.join("docs")).expect("started there");
+    assert!(rename(&above, &moved).is_err(), "Windows holds the working folder");
+    crate::leave_working_folder();
+    rename(&above, &moved).expect("renamed");
+}
+
 #[test]
 fn view_3_6_images_are_let_through_the_asset_protocol_one_image_file_at_a_time() {
     use tauri::Manager;
