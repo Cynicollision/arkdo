@@ -1,6 +1,6 @@
 # Releasing
 
-How a version of Arkdo gets onto [GitHub Releases](https://github.com/Cynicollision/arkdo/releases), and how to install it. For now a release carries the Mac's app alone, for Apple silicon. The Windows installer and updates come with M04.
+How a version of Arkdo gets onto [GitHub Releases](https://github.com/Cynicollision/arkdo/releases), and how to install it. For now a release carries the Mac's app alone, for Apple silicon. The Windows installer and updates come with M05.
 
 Only releases are tagged, and **pushing a version tag publishes one**: `.github/workflows/release.yml` builds the app from the tagged commit and puts its `.dmg` on a GitHub Release anyone can download.
 

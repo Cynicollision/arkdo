@@ -16,7 +16,11 @@ const TITLE: &str = "Settings";
 const TITLE: &str = "Preferences";
 
 /// The size of the window's page, in logical pixels, with a little to spare at the bottom, so rounding at a screen's
-/// scale never gives it a scroll bar. The window isn't resizable.
+/// scale never gives it a scroll bar. The window isn't resizable. The Mac's has a row more, **Smooth scrolling with a
+/// mouse wheel** (PREF-2.7).
+#[cfg(target_os = "macos")]
+const SIZE: (f64, f64) = (520.0, 487.0);
+#[cfg(not(target_os = "macos"))]
 const SIZE: (f64, f64) = (520.0, 440.0);
 
 /// Opens the window in the theme set, or brings it to the front if it's open (PREF-1.1). It may show only

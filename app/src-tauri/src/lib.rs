@@ -16,6 +16,8 @@ mod search;
 mod session;
 mod settings;
 mod shares;
+#[cfg(target_os = "macos")]
+mod smooth_scroll;
 mod storage;
 #[cfg(target_os = "macos")]
 mod swipe;
@@ -423,7 +425,7 @@ mod commands {
             .map_err(|error| error.to_string())?
     }
 
-    /// Changes some settings and stores them. The menu bar, the windows' theme and the windows other than `from` follow
+    /// Changes some settings and stores them. The menu bar, the windows' theme, the wheel's scrolling and the windows other than `from` follow
     /// them, even if they couldn't be stored, since they hold until the app quits. The windows hear only what changed,
     /// so a change of their own still on its way isn't undone.
     pub(crate) fn change_settings<R: Runtime>(
@@ -442,6 +444,8 @@ mod commands {
             (updated, store.settings())
         };
         crate::menu::sync(app, &settings);
+        #[cfg(target_os = "macos")]
+        crate::smooth_scroll::set(settings.smooth_scrolling);
         for label in [crate::MAIN_WINDOW, preferences::LABEL] {
             if let Some(window) = app.get_webview_window(label) {
                 let _ = window.set_theme(super::window_theme(settings.theme));
@@ -1179,6 +1183,11 @@ pub fn run() {
             menu::install(app.handle(), &settings)?;
             commands::recents_changed(app.handle());
             open_main_window(app, &settings)?;
+            #[cfg(target_os = "macos")]
+            {
+                smooth_scroll::set(settings.smooth_scrolling);
+                smooth_scroll::ease(app.handle());
+            }
             #[cfg(target_os = "macos")]
             if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
                 use tauri::Emitter;

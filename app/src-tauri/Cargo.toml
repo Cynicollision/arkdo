@@ -29,12 +29,14 @@ pulldown-cmark = { version = "0.13.6", default-features = false }
 regex = "1.13.2"
 tauri-plugin-single-instance = "2.5.5"
 
-# The versions Tauri uses, to hear when the window has left full screen (`full_screen.rs`) and of swipes (`swipe.rs`).
+# The versions Tauri uses, to hear when the window has left full screen (`full_screen.rs`) and of swipes (`swipe.rs`),
+# and to ease the mouse wheel (`smooth_scroll.rs`).
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6"
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3", default-features = false, features = ["NSEvent", "NSResponder", "NSWindow", "block2", "objc2-core-foundation"] }
-objc2-foundation = { version = "0.3", default-features = false, features = ["block2", "NSNotification", "NSOperation", "NSString"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["NSAccessibility", "NSEvent", "NSResponder", "NSWindow", "NSWorkspace", "block2", "objc2-core-foundation", "objc2-core-graphics"] }
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["CGEvent", "CGEventTypes"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["block2", "NSNotification", "NSDate", "NSObjCRuntime", "NSOperation", "NSRunLoop", "NSString", "NSTimer"] }
 
 [dev-dependencies]
 tempfile = "3.27.0"

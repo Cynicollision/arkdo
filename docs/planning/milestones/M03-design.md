@@ -22,6 +22,6 @@ Built, and described in [02-architecture.md](../../02-architecture.md), How the 
 
 ## The menus
 
-- **The Mac:** **Settings…** (⌘,) starts the app menu, until **About Arkdo** comes before it in M04. **Edit** gets **Find…** (⌘F), **Find Next** (⌘G), **Find Previous** (⇧⌘G) and, after a line, **Search Folder…** (⇧⌘F), since Edit is where Mac apps keep Find. **Go** gets **Quick Open…** (⌘P), in a group of its own after **Forward**.
+- **The Mac:** **Settings…** (⌘,) starts the app menu, until **About Arkdo** comes before it in M05. **Edit** gets **Find…** (⌘F), **Find Next** (⌘G), **Find Previous** (⇧⌘G) and, after a line, **Search Folder…** (⇧⌘F), since Edit is where Mac apps keep Find. **Go** gets **Quick Open…** (⌘P), in a group of its own after **Forward**.
 - **Windows' ☰:** **Find…**, **Search Folder…** and **Quick Open…** are a group after **Open Recent**, and **Preferences…** is just before **Exit**. **Find Next** and **Find Previous** are left out: they're on the find bar and on F3, and the menu is already 24 items, close to the height of a 1080p laptop's screen at 150%.
 - **On the Mac, Match Case and Whole Word** are ⌥⌘C and ⌥⌘W, since ⌥C and ⌥W type ç and ∑.

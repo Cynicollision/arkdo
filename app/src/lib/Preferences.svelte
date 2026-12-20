@@ -15,7 +15,7 @@
         type Width,
     } from './core.ts';
     import { Settings, showTheme } from './settings.svelte.ts';
-    import { commandHeld } from './shortcuts.ts';
+    import { commandHeld, isMac } from './shortcuts.ts';
 
     const THEMES: readonly [Theme, string][] = [
         ['system', 'System'],
@@ -161,6 +161,17 @@
                 <h2 id="appearance">Appearance</h2>
                 <div class="card">
                     {@render choice('theme', 'Theme', THEMES, settings.theme, (value) => settings.setTheme(value))}
+                    <!-- Windows' webview eases the wheel itself. -->
+                    {#if isMac()}
+                        <label class="row">
+                            <span class="label">Smooth scrolling with a mouse wheel</span>
+                            <input
+                                type="checkbox"
+                                checked={settings.smoothScrolling}
+                                onchange={(event) => saving(settings.setSmoothScrolling(event.currentTarget.checked))}
+                            />
+                        </label>
+                    {/if}
                 </div>
             </section>
             <section aria-labelledby="documents">

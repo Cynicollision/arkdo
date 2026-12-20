@@ -833,6 +833,7 @@ fn pref_1_3_both_windows_hear_the_defaults_restored() {
     crate::commands::change_settings(core._app.handle(), defaults, None).expect("stored");
     let sent = json!({
         "webImages": "ask", "width": "80", "theme": "system", "font": "sans", "reopenSession": true,
+        "smoothScrolling": true,
     });
     assert_eq!(to_main.recv_timeout(LIMIT).expect("sent"), sent);
     assert_eq!(to_preferences.recv_timeout(LIMIT).expect("sent"), sent);

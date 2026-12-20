@@ -115,6 +115,8 @@ pub struct Settings {
     pub sidebar_width: u16,
     /// **Reopen last session at startup** (PREF-2.1, HOME-3.2).
     pub reopen_session: bool,
+    /// **Smooth scrolling with a mouse wheel**, on the Mac (PREF-2.7, APP-3.6).
+    pub smooth_scrolling: bool,
 }
 
 impl Default for Settings {
@@ -128,6 +130,7 @@ impl Default for Settings {
             sidebar: true,
             sidebar_width: SIDEBAR_DEFAULT,
             reopen_session: true,
+            smooth_scrolling: true,
         }
     }
 }
@@ -153,6 +156,8 @@ pub struct SettingsChange {
     pub sidebar_width: Option<u16>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reopen_session: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub smooth_scrolling: Option<bool>,
 }
 
 impl SettingsChange {
@@ -166,6 +171,7 @@ impl SettingsChange {
             theme: Some(defaults.theme),
             font: Some(defaults.font),
             reopen_session: Some(defaults.reopen_session),
+            smooth_scrolling: Some(defaults.smooth_scrolling),
             ..SettingsChange::default()
         }
     }
@@ -301,6 +307,11 @@ impl Store {
                 .get("reopenSession")
                 .and_then(Value::as_bool)
                 .unwrap_or(true),
+            smooth_scrolling: self
+                .stored
+                .get("smoothScrolling")
+                .and_then(Value::as_bool)
+                .unwrap_or(true),
         }
     }
 
@@ -335,6 +346,9 @@ impl Store {
         }
         if let Some(reopen) = change.reopen_session {
             self.stored.insert("reopenSession".into(), reopen.into());
+        }
+        if let Some(smooth) = change.smooth_scrolling {
+            self.stored.insert("smoothScrolling".into(), smooth.into());
         }
         // A newer Arkdo's version number stays, since its other fields are still there.
         let version = self
@@ -426,6 +440,19 @@ mod tests {
     }
 
     #[test]
+    fn pref_2_7_smooth_scrolling_is_on_by_default_and_stored() {
+        let dir = tempfile::tempdir().expect("dir");
+        let mut store = Store::load(file(&dir));
+        assert!(store.settings().smooth_scrolling);
+        let change = SettingsChange {
+            smooth_scrolling: Some(false),
+            ..Default::default()
+        };
+        assert!(!store.update(change).expect("written").smooth_scrolling);
+        assert!(!Store::load(file(&dir)).settings().smooth_scrolling);
+    }
+
+    #[test]
     fn pref_2_4_the_font_is_sans_serif_by_default_and_stored() {
         let dir = tempfile::tempdir().expect("dir");
         let mut store = Store::load(file(&dir));
@@ -454,6 +481,7 @@ mod tests {
                 sidebar: Some(false),
                 sidebar_width: Some(300),
                 reopen_session: Some(false),
+                smooth_scrolling: Some(false),
             })
             .expect("written");
         store.update(SettingsChange::defaults()).expect("written");

@@ -412,8 +412,10 @@
     .tab-row {
         display: flex;
         align-items: flex-end;
-        height: var(--tab-row-height);
-        border-bottom: 1px solid var(--ui-border);
+        height: calc(var(--tab-row-height) + 1px);
+        /* The line below the row is drawn behind the tabs, so the active one covers it. A border would be outside the
+           part that scrolls, which cuts off what reaches past it. */
+        box-shadow: inset 0 -1px var(--ui-border);
     }
 
     .strip {
@@ -467,7 +469,7 @@
     [role='tab']:not(.pinned) {
         height: 30px;
         padding: 0 6px 0 12px;
-        margin-bottom: -1px;
+        margin-bottom: 1px;
         border: 1px solid transparent;
         border-bottom: none;
         border-radius: var(--radius-tab) var(--radius-tab) 0 0;
@@ -479,6 +481,7 @@
         background: var(--doc-bg);
         border-color: var(--ui-border);
         height: 31px;
+        margin-bottom: 0;
     }
 
     [role='tab'].pinned {

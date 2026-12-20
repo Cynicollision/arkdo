@@ -20,12 +20,12 @@ Can the owner read the Markdown they work with in Arkdo every day, without openi
 
 In:
 
-- Requirements: SRCH; PREF-1 and PREF-2 except updates (PREF-2.6); VIEW-2.1's serif and VIEW-4.4's Preferences; APP-1.4 and APP-1.6; APP-3.1's **Find** menu and **Preferences…**; APP-4.1's searching.
+- Requirements: SRCH; PREF-1 and PREF-2 except updates (PREF-2.6); APP-3.6; VIEW-2.1's serif and VIEW-4.4's Preferences; APP-1.4 and APP-1.6; APP-3.1's **Find** menu and **Preferences…**; APP-4.1's searching.
 - What the owner finds missing for daily reading, within the vision's principles (T7).
 
 Out (and where it goes instead):
 
-- The installer, file associations and opening from the file manager (APP-1.1, APP-7.1 to APP-7.3, APP-7.5, APP-8.1, FILE-1.1), the release workflow and `06-releasing.md`; the keyboard and screen-reader pass (APP-3.2, APP-9.2, APP-9.3); About and credits (APP-6) and the **Help** menu; updates (APP-7.4, PREF-2.6); a hardening pass; signing and notarizing the Mac's app; the public release: M04, which releases v1.0.0. The backlog's M04 section has what's known. The Mac's bundle, its file association and the release workflow come before this, in M02.
+- The installer, file associations and opening from the file manager (APP-1.1, APP-7.1 to APP-7.3, APP-7.5, APP-8.1, FILE-1.1), the release workflow and `06-releasing.md`; the keyboard and screen-reader pass (APP-3.2, APP-9.2, APP-9.3); About and credits (APP-6) and the **Help** menu; updates (APP-7.4, PREF-2.6); signing and notarizing the Mac's app; the public release: M05, which releases v1.0.0. A hardening pass, and Windows' folder renames (T7): M04. The backlog's sections for both have what's known. The Mac's bundle, its file association and the release workflow come before this, in M02.
 - The Mac's menus, keys and life, and its findings from M01's reviews: M02, before this milestone.
 - Everything in the vision's non-goals, and everything in the backlog's Parked and Ideas.
 
@@ -45,7 +45,12 @@ From the replanning session of 2026-12-12 (owner):
 
 From T6 (owner, 2026-12-19):
 
-7. **The window's place and scales are tried on other screens after v0.3.0.** T6 is done as built and tried on the Mac's own screen. Trying it on Windows, on an external screen and between scales is in the backlog's Parked, and doesn't hold up this milestone or its release. APP-1.4 and APP-1.6 stay `Partial` until then.
+7. **The window's place and scales are tried on other screens after v0.3.0.** T6 is done as built and tried on the Mac's own screen. Trying it on Windows, on an external screen and between scales is in M04 (the backlog), and doesn't hold up this milestone or its release. APP-1.4 and APP-1.6 stay `Partial` until then.
+
+From T7 (owner, 2026-12-19):
+
+8. **T7 is done with the Mac's wheel scrolling and the active tab's line.** Nothing else is missing for daily reading. Windows' folders, the third item on its list, are fixed in M04, a hardening milestone now before version one, which is M05. Until then they're one of FILE's known gaps.
+9. **Smooth wheel scrolling is a setting on the Mac only, on by default**, and off while the Mac's **Reduce Motion** is on. The core does it, for everything that scrolls, since WebKit has no working switch for it. Trackpads are left alone, and so is Windows, whose webview does its own.
 
 ## How to work on a task
 
@@ -70,11 +75,8 @@ From T6 (owner, 2026-12-19):
   - *Changed while doing it:* Either window hears of what the other changed, so Home's checkbox and the View menu keep in step with Preferences. What the design left open: **Restore Defaults…** leaves the zoom and the sidebar, which aren't settings; Esc and ⌘W or Ctrl+W close the window; with it in front on the Mac, the items that act on a document are greyed out but for the zoom, **Width** and **Theme**; and on Windows' ☰ menu **Preferences…** is P, taken from **Collapse All**, which has none now. The smooth wheel scrolling found in T7 wasn't added. **T6 leaves the Preferences window out: it opens centered, at its one size. A row added to Preferences changes its window's height, `SIZE` in `preferences.rs`. On the Mac the size Tauri gives a window, and says it has, can include its title bar (32 px, macOS 26's), so T6 checks that the main window's size comes back the same.**
 - [x] **T6 — The window's size, place and scale.** APP-1.4 and APP-1.6. On the Mac, closing only hides the window (APP-8.4), so its size and place have to be kept then too, and on ⌘Q. The window reopens at its last size, place and maximized state, on a visible screen if that monitor is gone, and stays sharp at every scale. *Done when:* closing the window moved, resized or maximized brings it back the same; a window last on a monitor that's been unplugged opens on the one left; and text and icons are sharp at 100% and 150% on Windows, on the Mac's Retina screen and an external one, and when the window is moved between screens of different scales.
   - *Changed while doing it:* The core keeps the size and place itself (`window_place.rs`, `window.json`) rather than `tauri-plugin-window-state`, for the reasons in `02-architecture.md`, State and storage. What the requirement left open: a window in full screen comes back at the size and place it had before; one that's only partly off the screen stays there while its title bar can be reached; and one too big for the screen that's left is made to fit. The size Tauri takes is the content's and what the title bar adds varies, so the size set is measured and corrected. Nothing was needed for sharpness: the icons are SVG, and Tauri and the webviews follow the screen's scale. It was tried only on the Mac's own screen, and the rest of *Done when* is in the backlog (decision 7).
-- [ ] **T7 — What's still missing.** The Question. From the start of the milestone the owner reads in the released app and the dev build, and notes here what's missing, wrong or slow. Bugs are fixed as they're found (decision 5); missing pieces within the vision are built as their own PRs, after the owner agrees they're in scope, and the rest go to the backlog. *Done when:* the owner says nothing in scope is missing for daily reading, and this task's list is empty.
-  - *Found so far:*
-    - **On Windows, an open document or folder stops the folders above it being moved or renamed.** Windows refuses to move a folder while a folder inside it is watched, and says it's in use, so renaming a project's parent folder in File Explorer fails while one of its documents is open in Arkdo. Every watcher holds its folder open: a document's (`watch_chain` in `watch.rs`) and the open folder's (`watch_with` in `folder.rs`). Watching from higher up, or letting go of the folders a rename needs, are the ways round it; FILE's known gaps say so meanwhile. (noticed in M01 T10b2, moved here at the end of M01, owner, 2026-12-06)
-    - **Smooth scrolling with a mouse wheel.** A wheel with notches scrolls the document in jumps on the Mac, where Firefox and VS Code glide. Arkdo leaves wheel scrolling to the webview and adds nothing of its own (`wheel` in `App.svelte`). To check first: whether WKWebView can be asked to ease it, or Arkdo would have to. The owner would like it as an option, in Preferences if it's built (T5). (owner, 2026-12-19)
-    - **A thin line separates the active tab from its document.** The tab has the document's background and is meant to join it below (`02-architecture.md`, How the window looks), as VS Code's does, but the tab row's bottom border shows under it, in dark at least. (`TabRows.svelte`; owner, 2026-12-19, trying T5)
+- [x] **T7 — What's still missing.** The Question. From the start of the milestone the owner reads in the released app and the dev build, and notes here what's missing, wrong or slow. Bugs are fixed as they're found (decision 5); missing pieces within the vision are built as their own PRs, after the owner agrees they're in scope, and the rest go to the backlog. *Done when:* the owner says nothing in scope is missing for daily reading, and this task's list is empty.
+  - *Changed while doing it:* Smooth wheel scrolling (APP-3.6, PREF-2.7) is the core's, which sends each notch on as small steps, since none of WebKit's own switches eases it. The line under the active tab showed because the part of the row that scrolls cut off the pixel that was to cover it, so the line is now drawn behind the tabs. Windows refusing to move the folders above an open document or folder, also on this list, went to M04 (decision 8).
 
 ## Definition of done
 

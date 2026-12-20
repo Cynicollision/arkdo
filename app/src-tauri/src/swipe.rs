@@ -65,7 +65,7 @@ impl Gesture {
 }
 
 /// Whether a key is held that gives scrolling another meaning: ⇧ turns it sideways, and ⌘ and ⌃ zoom.
-fn modified(flags: NSEventModifierFlags) -> bool {
+pub fn modified(flags: NSEventModifierFlags) -> bool {
     flags.intersects(
         NSEventModifierFlags::Shift
             | NSEventModifierFlags::Control
