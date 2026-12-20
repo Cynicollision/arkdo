@@ -1,6 +1,6 @@
 # Arkdo
 
-A desktop Markdown viewer, and only a viewer: double-click a `.md` file and see it rendered as GitHub would, with Mermaid, live reload, tabs with pinning, and a tree of the open folder. It's a Tauri 2 app with a Rust core, a Svelte 5 front end, and a framework-free renderer package (`@arkdo/render`). Built on Windows first; the owner now reads mostly on the Mac, where each feature is built and tried first, with Windows kept working. M01, the foundation, and M02, which made it right on the Mac, are released. The window shows documents live in tabs, with a folder's tree, brings its session back, and has Home and the recents. M03 makes it the owner's daily viewer, with search and preferences.
+A desktop Markdown viewer, and only a viewer: double-click a `.md` file and see it rendered as GitHub would, with Mermaid, live reload, tabs with pinning, and a tree of the open folder. It's a Tauri 2 app with a Rust core, a Svelte 5 front end, and a framework-free renderer package (`@arkdo/render`). Built on Windows first; the owner now reads mostly on the Mac, where each feature is built and tried first, with Windows kept working. M01, the foundation, M02, which made it right on the Mac, and M03, which made it the owner's daily viewer, are released. The window shows documents live in tabs, with a folder's tree, find, folder search and Quick Open, brings its session back, and has Home, the recents and Preferences. M04 hardens it, Windows first.
 
 Read the doc that fits the task before starting. The top-level docs are numbered in reading order:
 
@@ -11,7 +11,7 @@ Read the doc that fits the task before starting. The top-level docs are numbered
 - [docs/05-testing.md](docs/05-testing.md): what's tested where, the fake core, and how tests are named
 - [docs/06-releasing.md](docs/06-releasing.md): cutting a release, installing the Mac's app, and trying a bundle
 - [docs/requirements/](docs/requirements/README.md): requirements by domain, with stable IDs and each domain's open questions
-- [docs/planning/](docs/planning/roadmap.md): the roadmap (one line per milestone), the backlog, and one file per milestone in `milestones/`. The current one is [M03](docs/planning/milestones/M03-daily-viewer.md), the daily viewer. [M01](docs/planning/milestones/M01-foundation.md) and [M02](docs/planning/milestones/M02-mac-native.md) are closed
+- [docs/planning/](docs/planning/roadmap.md): the roadmap (one line per milestone), the backlog, and one file per milestone in `milestones/`. The next one, M04, hardening, has no file yet: the owner tries Arkdo on Windows first, and what's known is in the backlog. [M01](docs/planning/milestones/M01-foundation.md), [M02](docs/planning/milestones/M02-mac-native.md) and [M03](docs/planning/milestones/M03-daily-viewer.md) are closed
 - [CREDITS.md](CREDITS.md): everything third-party that ships, with its licence notices
 
 ## Workflow
