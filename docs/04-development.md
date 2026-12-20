@@ -61,6 +61,7 @@ Run before opening a PR. CI runs the same on every PR.
 | `npm run format:check` | Prettier (`npm run format` fixes it) |
 | `npm run lint` | ESLint, with TypeScript and Svelte rules |
 | `npm run typecheck` | `tsc` for the renderer and `svelte-check` for the app |
+| `npm run licenses` | That everything that ships has its license's text, and that `CREDITS.md` lists what's used directly, at its version ([03-conventions.md](03-conventions.md), Everywhere). It writes the licenses' file to `app/src-tauri/gen/` |
 | `npm test` | Vitest: the renderer in Node, Chromium and WebKit, the app in Chromium and WebKit ([05-testing.md](05-testing.md)), and the repository's own tooling in Node (`tests/`) |
 | `npm run rust:fmt` | `cargo fmt --check` |
 | `npm run rust:lint` | `clippy`, warnings as errors |
@@ -70,7 +71,7 @@ Run before opening a PR. CI runs the same on every PR.
 
 `cargo test --release -- --ignored --nocapture srch_2_6` times a search of 2,000 documents (SRCH-2.6). It isn't one of the checks.
 
-CI (`.github/workflows/ci.yml`) runs the format, lint, type and test checks on Linux, and the Rust checks and the app's release build on Windows and the Mac, with the Mac's bundle.
+CI (`.github/workflows/ci.yml`) runs the format, lint, type and test checks on Linux, and the Rust checks and the app's release build, which checks the licenses, on Windows and the Mac, with the Mac's bundle.
 
 ## Where things are
 
@@ -84,6 +85,7 @@ The folders are in [02-architecture.md](02-architecture.md), Repository layout. 
 | `eslint.config.js`, `.prettierrc.json` | Lint and format rules |
 | `app/src-tauri/tauri.conf.json` | The window, the Content Security Policy, the asset protocol, and bundling. The main window is made by the core (`open_main_window` in `lib.rs`), from this file's settings, so `create` is off |
 | `app/src-tauri/tauri.macos.conf.json`, `Info.plist` | What the Mac adds to it: bundling, the document types and signing, and what a Markdown file is for a Mac where no other app says |
+| `app/src-tauri/tauri.build.conf.json` | What `npm run build` adds to it: writing the licenses' file and bundling it. It's apart, since Tauri fails even a `cargo test` when a file it's to bundle isn't there |
 | `app/src-tauri/capabilities/` | Which commands each window may call |
 | `app/src-tauri/icons/` | The app's icons, made from `icon.svg` with `npx tauri icon src-tauri/icons/icon.svg` (run in `app/`). It also writes Android, iOS and Windows Store icons, which aren't kept: keep only the files `bundle.icon` in `tauri.conf.json` lists |
 | `app/src/theme.css` | The design tokens: colors for light and dark, fonts and sizes ([02-architecture.md](02-architecture.md), How the window looks) |
@@ -96,6 +98,8 @@ The folders are in [02-architecture.md](02-architecture.md), Repository layout. 
 
 ## Gotchas
 
+- **Build the app with `npm run build`**, never `tauri build` alone, which leaves out the licenses' file.
+- **`tm-grammars` is held at the version Shiki's grammars come from** (its `devDependencies` say), for their licenses. Move it with Shiki.
 - **TypeScript is held at 6.0.** typescript-eslint and svelte-check don't support TypeScript 7 yet.
 - **Vitest's `toHaveTextContent` checks the whole text.** Use `toMatchTextContent` for part of it or a pattern.
 - **A dev server left running holds port 5173**, and the next `npm run dev` fails with "Port 5173 is already in use". Stop the old one.

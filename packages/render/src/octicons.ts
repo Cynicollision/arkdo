@@ -1,7 +1,7 @@
 /**
  * The few Octicons a rendered document uses, as hast: the alerts' (VIEW-1.2), and the code blocks' **Copy**
  * (VIEW-1.4).
- * Octicons are GitHub's icons, © GitHub Inc. under the MIT licence (CREDITS.md). From @primer/octicons 19.43.0.
+ * Octicons are GitHub's icons, © GitHub Inc. under the MIT license (CREDITS.md). From @primer/octicons 19.43.0.
  */
 import type { Element } from 'hast';
 

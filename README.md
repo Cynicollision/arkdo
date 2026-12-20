@@ -30,4 +30,4 @@ Then, as needed:
 - [Roadmap](docs/planning/roadmap.md): the milestones, one line each
 - [Backlog](docs/planning/backlog.md): everything outside the current milestone
 
-Built with Tauri, Svelte, unified and Mermaid. Released under the [MIT licence](LICENSE). What it uses, and their licences, is in [CREDITS.md](CREDITS.md).
+Built with Tauri, Svelte, unified and Mermaid. Released under the [MIT license](LICENSE). What it uses, and their licenses, is in [CREDITS.md](CREDITS.md).

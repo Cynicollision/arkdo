@@ -8,7 +8,7 @@ How code in Arkdo is written. Formatting and most of the rest is checked by the 
 - **Names say what a thing is in the app's own words**, the ones in the requirements' Terms: document, folder, tab, pinned tab, sidebar, Home, session, recents, web image.
 - **Comments say how the code works now**, and why when it isn't obvious. What it used to do belongs in the PR description.
 - **Nothing Windows-only** (vision principle 5). Paths go through the platform's path handling, never string joins with `\`. Shortcuts are `CmdOrCtrl` in the core and in the front end's one shortcut table. A Windows-only or Mac-only branch is behind `cfg(target_os)` in the core or a platform check in one place, with both sides written.
-- **Third-party code that ships** (a library, font or image) gets a row in [CREDITS.md](../CREDITS.md) in the PR that brings it in. Tools that only build or test the app don't.
+- **Third-party code that ships** (a library, font or image) gets a row in [CREDITS.md](../CREDITS.md) in the PR that brings it in, and a new version changes the row's. `npm run licenses` fails without it, and when something has no license text, which `tools/licenses/settled.ts` then settles by hand. Tools that only build or test the app don't.
 
 ## TypeScript and Svelte
 

@@ -60,6 +60,9 @@ pub const DIAGRAM_PAGES: [&str; 1] = ["/diagram.html"];
 /// The project's page on GitHub, which About and the Help menu open (APP-6.1).
 pub const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 
+/// The project's credits there, which **Credits and Licenses** opens (APP-6.2).
+pub const CREDITS: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/blob/main/CREDITS.md");
+
 /// Whether a window may show this address: only its own `pages` of the app, from its build or, in development, from
 /// the dev server (APP-5.5). Any other path on the app's origin would serve `index.html` too, reloading the app.
 pub fn is_app_page(url: &Url, dev_server: Option<&Url>, pages: &[&str]) -> bool {
@@ -237,8 +240,13 @@ mod tests {
     }
 
     #[test]
-    fn app_6_1_the_repository_is_a_web_page() {
-        let url = web_link(REPOSITORY).expect("a web link");
-        assert_eq!((url.scheme(), url.host_str()), ("https", Some("github.com")));
+    fn app_6_1_the_repository_and_its_credits_are_web_pages() {
+        for address in [REPOSITORY, CREDITS] {
+            let url = web_link(address).expect("a web link");
+            assert_eq!((url.scheme(), url.host_str()), ("https", Some("github.com")));
+        }
+        // The page is the file at the repository's root.
+        assert!(CREDITS.ends_with("/blob/main/CREDITS.md"));
+        assert!(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../CREDITS.md").is_file());
     }
 }

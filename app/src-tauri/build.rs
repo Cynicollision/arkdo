@@ -23,6 +23,7 @@ fn main() {
         "remove_recent",
         "open_link",
         "open_repository",
+        "open_credits",
         "reveal_path",
         "allow_images",
         "set_menu_state",

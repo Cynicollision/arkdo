@@ -2,11 +2,11 @@
 
 Arkdo is built on the work of others. This file lists every third-party library, font and image that ships in the app, and it gains a row in the PR that brings one in. Tools that only build or test the app (Vite, TypeScript, Vitest and so on) don't ship, so they aren't listed.
 
-The libraries below are the ones Arkdo uses directly. Each brings in libraries of its own. From M04 the app carries a text file with all of them and their licences, written from the dependencies when it's built, and its **Credits and Licences** opens this page (APP-6.2).
+The libraries below are the ones Arkdo uses directly. Each brings in libraries of its own. The app carries a text file with all of them and their licenses, `THIRD-PARTY-LICENSES.txt`, written from the dependencies when it's built, and its **Credits and Licenses** opens this page (APP-6.2). The file is in `Arkdo.app/Contents/Resources` on the Mac, and beside `arkdo.exe` on Windows.
 
 ## What ships
 
-| Name | Version | Licence | Source | What it does in Arkdo |
+| Name | Version | License | Source | What it does in Arkdo |
 |---|---|---|---|---|
 | Tauri (`tauri` crate) | 2.13.0 | MIT or Apache-2.0, used under MIT | https://github.com/tauri-apps/tauri | The app's shell: the window, the webview, commands and events |
 | wry | 0.58.2 | MIT or Apache-2.0, used under MIT | https://github.com/tauri-apps/wry | Tauri's webview layer, over WebView2 and WKWebView |
@@ -30,7 +30,7 @@ The libraries below are the ones Arkdo uses directly. Each brings in libraries o
 | vfile | 6.0.3 | MIT | https://github.com/vfile/vfile | Carries a document through the pipeline |
 | github-slugger | 2.0.0 | ISC | https://github.com/Flet/github-slugger | Headings' anchor ids, as GitHub makes them |
 | yaml | 2.9.1 | ISC | https://github.com/eemeli/yaml | Reads front matter, to show it as a table |
-| Shiki (`shiki`, with `@shikijs/core`, `@shikijs/themes`, `@shikijs/langs` and `@shikijs/engine-javascript`) | 4.6.0 | MIT | https://github.com/shikijs/shiki | Highlights code blocks, with VS Code's grammars and GitHub's themes. Each grammar keeps its own licence, listed in Shiki's package |
+| Shiki (`shiki`, with `@shikijs/core`, `@shikijs/themes`, `@shikijs/langs` and `@shikijs/engine-javascript`) | 4.6.0 | MIT | https://github.com/shikijs/shiki | Highlights code blocks, with VS Code's grammars and GitHub's themes. Each grammar keeps its own license, and those whose license can't be carried are left out |
 | oniguruma-to-es | 4.3.6 | MIT | https://github.com/slevithan/oniguruma-to-es | Runs the grammars' regular expressions in JavaScript, for Shiki |
 | KaTeX, with its fonts | 0.19.1 | MIT | https://github.com/KaTeX/KaTeX | Renders math |
 | remark-math | 6.0.0 | MIT | https://github.com/remarkjs/remark-math | Finds math in Markdown |
@@ -55,18 +55,18 @@ The libraries below are the ones Arkdo uses directly. Each brings in libraries o
 | windows-sys | 0.61.2 | MIT or Apache-2.0, used under MIT | https://github.com/microsoft/windows-rs | Calls Windows for the locks that let the folders above a watched one be renamed |
 | serde_json | 1.0.154 | MIT or Apache-2.0, used under MIT | https://github.com/serde-rs/json | Reads and writes the settings and session files |
 
-The app's icon was drawn for Arkdo, and is under Arkdo's MIT licence.
+The app's icon was drawn for Arkdo, and is under Arkdo's MIT license.
 
 ## Notices
 
 ### MIT
 
-Tauri, wry, `@tauri-apps/api`, `tauri-plugin-dialog`, `tauri-plugin-opener`, `tauri-plugin-single-instance`, open, Svelte, serde, serde_json, Octicons, Mermaid, morphdom, notify-debouncer-full, windows-sys, ignore, rfd, objc2 and its crates, Shiki, oniguruma-to-es, KaTeX, and unified with the remark, rehype and syntax-tree libraries above, are used under the MIT licence, with these copyright notices:
+Tauri, wry, `@tauri-apps/api`, `tauri-plugin-dialog`, `tauri-plugin-opener`, `tauri-plugin-single-instance`, open, Svelte, serde, serde_json, Octicons, Mermaid, morphdom, notify-debouncer-full, windows-sys, ignore, rfd, objc2 and its crates, Shiki, oniguruma-to-es, KaTeX, and unified with the remark, rehype and syntax-tree libraries above, are used under the MIT license, with these copyright notices:
 
 - Tauri, `@tauri-apps/api`, `tauri-plugin-dialog`, `tauri-plugin-opener` and `tauri-plugin-single-instance`: Copyright (c) 2017 - Present Tauri Apps Contributors
 - wry: Copyright (c) 2020-2023 Ngo Iok Ui & Tauri Programme within The Commons Conservancy
 - Svelte: Copyright (c) 2016-2026 Svelte Contributors
-- serde and serde_json: the serde authors (their licence files name no holder)
+- serde and serde_json: the serde authors (their license files name no holder)
 - open: Copyright (c) 2015 Sebastian Thiel
 - Octicons: Copyright (c) 2026 GitHub Inc.
 - Mermaid: Copyright (c) 2014 - 2022 Knut Sveidqvist
@@ -76,7 +76,7 @@ Tauri, wry, `@tauri-apps/api`, `tauri-plugin-dialog`, `tauri-plugin-opener`, `ta
 - pulldown-cmark: Copyright 2015 Google Inc. All rights reserved.
 - regex: Copyright (c) 2014 The Rust Project Developers
 - rfd: Copyright (c) 2022 Bartłomiej Maryńczak
-- objc2, objc2-app-kit, objc2-core-graphics, objc2-foundation and block2: Mads Marquart and the objc2 contributors (the crates carry no licence file)
+- objc2, objc2-app-kit, objc2-core-graphics, objc2-foundation and block2: Mads Marquart and the objc2 contributors (Copyright 2026 Mads Marquart, in their repository, since the crates carry no license file)
 - windows-sys: Copyright (c) Microsoft Corporation
 - Shiki and its packages: Copyright (c) 2021 Pine Wu, Copyright (c) 2023 Anthony Fu
 - oniguruma-to-es: Copyright (c) 2024-2026 Steven Levithan
@@ -84,7 +84,7 @@ Tauri, wry, `@tauri-apps/api`, `tauri-plugin-dialog`, `tauri-plugin-opener`, `ta
 - remark-math: Junyoung Choi (its package names no copyright line)
 - unified, remark-parse, remark-gfm, remark-frontmatter, remark-gemoji (and gemoji), remark-rehype, rehype-raw, rehype-sanitize, hast-util-sanitize, rehype-stringify, unist-util-visit, mdast-util-to-string, hast-util-to-string, vfile, mdast-util-math, mdast-util-gfm-autolink-literal, hast-util-from-html and decode-named-character-reference: Copyright (c) Titus Wormer
 
-The licence's text, the same for each:
+The license's text, the same for each:
 
 ```
 Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -108,16 +108,16 @@ SOFTWARE.
 
 ### Apache-2.0
 
-tao is used under the Apache License, Version 2.0, whose full text is at https://www.apache.org/licenses/LICENSE-2.0. It has no NOTICE file. The text file in the app will carry the licence's full text (APP-6.2).
+tao is used under the Apache License, Version 2.0, whose full text is at https://www.apache.org/licenses/LICENSE-2.0. It has no NOTICE file. The text file in the app has the license's full text.
 
 ### ISC
 
-github-slugger and yaml are used under the ISC licence, with these copyright notices:
+github-slugger and yaml are used under the ISC license, with these copyright notices:
 
 - github-slugger: Copyright (c) 2015, Dan Flettre
 - yaml: Copyright Eemeli Aro
 
-The licence's text, the same for each:
+The license's text, the same for each:
 
 ```
 Permission to use, copy, modify, and/or distribute this software for any

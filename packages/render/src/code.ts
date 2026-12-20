@@ -1,6 +1,6 @@
 /**
- * Code blocks (VIEW-1.4): highlighted by their language with Shiki, plain when the language is unknown or missing,
- * and each given a **Copy** button for the document view to wire up.
+ * Code blocks (VIEW-1.4): highlighted by their language with Shiki, plain when the language is unknown, missing or
+ * one Arkdo leaves out (`grammars.ts`), and each given a **Copy** button for the document view to wire up.
  *
  * Shiki's grammars are VS Code's, run on its JavaScript regex engine, so nothing needs WebAssembly and it runs in a
  * worker too. Languages load when a document first uses them, with every language they may embed
@@ -16,6 +16,7 @@ import type { Element, ElementContent, Root } from 'hast';
 import { toString as hastText } from 'hast-util-to-string';
 import { visit } from 'unist-util-visit';
 import { classes } from './alerts.ts';
+import { emptyGrammar, LEFT_OUT_GRAMMARS } from './grammars.ts';
 import { octicon } from './octicons.ts';
 
 export const THEME = 'github-light-default';
@@ -51,6 +52,12 @@ const FONT_STYLES: readonly [flag: number, className: string][] = [
     [8, 'pl-del'],
 ];
 
+/** Whether Arkdo highlights a language: one Shiki has, and not one of those left out. */
+function isHighlighted(name: string): boolean {
+    // Own keys only: a fence named `constructor` or `__proto__` is just an unknown language.
+    return Object.hasOwn(bundledLanguages, name) && !LEFT_OUT_GRAMMARS.has(name);
+}
+
 let highlighter: Promise<HighlighterCore> | undefined;
 
 /** The highlighter, made the first time it's needed. One that fails to start is forgotten, so the next tries again. */
@@ -79,9 +86,13 @@ function loadLanguage(shiki: HighlighterCore, name: string): Promise<string[]> {
     let load = loads.get(name);
     if (!load) {
         load = (async () => {
-            const grammars = (await bundledLanguages[name as keyof typeof bundledLanguages]()).default;
+            const brought = (await bundledLanguages[name as keyof typeof bundledLanguages]()).default;
+            // A build already has the empty ones (`leaveOutGrammars`). Here it's for where nothing is built, as in tests.
+            const grammars = brought.map((grammar) =>
+                LEFT_OUT_GRAMMARS.has(grammar.name) ? emptyGrammar(grammar.name) : grammar,
+            );
             if (!shiki.getLoadedLanguages().includes(name)) await shiki.loadLanguage(grammars);
-            return grammars.flatMap((grammar) => grammar.embeddedLangsLazy ?? []);
+            return grammars.flatMap((grammar) => ('embeddedLangsLazy' in grammar && grammar.embeddedLangsLazy) || []);
         })().catch(() => {
             loads.delete(name);
             return [];
@@ -102,7 +113,7 @@ function loadLanguage(shiki: HighlighterCore, name: string): Promise<string[]> {
 async function loadLanguages(shiki: HighlighterCore, names: Iterable<string>): Promise<void> {
     const seen = new Set<string>();
     for (let round = [...names]; round.length > 0;) {
-        const fresh = [...new Set(round)].filter((name) => !seen.has(name) && Object.hasOwn(bundledLanguages, name));
+        const fresh = [...new Set(round)].filter((name) => !seen.has(name) && isHighlighted(name));
         for (const name of fresh) seen.add(name);
         round = (await Promise.all(fresh.map((name) => loadLanguage(shiki, name)))).flat();
     }
@@ -115,8 +126,7 @@ async function loadLanguages(shiki: HighlighterCore, names: Iterable<string>): P
 function language(pre: Element, code: Element): string | undefined {
     const fence = classes(code).find((name) => name.startsWith('language-'));
     const name = (fence?.slice('language-'.length) ?? String(pre.properties.lang ?? '')).toLowerCase();
-    // Own keys only: a fence named `constructor` or `__proto__` is just an unknown language.
-    return Object.hasOwn(bundledLanguages, name) ? name : undefined;
+    return isHighlighted(name) ? name : undefined;
 }
 
 export function rehypeCode() {

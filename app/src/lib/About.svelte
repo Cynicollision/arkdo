@@ -1,12 +1,12 @@
 <!--
-    The About window (APP-6.1): what Arkdo is, its version and licence, and where its project is. Its light or dark is
+    The About window (APP-6.1): what Arkdo is, its version and license, and where its project is. Its light or dark is
     its window's own, which the core sets. Esc, and Ctrl+W or ⌘W, close it.
 -->
 <script lang="ts">
     import { onMount } from 'svelte';
     import arkIcon from '../../src-tauri/icons/icon.svg';
     import Bar from './Bar.svelte';
-    import { appInfo, closeWindow, openRepository, type AppInfo } from './core.ts';
+    import { appInfo, closeWindow, openCredits, openRepository, type AppInfo } from './core.ts';
     import { closesSmallWindow } from './shortcuts.ts';
 
     let info = $state<AppInfo>();
@@ -19,8 +19,8 @@
         void closeWindow().catch(() => undefined);
     }
 
-    function showRepository(): void {
-        openRepository().then(
+    function show(open: () => Promise<void>): void {
+        open().then(
             () => (problem = undefined),
             (error: unknown) => (problem = `The page couldn't be opened: ${String(error)}`),
         );
@@ -45,9 +45,10 @@
         <h1>Arkdo</h1>
         <p class="version">{info ? `Version ${info.version}` : '\u00a0'}</p>
         <p class="what">A viewer for Markdown files.</p>
-        <p>Open source, under the MIT licence.</p>
+        <p>Open source, under the MIT license.</p>
         <div class="links">
-            <button type="button" role="link" onclick={showRepository}>Arkdo on GitHub</button>
+            <button type="button" role="link" onclick={() => show(openRepository)}>Arkdo on GitHub</button>
+            <button type="button" role="link" onclick={() => show(openCredits)}>Credits and Licenses</button>
         </div>
     </div>
 </main>

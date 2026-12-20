@@ -398,6 +398,11 @@ export function openRepository(): Promise<void> {
     return invoke('open_repository');
 }
 
+/** Opens the project's credits on GitHub in the browser, whose address the core has (APP-6.2). */
+export function openCredits(): Promise<void> {
+    return invoke('open_credits');
+}
+
 /** Shows a file or folder in the system's file manager, selected (VIEW-3.4, FILE-7). */
 export function revealPath(path: string): Promise<void> {
     return invoke('reveal_path', { path });

@@ -1,14 +1,14 @@
 import { svelte } from '@sveltejs/vite-plugin-svelte';
-import { renderAliases } from '@arkdo/render/vite';
+import { leaveOutGrammars, renderAliases } from '@arkdo/render/vite';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 
 // Tauri's dev window loads the front end from this server, at the address in tauri.conf.json's `devUrl`.
 export default defineConfig({
-    plugins: [svelte()],
+    plugins: [svelte(), leaveOutGrammars()],
     resolve: { alias: renderAliases },
     // The document view's render worker loads code highlighting's languages as it needs them, which takes ES modules.
-    worker: { format: 'es' },
+    worker: { format: 'es', plugins: () => [leaveOutGrammars()] },
     // Only the diagrams' page imports Mermaid and the webview window's API, which the dev server would otherwise find
     // late and reload the page for.
     optimizeDeps: { include: ['mermaid', '@tauri-apps/api/webviewWindow'] },

@@ -17,13 +17,14 @@
         "format": "prettier --write .",
         "format:check": "prettier --check .",
         "lint": "eslint .",
-        "typecheck": "npm run typecheck --workspaces",
+        "typecheck": "npm run typecheck --workspaces && tsc -p tools/tsconfig.json",
+        "licenses": "node tools/licenses/write.ts",
         "test": "vitest run",
         "test:node": "vitest run --project render-node",
         "rust:fmt": "cargo fmt --all --check",
         "rust:lint": "cargo clippy --all-targets --locked -- -D warnings",
         "rust:test": "cargo test --locked",
-        "check": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run rust:fmt && npm run rust:lint && npm run rust:test"
+        "check": "npm run format:check && npm run lint && npm run typecheck && npm run licenses && npm test && npm run rust:fmt && npm run rust:lint && npm run rust:test"
     },
     "devDependencies": {
         "@eslint/js": "^10.0.1",
@@ -37,6 +38,7 @@
         "playwright": "^1.65.1",
         "prettier": "^3.10.1",
         "prettier-plugin-svelte": "^4.2.0",
+        "tm-grammars": "1.32.22",
         "typescript": "~6.0.3",
         "typescript-eslint": "^8.74.0",
         "vitest": "^5.1.2"

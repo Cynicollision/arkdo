@@ -729,6 +729,13 @@ mod commands {
         open_link(links::REPOSITORY.into()).await
     }
 
+    /// Opens the project's credits on GitHub in the browser (APP-6.2), with no address asked for, as
+    /// [`open_repository`].
+    #[tauri::command]
+    pub async fn open_credits() -> Result<(), String> {
+        open_link(links::CREDITS.into()).await
+    }
+
     /// Shows a file or folder in the system's file manager, selected, rather than opening it (VIEW-3.4, FILE-7).
     #[tauri::command]
     pub async fn reveal_path<R: Runtime>(app: AppHandle<R>, path: PathBuf) -> Result<(), String> {
@@ -1331,6 +1338,7 @@ fn with_commands<R: tauri::Runtime>(builder: tauri::Builder<R>, startup: Vec<std
             commands::remove_recent,
             commands::open_link,
             commands::open_repository,
+            commands::open_credits,
             commands::reveal_path,
             commands::allow_images,
             commands::set_menu_state,
@@ -1714,8 +1722,13 @@ mod tests {
         assert_eq!(capabilities["windows"], serde_json::json!([small_window::ABOUT.label]));
         assert_eq!(
             capabilities["permissions"],
-            serde_json::json!(["allow-app-info", "allow-open-repository", "allow-close-window"]),
-            "About reads the version and opens the one page, never an address it names"
+            serde_json::json!([
+                "allow-app-info",
+                "allow-open-repository",
+                "allow-open-credits",
+                "allow-close-window"
+            ]),
+            "About reads the version and opens the project's two pages, never an address it names"
         );
         let diagrams = include_str!("../../diagram.html");
         let policy = diagrams
