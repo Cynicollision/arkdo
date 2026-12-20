@@ -134,6 +134,7 @@ fn hold(handle: &File, broken: &Event, stop: &Event, taken: &mpsc::Sender<io::Re
                     continue;
                 }
                 _ => {
+                    eprintln!("LOCK refused: {error}");
                     let _ = taken.send(Err(error));
                     return false;
                 }
@@ -152,8 +153,20 @@ fn hold(handle: &File, broken: &Event, stop: &Event, taken: &mpsc::Sender<io::Re
             }
             GetOverlappedResult(file, &overlapped, &mut length, 1) != 0
         };
-        // A lock broken just as it was stopped still has a rename waiting for what else is open on the folder.
-        if ended && output.Flags & REQUEST_OPLOCK_OUTPUT_FLAG_ACK_REQUIRED != 0 {
+        eprintln!(
+            "LOCK {} stopped={stopped} ended={ended} new={} flags={} error={}",
+            std::process::id(),
+            output.NewOplockLevel,
+            output.Flags,
+            io::Error::last_os_error()
+        );
+        // A rename leaves the lock's read half and takes its handle half. A change to the folder's contents takes both,
+        // and can have the same flag though nothing waits on it. A lock broken just as it was stopped still has a
+        // rename waiting for what else is open on the folder.
+        if ended
+            && output.NewOplockLevel == OPLOCK_LEVEL_CACHE_READ
+            && output.Flags & REQUEST_OPLOCK_OUTPUT_FLAG_ACK_REQUIRED != 0
+        {
             return true;
         }
         if stopped || !ended {
@@ -189,5 +202,62 @@ impl Event {
     fn is_set_within(&self, wait: Duration) -> bool {
         // SAFETY: the event is open for as long as it's borrowed.
         unsafe { WaitForSingleObject(self.raw(), wait.as_millis() as u32) == WAIT_OBJECT_0 }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::sync::mpsc::{Receiver, channel};
+
+    const WAIT: Duration = Duration::from_secs(5);
+
+    /// A lock on `folder`, and what's told when it's let go and when the folder can be watched again.
+    fn locked(folder: &Path) -> (FolderLock, Receiver<&'static str>) {
+        let (sender, told) = channel();
+        let again = sender.clone();
+        let lock = FolderLock::new(
+            folder,
+            move || drop(sender.send("let go")),
+            move || drop(again.send("again")),
+        )
+        .expect("a lock on a local folder");
+        (lock, told)
+    }
+
+    #[test]
+    fn file_6_7_changes_to_the_contents_leave_the_lock_and_a_rename_above_lets_it_go() {
+        let dir = tempfile::tempdir().expect("dir");
+        let folder = dir.path().join("above").join("folder");
+        fs::create_dir_all(&folder).expect("create");
+        let (_lock, told) = locked(&folder);
+        for text in ["one", "two, longer"] {
+            fs::write(folder.join("a.md"), text).expect("write");
+            assert!(
+                told.recv_timeout(Duration::from_millis(500)).is_err(),
+                "nothing is let go"
+            );
+        }
+        fs::remove_file(folder.join("a.md")).expect("delete");
+        assert!(
+            told.recv_timeout(Duration::from_millis(500)).is_err(),
+            "nothing is let go"
+        );
+        fs::rename(dir.path().join("above"), dir.path().join("moved")).expect("rename");
+        assert_eq!(told.recv_timeout(WAIT), Ok("let go"));
+        assert_eq!(told.recv_timeout(WAIT), Ok("again"));
+    }
+
+    #[test]
+    fn file_6_7_a_lock_dropped_lets_the_folder_go_and_says_nothing() {
+        let dir = tempfile::tempdir().expect("dir");
+        let folder = dir.path().join("above").join("folder");
+        fs::create_dir_all(&folder).expect("create");
+        let (lock, told) = locked(&folder);
+        drop(lock);
+        // The channel closes once the lock's thread has ended, and its handle with it.
+        assert_eq!(told.recv_timeout(WAIT), Err(mpsc::RecvTimeoutError::Disconnected));
+        fs::rename(dir.path().join("above"), dir.path().join("moved")).expect("rename");
     }
 }
