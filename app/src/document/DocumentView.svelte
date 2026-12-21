@@ -15,6 +15,7 @@
     import './diagrams.css';
     import { patchDocument } from './patch.ts';
     import type { Find } from './find.svelte.ts';
+    import type { Outline } from './outline.svelte.ts';
     import { capturePlace, restorePlace, type Place } from './place.ts';
     import { hasSelection } from './selection.ts';
 
@@ -33,6 +34,7 @@
         font = 'sans',
         theme,
         find,
+        outline,
         onbars,
         onhover,
         oncontextmenu,
@@ -52,6 +54,8 @@
         theme: DiagramTheme;
         /** What's being found in the document (SRCH-1). */
         find?: Find;
+        /** The outline of its headings (VIEW-8). */
+        outline?: Outline;
         /** The bars over the document take up this height, in pixels. */
         onbars?: (height: number) => void;
         /** The pointer moved onto a link, with where it goes, or off one (APP-2.4). */
@@ -159,6 +163,19 @@
         return () => finder.gone(shown);
     });
 
+    // The outline reads the headings once the document is patched in, and follows reloads (VIEW-8.1, VIEW-8.3).
+    $effect(() => {
+        const kind = open.shown?.kind;
+        if (!outline || !scroller) return;
+        const [outlined, area, shown] = [outline, scroller, kind === 'rendered' ? article : undefined];
+        untrack(() => outlined.show(area, shown));
+    });
+    $effect(() => {
+        if (!outline || !scroller) return;
+        const [outlined, area] = [outline, scroller];
+        return () => outlined.gone(area);
+    });
+
     // The diagrams are drawn after each patch, and again in the other theme when it changes (DIAG-1.3, DIAG-3.1).
     // Each is put in its place keeping the reader's (DIAG-3.2). A newer pass stops an older one, and so does the view
     // going away.
@@ -235,8 +252,10 @@
         if (!request || open.shown?.kind !== 'rendered' || !article || !scroller) return;
         const [area, target] = [scroller, article];
         untrack(() => {
-            if ('id' in request) scrollToHeading(area, target, request.id);
-            else if (request.place) restorePlace(area, target, request.place);
+            if ('id' in request) {
+                const heading = scrollToHeading(area, target, request.id);
+                outline?.wentTo(heading);
+            } else if (request.place) restorePlace(area, target, request.place);
             else area.scrollTop = 0;
             open.scrollTo = undefined;
             noteTop();
@@ -245,12 +264,13 @@
 
     /**
      * Scrolls to the element with this id, or a link named so (`<a name>`), or to the top for none. A link written
-     * with the prefix already (`#user-content-x`, copied from GitHub's page) finds its heading too.
+     * with the prefix already (`#user-content-x`, copied from GitHub's page) finds its heading too. Returns what it
+     * scrolled to, if anything.
      */
-    function scrollToHeading(area: HTMLElement, target: HTMLElement, id: string | undefined): void {
+    function scrollToHeading(area: HTMLElement, target: HTMLElement, id: string | undefined): Element | undefined {
         if (id === undefined) {
             area.scrollTop = 0;
-            return;
+            return undefined;
         }
         const named = (element: Element, name: string) => element.id === name || element.getAttribute('name') === name;
         const candidates = [...target.querySelectorAll('[id], a[name]')];
@@ -259,6 +279,7 @@
             candidates.find((element) => named(element, id)) ??
             candidates.find((element) => unprefixed.startsWith(ID_PREFIX) && named(element, unprefixed));
         heading?.scrollIntoView({ block: 'start' });
+        return heading;
     }
 
     /**
@@ -371,8 +392,15 @@
         {/if}
     </div>
 
+    <!-- It can take the keyboard, which its arrow keys scroll, from the outline (VIEW-8.4). -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="scroller" bind:this={scroller} oncontextmenu={contextmenu}>
+    <div
+        class="scroller"
+        tabindex="-1"
+        bind:this={scroller}
+        oncontextmenu={contextmenu}
+        onscroll={() => outline?.follow()}
+    >
         <!-- The column takes its share of the area, and the document in it is zoomed (VIEW-2.2, VIEW-6.3). -->
         <div
             class="column"
@@ -442,6 +470,11 @@
         user-select: text;
         overflow-anchor: auto;
         background: var(--doc-bg);
+    }
+
+    /* Given the keyboard, it shows no ring, as a page in a browser doesn't. */
+    .scroller:focus {
+        outline: none;
     }
 
     /*

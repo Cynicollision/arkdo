@@ -9,8 +9,8 @@
 //! window has no menu bar: their items, **Find…**, **Search Folder…** and **Quick Open…** are one menu, in groups split by lines, that the window's ☰ button opens
 //! ([`ContextMenu::AppMenu`]), which saves the menu bar's row and keeps the system's title bar (APP-3.5).
 //!
-//! The menus show the settings they change: **Width** and **Theme** check the one chosen, **Show Sidebar** is
-//! checked while the sidebar is shown, and the zoom's items are
+//! The menus show the settings they change: **Width** and **Theme** check the one chosen, **Show Sidebar** and
+//! **Show Outline** are checked while theirs is shown, and the zoom's items are
 //! greyed out where they can't go further. The core keeps them in step itself, in [`sync`], whenever the settings
 //! change, and the front end says what the tabs' items depend on ([`set_state`]).
 
@@ -60,6 +60,7 @@ pub const TAB_REVEAL: &str = "tab-reveal";
 pub const TAB_COPY_RELATIVE_PATH: &str = "tab-copy-relative-path";
 pub const COPY_RELATIVE_PATH: &str = "copy-relative-path";
 pub const SHOW_SIDEBAR: &str = "show-sidebar";
+pub const SHOW_OUTLINE: &str = "show-outline";
 pub const EXPAND_ALL: &str = "expand-all";
 pub const COLLAPSE_ALL: &str = "collapse-all";
 pub const RESCAN: &str = "rescan";
@@ -178,6 +179,7 @@ pub struct Menus<R: Runtime> {
     zoom_out: MenuItem<R>,
     actual_size: MenuItem<R>,
     show_sidebar: CheckMenuItem<R>,
+    show_outline: CheckMenuItem<R>,
     expand_all: MenuItem<R>,
     collapse_all: MenuItem<R>,
     widths: Vec<(Width, CheckMenuItem<R>)>,
@@ -231,6 +233,15 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
     let show_sidebar = CheckMenuItem::with_id(app, SHOW_SIDEBAR, "Show Sidebar", false, true, Some("CmdOrCtrl+B"))?;
     let expand_all = MenuItem::with_id(app, EXPAND_ALL, "Expand A&ll", false, None::<&str>)?;
     let collapse_all = MenuItem::with_id(app, COLLAPSE_ALL, "Collapse All", false, None::<&str>)?;
+    // No access key, as no letter in its name is free (M04 design).
+    let show_outline = CheckMenuItem::with_id(
+        app,
+        SHOW_OUTLINE,
+        "Show Outline",
+        false,
+        false,
+        Some("CmdOrCtrl+Shift+B"),
+    )?;
     let width = Submenu::with_items(app, "&Width", true, &items(&widths))?;
     let theme = Submenu::with_items(app, "The&me", true, &items(&themes))?;
 
@@ -258,10 +269,11 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
         &[&close_tab, &close_folder],
         &[&reveal],
     ];
-    let view: [&[&dyn IsMenuItem<R>]; 3] = [
+    let view: [&[&dyn IsMenuItem<R>]; 4] = [
         &[&zoom_in, &zoom_out, &actual_size],
         &[&width, &theme],
         &[&show_sidebar, &expand_all, &collapse_all],
+        &[&show_outline],
     ];
     let app_menu = if cfg!(target_os = "macos") {
         // The Mac's menu bar: the app menu, File, Edit, View, Go, Window and Help (APP-3.4). The app menu has the system's
@@ -318,8 +330,8 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
         bar
     } else {
         // The ☰ button's menu: File's items first, with Find and Quick Open after the ones that open something, then
-        // View's and Go's, with Help, Preferences and Exit last. Show Sidebar and Collapse All have no access key, since
-        // the letters run out: one has a shortcut, and the sidebar has a button for the other.
+        // View's and Go's, with Help, Preferences and Exit last. Show Sidebar, Collapse All and Show Outline have no
+        // access key, since the letters run out: two have a shortcut, and the sidebar has a button for the other.
         let help = Submenu::with_items(app, "&Help", true, &[&about, &credits, &repository])?;
         let last: [&[&dyn IsMenuItem<R>]; 1] = [&[&help, &preferences, &exit]];
         let find: [&[&dyn IsMenuItem<R>]; 1] = [&[&find, &search_folder, &quick_open]];
@@ -347,6 +359,7 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
         zoom_out,
         actual_size,
         show_sidebar,
+        show_outline,
         expand_all,
         collapse_all,
         widths,
@@ -396,7 +409,8 @@ fn items<T, R: Runtime>(checks: &[(T, CheckMenuItem<R>)]) -> Vec<&dyn IsMenuItem
     checks.iter().map(|(_, item)| item as &dyn IsMenuItem<R>).collect()
 }
 
-/// Shows `settings` in the menu bar: the width and theme checked, **Show Sidebar** checked while it's shown, and the
+/// Shows `settings` in the menu bar: the width and theme checked, **Show Sidebar** and **Show Outline** checked while
+/// theirs is shown, and the
 /// zoom's items greyed out where they can't go further.
 pub fn sync<R: Runtime>(app: &AppHandle<R>, settings: &Settings) {
     let Some(menus) = app.try_state::<Menus<R>>() else {
@@ -412,6 +426,7 @@ pub fn sync<R: Runtime>(app: &AppHandle<R>, settings: &Settings) {
     let _ = menus.zoom_out.set_enabled(settings.zoom > ZOOM_MIN);
     let _ = menus.actual_size.set_enabled(settings.zoom != ZOOM_DEFAULT);
     let _ = menus.show_sidebar.set_checked(settings.sidebar);
+    let _ = menus.show_outline.set_checked(settings.outline);
 }
 
 /// Lists the recent folders, then the recent files, in **Open Recent**, ending with **Clear Recently Opened**, which
@@ -478,7 +493,7 @@ fn fill_recents<R: Runtime>(
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MenuState {
-    /// A document is open: **Close Tab**, **Find…** and its steps (SRCH-1), the Mac's **Select All** and **Reveal in File Explorer** (FILE-7.1, TAB-4.1), and, as
+    /// A document is open: **Close Tab**, **Find…** and its steps (SRCH-1), **Show Outline** (VIEW-8.4), the Mac's **Select All** and **Reveal in File Explorer** (FILE-7.1, TAB-4.1), and, as
     /// with a folder open, **Search Folder…** (SRCH-2).
     pub document_open: bool,
     /// A folder is open: **Close Folder** (FILE-2.3), **Show Sidebar**, **Expand All** and **Collapse All** (TREE-2.3,
@@ -561,6 +576,7 @@ fn change_window_menus<R: Runtime>(app: &AppHandle<R>, change: impl FnOnce(&mut 
     let _ = menus.close_tab.set_enabled(state.document_open || small);
     let _ = menus.close_folder.set_enabled(state.folder_open);
     let _ = menus.show_sidebar.set_enabled(state.folder_open);
+    let _ = menus.show_outline.set_enabled(state.document_open);
     let _ = menus.expand_all.set_enabled(state.folder_open);
     let _ = menus.collapse_all.set_enabled(state.folder_open);
     let _ = menus.next_tab.set_enabled(state.several_tabs);
@@ -798,7 +814,7 @@ pub fn handle<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
         // A check item checks itself when it's chosen. It's put back to the setting, which the front end changes in
         // turn. The settings' lock is held while they're written, so this waits off the main thread, and the front
         // end hears of it only once it's put back, so its change can't be undone by this.
-        id if id.starts_with("width-") || id.starts_with("theme-") || id == SHOW_SIDEBAR => {
+        id if id.starts_with("width-") || id.starts_with("theme-") || id == SHOW_SIDEBAR || id == SHOW_OUTLINE => {
             let app = app.clone();
             let id = id.to_owned();
             tauri::async_runtime::spawn_blocking(move || {

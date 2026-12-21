@@ -73,6 +73,8 @@ const defaultSettings: Settings = {
     zoom: 100,
     sidebar: true,
     sidebarWidth: 260,
+    outline: false,
+    outlineWidth: 240,
     reopenSession: true,
     smoothScrolling: true,
 };

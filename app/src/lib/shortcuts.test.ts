@@ -20,6 +20,11 @@ test('TREE-2.6 Ctrl+B is Show Sidebar, ⌘B on the Mac', () => {
     expect(shortcutFor(press('b', { metaKey: true }), true)).toBe('show-sidebar');
 });
 
+test('VIEW-8.4 Ctrl+Shift+B is Show Outline, ⇧⌘B on the Mac', () => {
+    expect(shortcutFor(press('B', { ctrlKey: true, shiftKey: true }), false)).toBe('show-outline');
+    expect(shortcutFor(press('B', { metaKey: true, shiftKey: true }), true)).toBe('show-outline');
+});
+
 test('APP-3.4 ⌘O is Open File… on the Mac, and Ctrl+O isn’t', () => {
     expect(shortcutFor(press('o', { metaKey: true }), true)).toBe('open-file');
     expect(shortcutFor(press('o', { ctrlKey: true }), true)).toBeUndefined();
