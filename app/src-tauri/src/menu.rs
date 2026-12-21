@@ -53,6 +53,7 @@ pub const TAB_CLOSE: &str = "tab-close";
 pub const TAB_CLOSE_OTHERS: &str = "tab-close-others";
 pub const TAB_CLOSE_RIGHT: &str = "tab-close-right";
 pub const TAB_CLOSE_ALL: &str = "tab-close-all";
+pub const TAB_CLOSE_UNPINNED: &str = "tab-close-unpinned";
 pub const TAB_PIN: &str = "tab-pin";
 pub const TAB_UNPIN: &str = "tab-unpin";
 pub const TAB_COPY_PATH: &str = "tab-copy-path";
@@ -599,12 +600,14 @@ pub enum ContextMenu {
     #[serde(rename_all = "camelCase")]
     Path { relative: bool },
     /// Right-clicking a tab (TAB-3): **Close Others** and **Close to the Right** only on an unpinned tab, greyed out
-    /// when there's nothing for them to close, and **Copy Relative Path** when its document is in the open folder.
+    /// when there's nothing for them to close; **Close Unpinned Tabs** only on a pinned tab, greyed out when no
+    /// unpinned tab is open; and **Copy Relative Path** when its document is in the open folder.
     #[serde(rename_all = "camelCase")]
     Tab {
         pinned: bool,
         others: bool,
         right: bool,
+        unpinned: bool,
         relative: bool,
     },
     /// Right-clicking a row of the tree (TREE-2.5): **Open** only on a document.
@@ -713,12 +716,16 @@ pub fn popup<R: Runtime>(window: &Window<R>, menu: ContextMenu) -> tauri::Result
             pinned,
             others,
             right,
+            unpinned,
             relative,
         } => {
             let close = MenuItem::with_id(app, TAB_CLOSE, "&Close", true, None::<&str>)?;
             let close_others = MenuItem::with_id(app, TAB_CLOSE_OTHERS, "Close &Others", others, None::<&str>)?;
             let close_right = MenuItem::with_id(app, TAB_CLOSE_RIGHT, "Close to the &Right", right, None::<&str>)?;
             let close_all = MenuItem::with_id(app, TAB_CLOSE_ALL, "Close &All", true, None::<&str>)?;
+            // **&Unpin** has U.
+            let close_unpinned =
+                MenuItem::with_id(app, TAB_CLOSE_UNPINNED, "Close U&npinned Tabs", unpinned, None::<&str>)?;
             let pin = if pinned {
                 MenuItem::with_id(app, TAB_UNPIN, "&Unpin", true, None::<&str>)?
             } else {
@@ -734,7 +741,11 @@ pub fn popup<R: Runtime>(window: &Window<R>, menu: ContextMenu) -> tauri::Result
             if !pinned {
                 items.extend([&close_others as &dyn IsMenuItem<R>, &close_right, &close_all]);
             }
-            items.extend([&first as &dyn IsMenuItem<R>, &pin, &second, &copy_path]);
+            items.extend([&first as &dyn IsMenuItem<R>, &pin]);
+            if pinned {
+                items.push(&close_unpinned);
+            }
+            items.extend([&second as &dyn IsMenuItem<R>, &copy_path]);
             if relative {
                 items.push(&copy_relative);
             }

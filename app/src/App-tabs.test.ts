@@ -116,7 +116,9 @@ test('TAB-2.1 TAB-2.2 TAB-2.3 a pinned tab moves to the pinned row, which shows 
     const screen = await started();
     expect(screen.getByRole('tablist', { name: 'Pinned tabs' }).query()).toBeNull();
     tabElement('a.md').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
-    expect(fakeContextMenus()).toEqual([{ kind: 'tab', pinned: false, others: true, right: true, relative: false }]);
+    expect(fakeContextMenus()).toEqual([
+        { kind: 'tab', pinned: false, others: true, right: true, unpinned: false, relative: false },
+    ]);
     await chooseFakeMenuItem('tab-pin');
     await expect.element(screen.getByRole('tablist', { name: 'Pinned tabs' })).toHaveTextContent('a.md');
     expect(screen.getByRole('button', { name: 'Close a.md' }).query()).toBeNull();
@@ -126,6 +128,7 @@ test('TAB-2.1 TAB-2.2 TAB-2.3 a pinned tab moves to the pinned row, which shows 
         pinned: true,
         others: false,
         right: false,
+        unpinned: true,
         relative: false,
     });
     await chooseFakeMenuItem('tab-unpin');
@@ -140,6 +143,18 @@ test('TAB-3.1 the tab menu’s items act on the tab right-clicked, not the activ
     expect(writeText).toHaveBeenCalledWith(a);
     await chooseFakeMenuItem('tab-close-right');
     expect(tabNames()).toEqual(['a.md *']);
+});
+
+test('TAB-3.3 Close Unpinned Tabs on a pinned tab closes the rest, and is greyed out with none left', async () => {
+    await started();
+    tabElement('a.md').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    await chooseFakeMenuItem('tab-pin');
+    tabElement('a.md').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    expect(fakeContextMenus().at(-1)).toMatchObject({ pinned: true, unpinned: true });
+    await chooseFakeMenuItem('tab-close-unpinned');
+    await expect.poll(tabNames).toEqual(['a.md *']);
+    tabElement('a.md').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    expect(fakeContextMenus().at(-1)).toMatchObject({ pinned: true, unpinned: false });
 });
 
 test('TAB-1.8 ▾ lists the row’s tabs, and choosing one switches to it', async () => {

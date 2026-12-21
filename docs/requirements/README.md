@@ -58,7 +58,7 @@ Each domain file has an introduction, then one table per requirement, then up to
 | Document | A Markdown file (`.md` or `.markdown`) as Arkdo shows it, rendered. |
 | Folder | The one folder open in the window (FILE-4), whose Markdown files the tree shows and the app watches. |
 | Tab | One open document. A tab's file may be inside the folder or outside it. |
-| Pinned tab | A tab kept in its own row above the others, ignored by **Close Others** and **Close All** (TAB-2). |
+| Pinned tab | A tab kept in its own row above the others, ignored by **Close Others**, **Close All** and **Close Unpinned Tabs** (TAB-2, TAB-3.2). |
 | Sidebar | The panel on the left, which holds the tree or, while searching, the search results. |
 | Home | The screen shown when nothing is open: recents and the last session (HOME-1). |
 | Session | What the window has open: the folder, the tabs and their order, pins, scroll places and the tree's expansion (HOME-3). |

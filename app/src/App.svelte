@@ -364,6 +364,9 @@
             case 'tab-close-all':
                 windowState.closeAll();
                 return;
+            case 'tab-close-unpinned':
+                windowState.closeAll(tab);
+                return;
             case 'tab-pin':
                 windowState.pin(tab);
                 return;
@@ -426,7 +429,7 @@
         dragged = undefined;
     }
 
-    /** A tab's menu (TAB-3), with what Close Others and Close to the Right would close. */
+    /** A tab's menu (TAB-3), with what Close Others, Close to the Right and Close Unpinned Tabs would close. */
     function tabMenu(tab: Tab): void {
         windowState.menuTab = tab;
         const unpinned = windowState.unpinnedTabs;
@@ -435,6 +438,7 @@
             pinned: tab.pinned,
             others: !tab.pinned && unpinned.some((other) => other !== tab),
             right: !tab.pinned && unpinned.indexOf(tab) < unpinned.length - 1,
+            unpinned: tab.pinned && unpinned.length > 0,
             relative: windowState.relativePath(tab.document.path) !== undefined,
         }).catch(() => undefined);
     }
