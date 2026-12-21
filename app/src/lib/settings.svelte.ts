@@ -27,6 +27,16 @@ export function sidebarWidth(width: number): number {
     return Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, Math.round(width)));
 }
 
+/** The outline's limits and default width, in pixels (VIEW-8.5). */
+export const OUTLINE_MIN = 160;
+export const OUTLINE_MAX = 600;
+export const OUTLINE_DEFAULT = 240;
+
+/** An outline width in whole pixels, within its limits. */
+export function outlineWidth(width: number): number {
+    return Math.min(OUTLINE_MAX, Math.max(OUTLINE_MIN, Math.round(width)));
+}
+
 /** Shows the page in a theme: the system's light or dark, or the one set (APP-1.3). The core sets the windows' own. */
 export function showTheme(theme: Theme): void {
     if (theme === 'system') delete document.documentElement.dataset.theme;
@@ -48,6 +58,10 @@ export class Settings {
     sidebar = $state(true);
     /** The sidebar's width, in pixels (TREE-2.6). */
     sidebarWidth = $state(SIDEBAR_DEFAULT);
+    /** Whether the outline shows beside a document (VIEW-8.5). */
+    outline = $state(false);
+    /** The outline's width, in pixels (VIEW-8.5). */
+    outlineWidth = $state(OUTLINE_DEFAULT);
     /** **Reopen last session at startup** (PREF-2.1, HOME-3.2). */
     reopenSession = $state(true);
     /** **Smooth scrolling with a mouse wheel**, on the Mac, which the core does (PREF-2.7). */
@@ -82,6 +96,8 @@ export class Settings {
         if (change.zoom !== undefined) this.zoom = change.zoom;
         if (change.sidebar !== undefined) this.sidebar = change.sidebar;
         if (change.sidebarWidth !== undefined) this.sidebarWidth = change.sidebarWidth;
+        if (change.outline !== undefined) this.outline = change.outline;
+        if (change.outlineWidth !== undefined) this.outlineWidth = change.outlineWidth;
         if (change.reopenSession !== undefined) this.reopenSession = change.reopenSession;
         if (change.smoothScrolling !== undefined) this.smoothScrolling = change.smoothScrolling;
     }
@@ -132,6 +148,18 @@ export class Settings {
     async setSidebarWidth(width: number): Promise<void> {
         this.sidebarWidth = sidebarWidth(width);
         await this.#store({ sidebarWidth: this.sidebarWidth });
+    }
+
+    /** **View → Show Outline** (VIEW-8.4). */
+    async setOutline(shown: boolean): Promise<void> {
+        this.outline = shown;
+        await this.#store({ outline: shown });
+    }
+
+    /** The outline's width, once its edge is dragged (VIEW-8.5), kept within its limits. */
+    async setOutlineWidth(width: number): Promise<void> {
+        this.outlineWidth = outlineWidth(width);
+        await this.#store({ outlineWidth: this.outlineWidth });
     }
 
     /**

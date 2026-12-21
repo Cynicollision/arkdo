@@ -1,14 +1,16 @@
 <script lang="ts">
-    import { onMount, untrack } from 'svelte';
+    import { onMount, tick, untrack } from 'svelte';
     import { MediaQuery } from 'svelte/reactivity';
     import DocumentView from './document/DocumentView.svelte';
     import { Find } from './document/find.svelte.ts';
+    import { Outline } from './document/outline.svelte.ts';
     import { copySelection, selectAll, selectDocument } from './document/selection.ts';
     import Bar from './lib/Bar.svelte';
     import { dropMessage, type DropMessage } from './lib/drop.ts';
     import DropOverlay from './lib/DropOverlay.svelte';
     import FindBar from './lib/FindBar.svelte';
     import Home from './lib/Home.svelte';
+    import OutlinePanel from './lib/Outline.svelte';
     import {
         closeWindow,
         finishClosing,
@@ -70,6 +72,9 @@
     const find = new Find();
     /** The search of the folder's documents or the open ones, kept while its panel is closed (SRCH-2). */
     const search = new Search();
+    /** The shown document's outline, which the window keeps as its tabs change (VIEW-8). */
+    const outline = new Outline();
+    let outlinePanel = $state<OutlinePanel>();
     /** The height of the bars over the document, which the find bar is under. */
     let barsHeight = $state(0);
     /** Why the window couldn't start, if it couldn't. */
@@ -255,6 +260,9 @@
             case 'show-sidebar':
                 toggleSidebar();
                 return;
+            case 'show-outline':
+                void toggleOutline();
+                return;
             case 'expand-all':
                 windowState.folder?.expandAll();
                 return;
@@ -322,6 +330,22 @@
         const searching = search.open;
         search.open = false;
         if (!searching || windowState.settings.sidebar) void windowState.toggleSidebar();
+    }
+
+    /**
+     * **Show Outline** (VIEW-8.4). Showing it gives it the keyboard, and hiding it gives the keyboard back to the
+     * document, if the outline had it.
+     */
+    async function toggleOutline(): Promise<void> {
+        // An expanded diagram over the window keeps the keyboard.
+        if (!windowState.document || covered()) return;
+        const showing = !windowState.settings.outline;
+        const focused = document.activeElement?.closest('.outline') != null;
+        const toggled = windowState.toggleOutline();
+        await tick();
+        if (showing) outlinePanel?.focus();
+        else if (focused) outline.focusDocument();
+        await toggled;
     }
 
     /** A tab menu's item, for the tab it was opened on (TAB-3). */
@@ -871,42 +895,55 @@
                         />
                     {/if}
                     {#if windowState.active && windowState.document}
-                        <div class="document-pane">
-                            {#key windowState.document}
-                                <DocumentView
-                                    {find}
-                                    onbars={(height) => (barsHeight = height)}
-                                    document={windowState.document}
-                                    place={windowState.active.place}
-                                    oncapture={(reader, gone) => {
-                                        if (reader) windowState.reader = reader;
-                                        else if (windowState.reader === gone) windowState.reader = undefined;
-                                    }}
-                                    onclose={() => windowState.closeTab()}
-                                    onfollow={(target) => void windowState.follow(target)}
-                                    onheading={(id) => windowState.goToHeading(id)}
-                                    onwebimages={(value) => void windowState.setWebImages(value)}
-                                    onreveal={() => void windowState.reveal()}
-                                    onretry={() => void windowState.retry()}
-                                    zoom={windowState.settings.zoom}
-                                    width={windowState.settings.width}
-                                    font={windowState.settings.font}
-                                    theme={shownTheme}
-                                    onhover={(address) => (windowState.hoveredLink = address)}
-                                    oncontextmenu={({ link, selection, diagram }) => {
-                                        windowState.menuLink = link;
-                                        windowState.menuDiagram = diagram;
-                                        void showContextMenu({
-                                            kind: 'document',
-                                            selection,
-                                            link: link !== undefined,
-                                            diagram: diagram !== undefined,
-                                        }).catch(() => undefined);
-                                    }}
+                        <div class="document-row">
+                            <div class="document-pane">
+                                {#key windowState.document}
+                                    <DocumentView
+                                        {find}
+                                        {outline}
+                                        onbars={(height) => (barsHeight = height)}
+                                        document={windowState.document}
+                                        place={windowState.active.place}
+                                        oncapture={(reader, gone) => {
+                                            if (reader) windowState.reader = reader;
+                                            else if (windowState.reader === gone) windowState.reader = undefined;
+                                        }}
+                                        onclose={() => windowState.closeTab()}
+                                        onfollow={(target) => void windowState.follow(target)}
+                                        onheading={(id) => windowState.goToHeading(id)}
+                                        onwebimages={(value) => void windowState.setWebImages(value)}
+                                        onreveal={() => void windowState.reveal()}
+                                        onretry={() => void windowState.retry()}
+                                        zoom={windowState.settings.zoom}
+                                        width={windowState.settings.width}
+                                        font={windowState.settings.font}
+                                        theme={shownTheme}
+                                        onhover={(address) => (windowState.hoveredLink = address)}
+                                        oncontextmenu={({ link, selection, diagram }) => {
+                                            windowState.menuLink = link;
+                                            windowState.menuDiagram = diagram;
+                                            void showContextMenu({
+                                                kind: 'document',
+                                                selection,
+                                                link: link !== undefined,
+                                                diagram: diagram !== undefined,
+                                            }).catch(() => undefined);
+                                        }}
+                                    />
+                                {/key}
+                                {#if find.open}
+                                    <FindBar {find} top={barsHeight} />
+                                {/if}
+                            </div>
+                            {#if windowState.settings.outline}
+                                <OutlinePanel
+                                    bind:this={outlinePanel}
+                                    {outline}
+                                    width={windowState.settings.outlineWidth}
+                                    onchoose={(id) => windowState.goToHeading(id)}
+                                    onclose={() => void toggleOutline()}
+                                    onresize={(width) => void windowState.setOutlineWidth(width)}
                                 />
-                            {/key}
-                            {#if find.open}
-                                <FindBar {find} top={barsHeight} />
                             {/if}
                         </div>
                     {/if}
@@ -1006,10 +1043,28 @@
         background: var(--doc-bg);
     }
 
+    /*
+     * The document beside its outline. The document keeps at least 240 px, the outline narrowing first
+     * (`SidebarFrame`), and the outline is left out while there's less than 120 px for it (VIEW-8.5).
+     */
+    .document-row {
+        display: flex;
+        flex: 1;
+        min-height: 0;
+        container-type: inline-size;
+    }
+
+    @container (width < 360px) {
+        .document-row :global(.outline) {
+            display: none;
+        }
+    }
+
     /* What the find bar floats over. */
     .document-pane {
         position: relative;
         flex: 1;
+        min-width: 0;
         min-height: 0;
     }
 

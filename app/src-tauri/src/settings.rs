@@ -99,6 +99,16 @@ fn sidebar_width(width: u16) -> u16 {
     width.clamp(SIDEBAR_MIN, SIDEBAR_MAX)
 }
 
+/// The outline's width, in logical pixels, as its edge is dragged (VIEW-8.5).
+pub const OUTLINE_MIN: u16 = 160;
+pub const OUTLINE_MAX: u16 = 600;
+pub const OUTLINE_DEFAULT: u16 = 240;
+
+/// An outline width within [`OUTLINE_MIN`] and [`OUTLINE_MAX`].
+fn outline_width(width: u16) -> u16 {
+    width.clamp(OUTLINE_MIN, OUTLINE_MAX)
+}
+
 /// The settings as the front end sees them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -113,6 +123,10 @@ pub struct Settings {
     pub sidebar: bool,
     /// The sidebar's width, remembered as it's dragged (TREE-2.6).
     pub sidebar_width: u16,
+    /// Whether the outline shows beside a document, remembered as it's used (VIEW-8.5).
+    pub outline: bool,
+    /// The outline's width, remembered as it's dragged (VIEW-8.5).
+    pub outline_width: u16,
     /// **Reopen last session at startup** (PREF-2.1, HOME-3.2).
     pub reopen_session: bool,
     /// **Smooth scrolling with a mouse wheel**, on the Mac (PREF-2.7, APP-3.6).
@@ -129,6 +143,8 @@ impl Default for Settings {
             zoom: ZOOM_DEFAULT,
             sidebar: true,
             sidebar_width: SIDEBAR_DEFAULT,
+            outline: false,
+            outline_width: OUTLINE_DEFAULT,
             reopen_session: true,
             smooth_scrolling: true,
         }
@@ -155,14 +171,19 @@ pub struct SettingsChange {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sidebar_width: Option<u16>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub outline: Option<bool>,
+    /// Kept within [`OUTLINE_MIN`] and [`OUTLINE_MAX`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub outline_width: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub reopen_session: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub smooth_scrolling: Option<bool>,
 }
 
 impl SettingsChange {
-    /// **Restore Defaults** (PREF-1.3): every setting in Preferences back to its default. The zoom and the sidebar
-    /// aren't settings there, so they stay.
+    /// **Restore Defaults** (PREF-1.3): every setting in Preferences back to its default. The zoom, the sidebar and
+    /// the outline aren't settings there, so they stay.
     pub fn defaults() -> SettingsChange {
         let defaults = Settings::default();
         SettingsChange {
@@ -294,6 +315,13 @@ impl Store {
             .map_or(SIDEBAR_DEFAULT, |width| {
                 sidebar_width(u16::try_from(width).unwrap_or(SIDEBAR_MAX))
             });
+        let outline_width = self
+            .stored
+            .get("outlineWidth")
+            .and_then(Value::as_u64)
+            .map_or(OUTLINE_DEFAULT, |width| {
+                outline_width(u16::try_from(width).unwrap_or(OUTLINE_MAX))
+            });
         Settings {
             web_images: self.read("webImages"),
             width: self.read("width"),
@@ -302,6 +330,8 @@ impl Store {
             zoom,
             sidebar: self.stored.get("sidebar").and_then(Value::as_bool).unwrap_or(true),
             sidebar_width,
+            outline: self.stored.get("outline").and_then(Value::as_bool).unwrap_or(false),
+            outline_width,
             reopen_session: self
                 .stored
                 .get("reopenSession")
@@ -343,6 +373,12 @@ impl Store {
         }
         if let Some(width) = change.sidebar_width {
             self.stored.insert("sidebarWidth".into(), sidebar_width(width).into());
+        }
+        if let Some(outline) = change.outline {
+            self.stored.insert("outline".into(), outline.into());
+        }
+        if let Some(width) = change.outline_width {
+            self.stored.insert("outlineWidth".into(), outline_width(width).into());
         }
         if let Some(reopen) = change.reopen_session {
             self.stored.insert("reopenSession".into(), reopen.into());
@@ -427,6 +463,29 @@ mod tests {
     }
 
     #[test]
+    fn view_8_5_the_outline_is_hidden_at_first_and_its_width_kept_within_limits() {
+        let dir = tempfile::tempdir().expect("dir");
+        let mut store = Store::load(file(&dir));
+        assert!(!store.settings().outline);
+        assert_eq!(store.settings().outline_width, OUTLINE_DEFAULT);
+        let change = SettingsChange {
+            outline: Some(true),
+            outline_width: Some(2000),
+            ..Default::default()
+        };
+        let settings = store.update(change).expect("written");
+        assert!(settings.outline);
+        assert_eq!(settings.outline_width, OUTLINE_MAX);
+        let settings = Store::load(file(&dir)).settings();
+        assert!(settings.outline);
+        assert_eq!(settings.outline_width, OUTLINE_MAX);
+        fs::write(file(&dir), r#"{ "version": 1, "outline": "yes", "outlineWidth": 3 }"#).expect("write");
+        let settings = Store::load(file(&dir)).settings();
+        assert!(!settings.outline, "a value it doesn't understand is the default");
+        assert_eq!(settings.outline_width, OUTLINE_MIN);
+    }
+
+    #[test]
     fn pref_2_1_reopening_the_last_session_is_on_by_default_and_stored() {
         let dir = tempfile::tempdir().expect("dir");
         let mut store = Store::load(file(&dir));
@@ -468,7 +527,7 @@ mod tests {
     }
 
     #[test]
-    fn pref_1_3_the_defaults_set_back_every_setting_but_not_the_zoom_or_the_sidebar() {
+    fn pref_1_3_the_defaults_set_back_every_setting_but_not_the_zoom_the_sidebar_or_the_outline() {
         let dir = tempfile::tempdir().expect("dir");
         let mut store = Store::load(file(&dir));
         store
@@ -480,6 +539,8 @@ mod tests {
                 zoom: Some(130),
                 sidebar: Some(false),
                 sidebar_width: Some(300),
+                outline: Some(true),
+                outline_width: Some(320),
                 reopen_session: Some(false),
                 smooth_scrolling: Some(false),
             })
@@ -491,6 +552,8 @@ mod tests {
                 zoom: 130,
                 sidebar: false,
                 sidebar_width: 300,
+                outline: true,
+                outline_width: 320,
                 ..Settings::default()
             }
         );

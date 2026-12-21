@@ -1285,6 +1285,17 @@ export class WindowState {
         await this.#saving(this.settings.setSidebarWidth(width));
     }
 
+    /** **Show Outline** (VIEW-8.4), while a document is shown. */
+    async toggleOutline(): Promise<void> {
+        if (!this.document) return;
+        await this.#saving(this.settings.setOutline(!this.settings.outline));
+    }
+
+    /** The outline's width, once its edge is dragged (VIEW-8.5). */
+    async setOutlineWidth(width: number): Promise<void> {
+        await this.#saving(this.settings.setOutlineWidth(width));
+    }
+
     /** A path relative to the open folder, in forward slashes, if it's inside it (TREE-2.5, TAB-3.1, APP-2.3). */
     relativePath(path: string): string | undefined {
         return this.folder?.relativePath(path);

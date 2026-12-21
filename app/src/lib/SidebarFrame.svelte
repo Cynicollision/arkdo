@@ -1,16 +1,21 @@
 <!--
-    What the sidebar is in, whether it shows the folder's tree or the search panel (SRCH-2.1): its width, its right edge,
-    dragged to resize it (TREE-2.6), and the looks of the header, the foot and the buttons the two share.
+    What a panel beside the document is in: the sidebar at the window's left, whether it shows the folder's tree or the
+    search panel (SRCH-2.1), and the outline at the document's right (VIEW-8). It has the panel's width, its inner
+    edge, dragged to resize it (TREE-2.6, VIEW-8.5), and the looks of the header, the foot and the buttons they share.
 -->
 <script lang="ts">
     import type { Snippet } from 'svelte';
-    import { SIDEBAR_MAX, SIDEBAR_MIN, sidebarWidth } from './settings.svelte.ts';
+    import { SIDEBAR_MAX, SIDEBAR_MIN } from './settings.svelte.ts';
     import { mainPress } from './shortcuts.ts';
 
     let {
         label,
         width,
         hidden = false,
+        side = 'left',
+        min = SIDEBAR_MIN,
+        max = SIDEBAR_MAX,
+        edgeLabel = 'Resize the sidebar',
         onresize,
         children,
     }: {
@@ -18,10 +23,21 @@
         /** Its width, in pixels, as stored (TREE-2.6). */
         width: number;
         hidden?: boolean;
+        /** The side of the window it's on, its edge being on the other. */
+        side?: 'left' | 'right';
+        /** Its width's limits, in pixels. */
+        min?: number;
+        max?: number;
+        edgeLabel?: string;
         /** Its edge was dragged, or moved with the keyboard, to this width (TREE-2.6). */
         onresize: (width: number) => void;
         children: Snippet;
     } = $props();
+
+    /** A width in whole pixels, within its limits. */
+    const limited = (to: number) => Math.min(max, Math.max(min, Math.round(to)));
+    /** Which way the edge widens it: to the right for the sidebar, to the left for a panel at the right. */
+    const outward = $derived(side === 'left' ? 1 : -1);
 
     /** The width while the edge is dragged, until it's let go. */
     let dragged = $state<number>();
@@ -33,7 +49,7 @@
         event.preventDefault();
         // A narrow window may draw it narrower than its stored width, so the drag starts from the width drawn.
         const drawn = (event.currentTarget as HTMLElement).parentElement?.offsetWidth ?? width;
-        dragFrom = { x: event.clientX, width: sidebarWidth(drawn) };
+        dragFrom = { x: event.clientX, width: limited(drawn) };
         dragged = dragFrom.width;
         // Capturing fails for a pointer that's already gone; the drag then ends at the next move's release.
         try {
@@ -45,7 +61,7 @@
 
     function edgeMove(event: PointerEvent): void {
         if (dragged === undefined) return;
-        dragged = sidebarWidth(dragFrom.width + event.clientX - dragFrom.x);
+        dragged = limited(dragFrom.width + (event.clientX - dragFrom.x) * outward);
     }
 
     function edgeUp(): void {
@@ -62,12 +78,17 @@
         const step = event.key === 'ArrowLeft' ? -EDGE_STEP : event.key === 'ArrowRight' ? EDGE_STEP : 0;
         if (step === 0) return;
         event.preventDefault();
-        const next = sidebarWidth(width + step);
+        const next = limited(width + step * outward);
         if (next !== width) onresize(next);
     }
 </script>
 
-<aside class="sidebar" aria-label={label} {hidden} style:width="{shownWidth}px">
+<aside
+    class={['panel', side === 'left' ? 'sidebar' : 'outline']}
+    aria-label={label}
+    {hidden}
+    style:width="{shownWidth}px"
+>
     {@render children()}
     <!-- A focusable separator is a widget that ← and → move (WAI-ARIA's window splitter), which Svelte's check doesn't know. -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
@@ -76,9 +97,9 @@
         class:dragging={dragged !== undefined}
         role="separator"
         aria-orientation="vertical"
-        aria-label="Resize the sidebar"
-        aria-valuemin={SIDEBAR_MIN}
-        aria-valuemax={SIDEBAR_MAX}
+        aria-label={edgeLabel}
+        aria-valuemin={min}
+        aria-valuemax={max}
         aria-valuenow={shownWidth}
         tabindex="0"
         onpointerdown={edgeDown}
@@ -91,7 +112,7 @@
 </aside>
 
 <style>
-    .sidebar {
+    .panel {
         position: relative;
         display: flex;
         flex: none;
@@ -102,14 +123,21 @@
         font-size: var(--ui-text);
         color: var(--ui-fg);
         background: var(--ui-sidebar);
+    }
+
+    .sidebar {
         border-right: 1px solid var(--ui-border);
     }
 
-    .sidebar[hidden] {
+    .outline {
+        border-left: 1px solid var(--ui-border);
+    }
+
+    .panel[hidden] {
         display: none;
     }
 
-    .sidebar :global(.header) {
+    .panel :global(.header) {
         display: flex;
         flex: none;
         align-items: center;
@@ -118,12 +146,12 @@
         padding: 0 6px 0 12px;
     }
 
-    .sidebar :global(.header.with-menu) {
+    .panel :global(.header.with-menu) {
         gap: 4px;
         padding-left: 6px;
     }
 
-    .sidebar :global(.foot) {
+    .panel :global(.foot) {
         display: flex;
         flex: none;
         flex-wrap: wrap;
@@ -135,12 +163,12 @@
         border-top: 1px solid var(--ui-border);
     }
 
-    .sidebar :global(.what) {
+    .panel :global(.what) {
         flex: 1;
         min-width: 0;
     }
 
-    .sidebar :global(.tool) {
+    .panel :global(.tool) {
         display: flex;
         flex: none;
         align-items: center;
@@ -154,17 +182,17 @@
         border-radius: var(--radius);
     }
 
-    .sidebar :global(.tool:hover) {
+    .panel :global(.tool:hover) {
         color: var(--ui-fg);
         background: var(--ui-hover);
     }
 
-    .sidebar :global(.tool:focus-visible) {
+    .panel :global(.tool:focus-visible) {
         outline: 2px solid var(--focus);
         outline-offset: -2px;
     }
 
-    .sidebar :global(.button) {
+    .panel :global(.button) {
         height: 24px;
         padding: 0 10px;
         font: inherit;
@@ -175,16 +203,16 @@
         white-space: nowrap;
     }
 
-    .sidebar :global(.button:hover) {
+    .panel :global(.button:hover) {
         background: var(--ui-hover);
     }
 
-    .sidebar :global(.button:focus-visible) {
+    .panel :global(.button:focus-visible) {
         outline: 2px solid var(--focus);
         outline-offset: 2px;
     }
 
-    .sidebar :global(.spinner) {
+    .panel :global(.spinner) {
         flex: none;
         width: 12px;
         height: 12px;
@@ -195,7 +223,7 @@
     }
 
     @media (prefers-reduced-motion: reduce) {
-        .sidebar :global(.spinner) {
+        .panel :global(.spinner) {
             animation: none;
         }
     }
@@ -210,7 +238,6 @@
     .edge {
         position: absolute;
         top: 0;
-        right: -3px;
         bottom: 0;
         z-index: 1;
         box-sizing: border-box;
@@ -219,6 +246,14 @@
         cursor: col-resize;
         touch-action: none;
         background-clip: content-box;
+    }
+
+    .sidebar .edge {
+        right: -3px;
+    }
+
+    .outline .edge {
+        left: -3px;
     }
 
     .edge:hover,

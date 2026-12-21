@@ -113,6 +113,8 @@ function replace(image: HTMLImageElement, why: 'held' | 'missing', address: stri
     placeholder.dataset.image = why;
     if (isAlone(image)) placeholder.dataset.block = '';
     const alt = image.getAttribute('alt') ?? '';
+    // Kept for the outline, which names a heading by its images' alt text (VIEW-8.1).
+    placeholder.dataset.alt = alt;
     const label = why === 'held' ? alt || 'Image from the web' : `${alt || 'Image'} (not found)`;
     placeholder.setAttribute('role', 'img');
     placeholder.setAttribute('aria-label', label);

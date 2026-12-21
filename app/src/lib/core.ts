@@ -354,6 +354,10 @@ export interface Settings {
     sidebar: boolean;
     /** The sidebar's width, in pixels: 160 to 600 (TREE-2.6). */
     sidebarWidth: number;
+    /** Whether the outline shows beside a document (VIEW-8.5). */
+    outline: boolean;
+    /** The outline's width, in pixels: 160 to 600 (VIEW-8.5). */
+    outlineWidth: number;
     /** **Reopen last session at startup** (PREF-2.1, HOME-3.2). */
     reopenSession: boolean;
     /** **Smooth scrolling with a mouse wheel**, on the Mac (PREF-2.7). */
@@ -467,6 +471,7 @@ export type MenuItem =
     | `tab-list-${number}`
     | 'copy-relative-path'
     | 'show-sidebar'
+    | 'show-outline'
     | 'expand-all'
     | 'collapse-all'
     | 'rescan'

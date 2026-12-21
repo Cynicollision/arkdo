@@ -12,7 +12,7 @@ A domain may end with **Open questions**, each with a **default**: what gets bui
 | `FILE` | Opening files and folders: double-click, single instance, dialogs, drag and drop, one folder at a time, big folders, watching, reveal | [files.md](files.md) |
 | `TREE` | The file tree in the sidebar | [tree.md](tree.md) |
 | `TAB` | Tabs, pinned tabs, the tab menu, the window's history | [tabs.md](tabs.md) |
-| `VIEW` | The rendered document: Markdown as GitHub renders it, links and images, web images, live reload, select and copy, zoom and width, odd files | [view.md](view.md) |
+| `VIEW` | The rendered document: Markdown as GitHub renders it, links and images, web images, live reload, select and copy, zoom and width, odd files, the outline | [view.md](view.md) |
 | `DIAG` | Mermaid diagrams | [diagrams.md](diagrams.md) |
 | `SRCH` | Find in the document, search the folder, Quick Open | [search.md](search.md) |
 | `HOME` | Home, recents and sessions | [home.md](home.md) |
