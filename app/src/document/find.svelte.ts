@@ -431,7 +431,7 @@ function firstWhere<T>(items: readonly T[], passes: (item: T) => boolean): numbe
 }
 
 /** The closed `<details>` that hide a node, outermost first. One whose own summary holds it doesn't. */
-function closedAround(node: Node): HTMLDetailsElement[] {
+export function closedAround(node: Node): HTMLDetailsElement[] {
     const closed: HTMLDetailsElement[] = [];
     for (let element = node.parentElement; element; element = element.parentElement) {
         if (!(element instanceof HTMLDetailsElement) || element.open) continue;

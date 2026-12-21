@@ -14,7 +14,7 @@
     import { drawDiagrams, drawingOf, sourceOf, type DiagramTheme, type Drawing } from './diagrams.ts';
     import './diagrams.css';
     import { patchDocument } from './patch.ts';
-    import type { Find } from './find.svelte.ts';
+    import { closedAround, type Find } from './find.svelte.ts';
     import type { Outline } from './outline.svelte.ts';
     import { capturePlace, restorePlace, type Place } from './place.ts';
     import { hasSelection } from './selection.ts';
@@ -252,11 +252,12 @@
         if (!request || open.shown?.kind !== 'rendered' || !article || !scroller) return;
         const [area, target] = [scroller, article];
         untrack(() => {
-            if ('id' in request) {
-                const heading = scrollToHeading(area, target, request.id);
-                outline?.wentTo(heading);
-            } else if (request.place) restorePlace(area, target, request.place);
+            let heading: Element | undefined;
+            if ('id' in request) heading = scrollToHeading(area, target, request.id);
+            else if (request.place) restorePlace(area, target, request.place);
             else area.scrollTop = 0;
+            // The outline marks where this went, also when the document didn't move (VIEW-8.3).
+            outline?.wentTo(heading);
             open.scrollTo = undefined;
             noteTop();
         });
@@ -278,6 +279,8 @@
         const heading =
             candidates.find((element) => named(element, id)) ??
             candidates.find((element) => unprefixed.startsWith(ID_PREFIX) && named(element, unprefixed));
+        // A heading in a closed `<details>` has no place to go to until it's opened, as the browser does for a link.
+        if (heading) for (const details of closedAround(heading)) details.open = true;
         heading?.scrollIntoView({ block: 'start' });
         return heading;
     }

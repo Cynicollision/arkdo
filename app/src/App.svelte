@@ -337,7 +337,8 @@
      * document, if the outline had it.
      */
     async function toggleOutline(): Promise<void> {
-        if (!windowState.document) return;
+        // An expanded diagram over the window keeps the keyboard.
+        if (!windowState.document || covered()) return;
         const showing = !windowState.settings.outline;
         const focused = document.activeElement?.closest('.outline') != null;
         const toggled = windowState.toggleOutline();

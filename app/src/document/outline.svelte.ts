@@ -12,6 +12,8 @@ export class Outline {
     headings = $state.raw<Heading[]>([]);
     /** The key of the heading the reader is under, or none above the first (VIEW-8.3). */
     current = $state<string>();
+    /** Counts the documents shown, so the panel can tell another document from a reload of the same one. */
+    shownCount = $state(0);
 
     /** The document shown, with its headings' elements, in the order of {@link headings}. */
     #shown: { scroller: HTMLElement; elements: HTMLElement[] } | undefined;
@@ -26,6 +28,7 @@ export class Outline {
     show(scroller: HTMLElement, article: HTMLElement | undefined): void {
         const read = article ? readHeadings(article) : [];
         const held = this.#held(scroller) ? this.current : undefined;
+        if (this.#shown?.scroller !== scroller) this.shownCount++;
         this.#shown = { scroller, elements: read.map(({ element }) => element) };
         this.headings = read.map(({ heading }) => heading);
         if (held !== undefined && this.headings.some(({ key }) => key === held)) this.current = held;
@@ -60,11 +63,19 @@ export class Outline {
         this.#mark();
     }
 
-    /** The document was scrolled to this element, a heading chosen or a link's (VIEW-8.3), which is marked if listed. */
+    /**
+     * The document was scrolled to this element, a heading chosen or a link's (VIEW-8.3), which is marked if listed.
+     * Gone anywhere else, Back to a place or a link to the top say, it marks the heading at the top, which no scroll
+     * may announce if the document didn't move.
+     */
     wentTo(element: Element | undefined): void {
-        if (!this.#shown || !element) return;
-        const at = this.#shown.elements.indexOf(element as HTMLElement);
-        if (at < 0) return;
+        if (!this.#shown) return;
+        const at = element ? this.#shown.elements.indexOf(element as HTMLElement) : -1;
+        if (at < 0) {
+            this.#heldAt = undefined;
+            this.#mark();
+            return;
+        }
         this.current = this.headings[at]?.key;
         this.#heldAt = this.#shown.scroller.scrollTop;
     }

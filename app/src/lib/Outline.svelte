@@ -31,6 +31,8 @@
     } = $props();
 
     let list = $state<HTMLElement>();
+    /** What says there are no headings, which takes the keyboard in their place. */
+    let none = $state<HTMLElement>();
 
     /**
      * The row Tab stops at, and the arrow keys move from: the one last moved to while it's still listed, or else the
@@ -44,8 +46,15 @@
         return headings[0]?.key;
     });
 
-    function rowOf(key: string): HTMLElement | null | undefined {
-        return list?.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`);
+    // The keyboard's place goes with the document, so another document's starts at the heading the reader is under.
+    $effect(() => {
+        void outline.shownCount;
+        focusKey = undefined;
+    });
+
+    /** A heading's row, found by comparing keys, since a selector can't hold the NUL a repeated id's key has. */
+    function rowOf(key: string): HTMLElement | undefined {
+        return [...(list?.querySelectorAll<HTMLElement>('[data-key]') ?? [])].find((row) => row.dataset.key === key);
     }
 
     // The marked heading is kept in view as it moves.
@@ -68,7 +77,7 @@
         focusKey = undefined;
         const key = outline.current ?? outline.headings[0]?.key;
         if (key !== undefined) focusRow(key);
-        else list?.focus();
+        else none?.focus();
     }
 
     /** What's been typed to jump to a heading by its name's first letters, and when it's forgotten. */
@@ -155,7 +164,9 @@
         </button>
     </header>
     {#if outline.headings.length === 0}
-        <p class="message">No headings in this document</p>
+        <!-- It takes the keyboard when the outline is shown, so Esc returns to the document from it too. -->
+        <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+        <p class="message" tabindex="-1" bind:this={none} onkeydown={keydown}>No headings in this document</p>
     {:else}
         <div class="list" role="tree" aria-label="Outline" tabindex="-1" bind:this={list} onkeydown={keydown}>
             {#each outline.headings as heading (heading.key)}
@@ -244,6 +255,10 @@
         overflow: hidden;
         white-space: nowrap;
         text-overflow: ellipsis;
+    }
+
+    .message:focus {
+        outline: none;
     }
 
     .message {

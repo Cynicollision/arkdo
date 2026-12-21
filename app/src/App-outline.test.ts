@@ -241,3 +241,86 @@ test('VIEW-8.4 Show Outline does nothing with no document open', async () => {
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(fakeSettings().outline).toBe(false);
 });
+
+test('VIEW-8.4 two headings with the same id are each reached with the keys', async () => {
+    await start(['<h2 id="same">First</h2>', '<h2 id="same">Second</h2>', '## Third'].join('\n\n'), {
+        settings: { outline: true },
+    });
+    await expect.poll(names).toEqual(['First', 'Second', 'Third']);
+    rows()[0]?.focus();
+    press('ArrowDown');
+    await expect.poll(focused).toBe('Second');
+    press('ArrowDown');
+    await expect.poll(focused).toBe('Third');
+});
+
+test('VIEW-8.2 choosing a heading in a closed <details> opens it and goes there', async () => {
+    await start([filler(8), '<details><summary>More</summary>', '## Hidden', filler(8), '</details>'].join('\n\n'), {
+        settings: { outline: true },
+    });
+    await expect.poll(names).toEqual(['Hidden']);
+    const details = document.querySelector('article details') as HTMLDetailsElement;
+    expect(details.open).toBe(false);
+    rows()[0]?.click();
+    await expect.poll(() => details.open).toBe(true);
+    await expect.poll(() => Math.abs(fromTop('Hidden'))).toBeLessThan(2);
+    expect(marked()).toBe('Hidden');
+});
+
+test('VIEW-8.4 with no headings, showing the outline gives it the keyboard, and Esc returns it to the document', async () => {
+    await start('Just a paragraph.');
+    await chooseFakeMenuItem('show-outline');
+    await expect.poll(() => document.activeElement?.textContent).toBe('No headings in this document');
+    press('Escape');
+    expect(document.activeElement).toBe(scroller());
+    expect(panel()).not.toBeNull();
+});
+
+test('VIEW-8.3 Back to where the document already is takes away the mark of the heading chosen', async () => {
+    await start(long, { settings: { outline: true } });
+    await expect.poll(() => rows().length).toBe(6);
+    scroller().scrollTop = scroller().scrollHeight;
+    await expect.poll(marked).toBe('Gamma');
+    rows()
+        .find((row) => row.textContent.trim() === 'Omega')
+        ?.click();
+    await expect.poll(marked).toBe('Omega');
+    // At the end already, choosing Omega didn't move the document, and nor does going Back.
+    back();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(marked()).toBe('Gamma');
+});
+
+test('VIEW-8.4 Show Outline does nothing while an expanded diagram covers the window', async () => {
+    await start('# Title');
+    const cover = document.createElement('div');
+    cover.setAttribute('aria-modal', 'true');
+    cover.tabIndex = -1;
+    document.body.append(cover);
+    cover.focus();
+    await chooseFakeMenuItem('show-outline');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(panel()).toBeNull();
+    expect(document.activeElement).toBe(cover);
+    cover.remove();
+});
+
+test('VIEW-8.4 another tab’s outline starts at the heading its reader is under', async () => {
+    const other = 'C:\\docs\\other.md';
+    await start(long, {
+        files: { [path]: long, [other]: long.replace('# Notes', '# Other') },
+        startupPaths: [path, other],
+        settings: { outline: true },
+    });
+    // The last document given is the active one.
+    await expect.poll(() => rows()[0]?.textContent.trim()).toBe('Other');
+    rows()
+        .find((row) => row.textContent.trim() === 'Alpha')
+        ?.click();
+    await chooseFakeMenuItem('previous-tab');
+    await expect.poll(() => rows()[0]?.textContent.trim()).toBe('Notes');
+    scroller().scrollTop += fromTop('Beta') + 40;
+    await expect.poll(marked).toBe('Beta');
+    const stop = rows().find((row) => row.tabIndex === 0);
+    expect(stop?.textContent.trim()).toBe('Beta');
+});
