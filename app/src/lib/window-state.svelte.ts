@@ -942,9 +942,12 @@ export class WindowState {
         this.#close(unpinned.slice(unpinned.indexOf(tab) + 1), tab);
     }
 
-    /** **Close All**: every unpinned tab (TAB-3.2). */
-    closeAll(): void {
-        this.#close(this.unpinnedTabs, this.pinnedTabs.at(-1));
+    /**
+     * **Close All** on an unpinned tab, and **Close Unpinned Tabs** on a pinned one: every unpinned tab (TAB-3.2). If
+     * the active one goes, the pinned tab given takes over, or else the last pinned tab.
+     */
+    closeAll(pinned: Tab | undefined = this.pinnedTabs.at(-1)): void {
+        this.#close(this.unpinnedTabs, pinned);
     }
 
     /**

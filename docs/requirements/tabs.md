@@ -34,8 +34,8 @@ The row of open documents across the top, the separate row of pinned tabs above 
 | ID | Requirement | Status |
 |---|---|---|
 | TAB-3.1 | Right-clicking an unpinned tab shall offer **Close**, **Close Others**, **Close to the Right**, **Close All**, **Pin**, **Copy Path**, **Copy Relative Path** (when inside the folder) and **Reveal in File Explorer**. | Implemented |
-| TAB-3.2 | **Close Others**, **Close to the Right** and **Close All** shall close only unpinned tabs, and shall only be offered on unpinned tabs. | Implemented |
-| TAB-3.3 | Right-clicking a pinned tab shall offer **Close**, **Unpin**, **Copy Path**, **Copy Relative Path** (when inside the folder) and **Reveal in File Explorer**. | Implemented |
+| TAB-3.2 | **Close Others**, **Close to the Right**, **Close All** and **Close Unpinned Tabs** shall close only unpinned tabs. The first three shall only be offered on unpinned tabs, and **Close Unpinned Tabs** only on pinned tabs, where it isn't clear whether **Close Others** or **Close All** would close the other pinned tabs too (owner, 2026-12-21). Each is greyed out when there's nothing for it to close. If the active tab closes, the tab right-clicked takes over, or for **Close All** the last pinned tab. | Implemented |
+| TAB-3.3 | Right-clicking a pinned tab shall offer **Close**, **Unpin**, **Close Unpinned Tabs**, **Copy Path**, **Copy Relative Path** (when inside the folder) and **Reveal in File Explorer**. | Implemented |
 
 ## TAB-4 Tabs work from the keyboard
 

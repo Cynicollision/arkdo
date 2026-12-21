@@ -463,6 +463,7 @@ export type MenuItem =
     | 'tab-close-others'
     | 'tab-close-right'
     | 'tab-close-all'
+    | 'tab-close-unpinned'
     | 'tab-pin'
     | 'tab-unpin'
     | 'tab-copy-path'
@@ -495,7 +496,7 @@ export type MenuItem =
 export type ContextMenu =
     | { kind: 'document'; selection: boolean; link: boolean; diagram: boolean }
     | { kind: 'path'; relative: boolean }
-    | { kind: 'tab'; pinned: boolean; others: boolean; right: boolean; relative: boolean }
+    | { kind: 'tab'; pinned: boolean; others: boolean; right: boolean; unpinned: boolean; relative: boolean }
     | { kind: 'tabList'; names: string[]; active: number | null; x: number; y: number }
     | { kind: 'treeRow'; document: boolean }
     | { kind: 'folderMenu'; x: number; y: number }

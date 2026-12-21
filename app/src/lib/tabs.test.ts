@@ -204,6 +204,23 @@ test('TAB-3.2 Close Others, Close to the Right and Close All close only unpinned
     expect(state.document?.path).toBe(a);
 });
 
+test('TAB-3.2 TAB-3.3 Close Unpinned Tabs on a pinned tab leaves the pinned tabs, and each comes back in turn', async () => {
+    const state = await withTabs(a, b, c, d);
+    state.pin(tab(state, a));
+    state.pin(tab(state, b));
+    state.activate(tab(state, a));
+    state.closeAll(tab(state, b));
+    expect(order(state)).toEqual(['a (pinned)', 'b (pinned)']);
+    expect(state.document?.path).toBe(a);
+    await state.reopenClosed();
+    expect(order(state)).toEqual(['a (pinned)', 'b (pinned)', 'd']);
+    await state.reopenClosed();
+    expect(order(state)).toEqual(['a (pinned)', 'b (pinned)', 'c', 'd']);
+    // With an unpinned tab active, the pinned tab right-clicked takes over.
+    state.closeAll(tab(state, a));
+    expect(state.document?.path).toBe(a);
+});
+
 test('TAB-2.3 TAB-4.1 a pinned tab closes from its menu or Ctrl+W', async () => {
     const state = await withTabs(a, b);
     state.pin(tab(state, b));
