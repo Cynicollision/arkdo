@@ -16,9 +16,10 @@
     import { patchDocument } from './patch.ts';
     import { announce } from '../lib/announce.svelte.ts';
     import { forgetLanded, landOn, unmarkLanded } from './landed.ts';
-    import { closedAround, type Find } from './find.svelte.ts';
+    import { openAround } from './details.ts';
+    import type { Find } from './find.svelte.ts';
     import type { Outline } from './outline.svelte.ts';
-    import { capturePlace, restorePlace, type Place } from './place.ts';
+    import { capturePlace, holdPlace, restorePlace, type HeldPlace, type Place } from './place.ts';
     import { hasSelection } from './selection.ts';
     import { markWide, unmarkWide } from './wide.ts';
 
@@ -103,7 +104,10 @@
         const change = areaTop === undefined ? 0 : top - areaTop;
         areaTop = top;
         // At the very top, what came goes above the text, which is still read from its start.
-        if (change !== 0 && scroller.scrollTop > 0) scroller.scrollTop += change;
+        if (change === 0 || scroller.scrollTop <= 0) return;
+        const mark = outline?.keep();
+        scroller.scrollTop += change;
+        mark?.();
     }
     // What comes or goes above the area changes its height, as the window's height stays.
     $effect(() => {
@@ -115,17 +119,22 @@
         return () => observer.disconnect();
     });
 
-    /** The place to return to the first time the document is shown, until then. */
-    let returning = untrack(() => left);
-    /** Whether the document has been shown, and `returning` returned to. */
+    /**
+     * The place to go back to once what's to be shown is: where the reader left the document, the first time, and after
+     * that where they were before a reload. A document that's empty for a moment has no place, so it's kept meanwhile.
+     */
+    let returning: Place | HeldPlace | undefined = untrack(() => left);
+    /** Whether the document has been shown, and gone back to where it was left. */
     let returned = false;
+    /** Marks the heading gone to in the outline again, after a reload moved the document (VIEW-8.3). */
+    let markAgain: (() => void) | undefined;
 
-    /** Where the reader is: until the document is first shown, the place it will return to. */
+    /** Where the reader is: while the document isn't shown, the place it will return to. */
     const reader: Reader = {
         document: untrack(() => open),
         place: () => {
-            if (!returned && open.shown?.kind !== 'plain' && open.shown?.kind !== 'empty') return returning;
-            return scroller && article ? capturePlace(scroller, article) : undefined;
+            if (returned && scroller && article) return capturePlace(scroller, article);
+            return returning && 'place' in returning ? returning.place : returning;
         },
     };
     $effect(() => {
@@ -133,26 +142,40 @@
         return () => oncapture?.(undefined, reader);
     });
 
+    // The place is taken before the page changes, since plain text is changed with it, and what was shown may go.
+    $effect.pre(() => {
+        void open.shown;
+        untrack(() => {
+            if (!returned || !scroller || !article) return;
+            returning = holdPlace(scroller, article);
+            markAgain = outline?.keep();
+        });
+    });
+
     $effect(() => {
         const shown = open.shown;
-        if (shown?.kind !== 'rendered' || !article || !scroller) return;
+        if ((shown?.kind !== 'rendered' && shown?.kind !== 'plain') || !article || !scroller) return;
         const [area, target] = [scroller, article];
         untrack(() => {
             const first = !returned;
-            const place = returning ?? capturePlace(area, target);
+            const place = returning;
             returning = undefined;
             returned = true;
-            unmarkWide(target);
-            const markLanded = unmarkLanded();
-            patchDocument(target, shown.html);
-            markLanded();
-            followLink(target);
-            markWide(target);
+            if (shown.kind === 'rendered') {
+                unmarkWide(target);
+                const markLanded = unmarkLanded();
+                patchDocument(target, shown.html);
+                markLanded();
+                followLink(target);
+                markWide(target);
+            }
             if (place) restorePlace(area, target, place);
             // A document first shown is placed with the bars it has. A reload keeps the text where it was on screen,
             // whatever bar came or went with it, such as the web images bar or the end of a deleted file's.
             if (first) noteTop();
             else followTop();
+            markAgain?.();
+            markAgain = undefined;
         });
     });
 
@@ -220,9 +243,11 @@
                 shown,
                 () => pass === passes,
                 (put) => {
-                    const place = capturePlace(area, target);
+                    const place = holdPlace(area, target);
+                    const mark = outline?.keep();
                     put();
                     if (place) restorePlace(area, target, place);
+                    mark?.();
                     drawings++;
                 },
             );
@@ -256,32 +281,39 @@
     }
 
     // A new zoom, width or font moves the text, so the reader's place is kept across it, as across a reload.
-    let place: Place | undefined;
+    let place: HeldPlace | undefined;
+    let mark: (() => void) | undefined;
     $effect.pre(() => {
         void [zoom, width, font];
         untrack(() => {
-            if (scroller && article) place = capturePlace(scroller, article);
+            if (!scroller || !article) return;
+            place = holdPlace(scroller, article);
+            mark = outline?.keep();
         });
     });
     $effect(() => {
         void [zoom, width, font];
         untrack(() => {
             if (scroller && article && place) restorePlace(scroller, article, place);
-            place = undefined;
+            mark?.();
+            [place, mark] = [undefined, undefined];
         });
     });
 
     // Scrolls to the heading asked for, once the document is shown (VIEW-3.1, VIEW-3.2), or back to a place left
-    // (TAB-5.3).
+    // (TAB-5.3). A heading that isn't there while the document is read again may be about to be.
     $effect(() => {
         const request = open.scrollTo;
-        if (!request || open.shown?.kind !== 'rendered' || !article || !scroller) return;
+        const kind = open.shown?.kind;
+        const reading = open.reading;
+        if (!request || (kind !== 'rendered' && kind !== 'plain') || !article || !scroller) return;
         const [area, target] = [scroller, article];
         untrack(() => {
             let heading: Element | undefined;
             if ('id' in request) heading = scrollToHeading(area, target, request.id);
             else if (request.place) restorePlace(area, target, request.place);
             else area.scrollTop = 0;
+            if ('id' in request && request.id !== undefined && !heading && reading) return;
             // The outline marks where this went, also when the document didn't move (VIEW-8.3).
             outline?.wentTo(heading);
             // The keyboard goes with it, unless something else has it, as the outline does.
@@ -310,7 +342,7 @@
             candidates.find((element) => named(element, id)) ??
             candidates.find((element) => unprefixed.startsWith(ID_PREFIX) && named(element, unprefixed));
         // A heading in a closed `<details>` has no place to go to until it's opened, as the browser does for a link.
-        if (heading) for (const details of closedAround(heading)) details.open = true;
+        if (heading) openAround(heading);
         heading?.scrollIntoView({ block: 'start' });
         return heading;
     }
@@ -485,7 +517,7 @@
                     onfocusout={() => focusOn(undefined)}
                 ></article>
             {:else if open.shown?.kind === 'plain'}
-                <article class="arkdo-document" bind:this={article}>
+                <article class="arkdo-document" data-plain bind:this={article}>
                     <pre class="plain">{open.shown.text}</pre>
                 </article>
             {:else if open.shown?.kind === 'empty'}

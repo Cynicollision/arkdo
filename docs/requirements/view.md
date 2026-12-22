@@ -52,7 +52,7 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 | ID | Requirement | Status |
 |---|---|---|
 | VIEW-5.1 | A change saved to an open document shall be on screen within 500 ms. | Implemented |
-| VIEW-5.2 | A reload shall keep the reader's place. The text at the top of the window stays there, even when content above it grew or shrank. If that text was removed, the nearest remaining part of the document takes its place. | Partial |
+| VIEW-5.2 | A reload shall keep the reader's place. The text at the top of the window stays there, even when content above it grew or shrank. If that text was removed, the nearest remaining part of the document takes its place. A `<details>` the reader opened or closed stays so, unless the document itself now says otherwise. | Implemented |
 | VIEW-5.3 | A reload shall redraw only what changed, with no flash of a blank or unstyled page. | Implemented |
 | VIEW-5.4 | A document whose tab isn't active shall be brought up to date when its tab is shown, at its place. | Implemented |
 | VIEW-5.5 | A file caught mid-save (briefly empty, locked, or changing while it's read) shall not replace what's on screen: the read is retried for up to a second before the result is shown. | Implemented |
@@ -83,7 +83,7 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 |---|---|---|
 | VIEW-8.1 | The user can show an outline of the active document's headings, in a panel at the document's right, in order and indented by how they're nested, named as they read in the document. A document with no headings shall say so. | Implemented |
 | VIEW-8.2 | Choosing a heading shall scroll the document to it and add a step to the window's history, as following a `#heading` link does (TAB-5.2). | Implemented |
-| VIEW-8.3 | The outline shall mark the heading the reader is under, and follow live reloads (VIEW-5). | Partial |
+| VIEW-8.3 | The outline shall mark the heading the reader is under, and follow live reloads (VIEW-5). | Implemented |
 | VIEW-8.4 | **View → Show Outline** (Ctrl+Shift+B) shall show and hide it, and showing it shall put the keyboard on the heading the reader is under. Its keys shall be the tree's (TREE-2.4): ↑ and ↓ move, Enter goes to the heading, and typing its first letters jumps to it. Esc shall return to the document, at the heading last gone to if it hasn't been scrolled since, leaving the outline open. | Implemented |
 | VIEW-8.5 | The outline is hidden until it's first shown, and can be resized by dragging its edge. Whether it shows and its width shall be remembered, for every document (owner, 2026-12-20, was VIEW-Q3). | Implemented |
 
@@ -94,9 +94,7 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 - **A drive letter mapped to a share** counts as this computer, so a document's link or image there is followed like any other. The share is already connected, so no other computer is reached for it (APP-5.2).
 - **A save that pauses partway**, with nothing written for as long as the file takes to read, is shown half-written until the next change. A file that changes while it's read is read again (VIEW-5.5), but a pause can't be told from a finished save.
 - **Other encodings are guessed only so far** (VIEW-7.2). UTF-32 with a byte-order mark, and UTF-16 without one whose text is mostly ASCII, are decoded as such; anything else not UTF-8, such as Windows-1252, is decoded as UTF-8 with what isn't valid replaced. Each shows the bar.
-- **The reader's place is lost** (VIEW-5.2) on a reload when it's in a `<details>` they opened, which closes, or in a document shown as plain text; and it can move to another block when several read the same, when the paragraph read is deleted beside a footnote's definition, or below a closed `<details>`. M04's T11 fixes these and the next five.
-- **The outline marks the wrong heading** (VIEW-8.3) below a closed `<details>` with headings in it, and loses the mark of one chosen near the document's end on a reload.
-- **A link doesn't always get there** (VIEW-3.1): one in a diagram's expanded view does nothing when clicked, and one to a heading just added to a document open in another tab goes to its top.
+- **A link in a diagram's expanded view** does nothing when clicked (VIEW-3.1). M04's T11 fixes this and the next two.
 - **Wide math can make the document scroll sideways** (VIEW-2.4): a `$$…$$` written on one line, or inline math wider than the document.
 - **Math copies as its parts, twice** (VIEW-6.1).
 - **A web image in a `<source>` whose address has a comma in it** doesn't load once allowed (VIEW-4.3).
@@ -119,7 +117,7 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
   - Comments in code are the darker grey of github.com's own pages, `#59636e`, rather than the editor theme's `#6e7781`, which is under WCAG AA on a code block (APP-9.1).
   - A code block's **Copy** button shows while the block is hovered or the button is focused. GitHub's always shows.
   - A diagram has one button, to expand it (DIAG-4.1), shown on hover, where GitHub's has buttons to pan and zoom it in place. A diagram's error shows without GitHub's heading and its link to help.
-  - A missing image, or a web image held back, is a labelled placeholder (VIEW-3.6, VIEW-4.2), rather than the browser's broken image.
+  - A missing image, or a web image held back, is a labelled placeholder (VIEW-3.6, VIEW-4.2), rather than the browser's broken image. So is one whose drive is slow to answer, until it does (APP-4.2).
   - A web address inside HTML that's shown as text, such as an `<iframe>`'s, isn't a link.
 
 ## Notes

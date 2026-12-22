@@ -36,6 +36,7 @@ import {
     unwatchDocument,
     watchDocument,
     type DocumentChanged,
+    type ImageAccess,
     type Theme,
     type WebImages,
     type Settings as Stored,
@@ -61,6 +62,12 @@ export type Shown =
     /** The source as text: too large to render quickly (VIEW-7.4), or rendering failed (APP-4.2). */
     | { kind: 'plain'; text: string; reason: 'tooLarge' }
     | { kind: 'plain'; text: string; reason: 'failed'; error: string };
+
+/** What to show now, and what to show in its place once its images are settled, when that's taking long. */
+interface Prepared {
+    shown: Shown;
+    later?: Promise<Shown> | undefined;
+}
 
 export class OpenDocument {
     readonly path: string;
@@ -97,6 +104,11 @@ export class OpenDocument {
      * It's apart from the reads' count, so settling the images again never cancels a reload.
      */
     #settling = 0;
+    /** What the core last said of its images on disk (`images.ts`). */
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- nothing shows it
+    readonly #images = new Map<string, ImageAccess>();
+    /** The newest read, while it's under way and after. */
+    #loading: Promise<void> = Promise.resolve();
     readonly #settings: Settings;
 
     constructor(path: string, settings: Settings = new Settings()) {
@@ -143,12 +155,17 @@ export class OpenDocument {
         const rendered = this.#rendered;
         if (!rendered || this.shown?.kind !== 'rendered') return;
         const [version, settling] = [this.#version, ++this.#settling];
-        const shown = await this.#prepare(rendered);
-        if (version === this.#version && settling === this.#settling) this.shown = shown;
+        const prepared = await this.#prepare(rendered);
+        if (version === this.#version && settling === this.#settling) this.#present(prepared);
     }
 
     /** Reads the file and shows it. With `reload`, a file caught mid-save is read again (VIEW-5.5). */
-    async load(reload: boolean): Promise<void> {
+    load(reload: boolean): Promise<void> {
+        this.#loading = this.#load(reload);
+        return this.#loading;
+    }
+
+    async #load(reload: boolean): Promise<void> {
         const version = ++this.#version;
         this.reading = true;
         try {
@@ -196,15 +213,19 @@ export class OpenDocument {
         this.shown = { kind: 'tooLarge', size };
     }
 
+    /** **Render Anyway** (VIEW-7.4). A read under way shows what it reads rendered, which is newer than what's here. */
     async showAnyway(): Promise<void> {
         this.renderAnyway = true;
-        if (this.#text !== undefined) await this.#show(++this.#version, this.#text, this.#size);
+        while (this.reading) await this.#loading;
+        const waiting = this.shown?.kind === 'plain' && this.shown.reason === 'tooLarge';
+        if (waiting && this.#text !== undefined) await this.#show(++this.#version, this.#text, this.#size);
     }
 
     async #show(version: number, text: string, size: number): Promise<void> {
-        let shown: Shown;
-        if (text === '') shown = { kind: 'empty' };
-        else if (size > RENDER_LIMIT && !this.renderAnyway) shown = { kind: 'plain', text, reason: 'tooLarge' };
+        let prepared: Prepared;
+        if (text === '') prepared = { shown: { kind: 'empty' } };
+        else if (size > RENDER_LIMIT && !this.renderAnyway)
+            prepared = { shown: { kind: 'plain', text, reason: 'tooLarge' } };
         else {
             try {
                 // Render Anyway renders in a worker of its own, so it never holds up another tab's render.
@@ -216,30 +237,43 @@ export class OpenDocument {
                 let loads: boolean;
                 do {
                     loads = this.webImagesLoad;
-                    shown = await this.#prepare(this.#rendered);
+                    prepared = await this.#prepare(this.#rendered);
                 } while (loads !== this.webImagesLoad && version === this.#version);
             } catch (error) {
                 // A newer render of this document took its place, and shows instead.
                 if (error instanceof RenderReplaced) return;
-                shown = { kind: 'plain', text, reason: 'failed', error: String(error) };
+                prepared = { shown: { kind: 'plain', text, reason: 'failed', error: String(error) } };
             }
         }
         if (version !== this.#version) return;
         // A settling of the previous HTML that's still running is outdated by this.
         this.#settling++;
-        this.shown = shown;
+        this.#present(prepared);
         // With what's shown, so the two are seen to change at once.
         this.reading = false;
     }
 
-    async #prepare({ html, hasWebImages }: { html: string; hasWebImages: boolean }): Promise<Shown> {
+    async #prepare({ html, hasWebImages }: { html: string; hasWebImages: boolean }): Promise<Prepared> {
         const settled = await prepareImages(html, {
             documentPath: this.path,
             loadWebImages: this.webImagesLoad,
             allowImages,
             assetUrl,
+            known: this.#images,
         });
-        return { kind: 'rendered', html: settled, hasWebImages };
+        const shown = (html: string): Shown => ({ kind: 'rendered', html, hasWebImages });
+        const now = shown(settled.html);
+        // If the core can't say, the placeholders stay.
+        return { shown: now, later: settled.later?.then(shown, () => now) };
+    }
+
+    /** Shows what was prepared, and again with all its images once the core has answered, if nothing's newer by then. */
+    #present({ shown, later }: Prepared): void {
+        this.shown = shown;
+        const settling = this.#settling;
+        void later?.then((settled) => {
+            if (settling === this.#settling) this.shown = settled;
+        });
     }
 }
 

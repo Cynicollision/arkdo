@@ -26,7 +26,7 @@ Mermaid diagrams in documents: rendering them, showing their errors, redrawing t
 
 | ID | Requirement | Status |
 |---|---|---|
-| DIAG-3.1 | When a document is saved, each diagram whose source changed shall be redrawn. Diagrams whose source didn't change aren't redrawn and don't flicker. | Partial |
+| DIAG-3.1 | When a document is saved, each diagram whose source changed shall be redrawn. Diagrams whose source didn't change aren't redrawn and don't flicker. | Implemented |
 | DIAG-3.2 | A diagram that changes size above the reader's place shall not move the text being read (VIEW-5.2). | Implemented |
 
 ## DIAG-4 A diagram can be looked at closely
@@ -41,8 +41,7 @@ Mermaid diagrams in documents: rendering them, showing their errors, redrawing t
 
 - **An image node from the web can't be drawn** (`A@{ img: "https://…" }`). Mermaid loads the image to measure it, which DIAG-1.7 forbids, so the diagram shows Mermaid's error, **The source image cannot be decoded.**, above its source. An image in a label is left out, and the rest of the diagram draws.
 - **Mermaid's line numbers in an error count from its own start,** which can be a few lines after the block's first line, as on GitHub.
-- **Two drawings can share ids** (DIAG-1.1), after one ran out of time or when the same diagram is there twice, so one shows in the other's colors, or in Windows' webview without its arrowheads. M04's T11 fixes this and the next.
-- **A diagram added inside a list or a `<details>`** has the ones after it there show each other's drawings until it's drawn (DIAG-3.1).
+- **Two drawings can share ids** (DIAG-1.1), after one ran out of time or when the same diagram is there twice, so one shows in the other's colors, or in Windows' webview without its arrowheads. M04's T11 fixes this.
 
 ## Notes
 

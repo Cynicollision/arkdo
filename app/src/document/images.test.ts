@@ -21,7 +21,7 @@ function options(answers: Record<string, ImageAccess>, loadWebImages = false): I
 
 async function settle(markdown: string, settings: ImageOptions): Promise<HTMLElement> {
     const article = document.createElement('article');
-    article.innerHTML = await prepareImages((await render(markdown)).html, settings);
+    article.innerHTML = (await prepareImages((await render(markdown)).html, settings)).html;
     return article;
 }
 
@@ -101,5 +101,30 @@ test('VIEW-5.3 settling the same HTML twice gives the same HTML', async () => {
     const markdown = '![A](a.png) ![B](gone.png) ![C](https://example.com/c.png)';
     const settings = options({ 'C:\\docs\\a.png': 'allowed' });
     const html = (await render(markdown)).html;
-    expect(await prepareImages(html, settings)).toBe(await prepareImages(html, settings));
+    expect(await prepareImages(html, settings)).toEqual(await prepareImages(html, settings));
+});
+
+test('APP-4.2 images on a drive that’s slow to answer are placeholders until it does', async () => {
+    let answer: (answers: ImageAccess[]) => void = () => undefined;
+    const settings = { ...options({}), allowImages: () => new Promise<ImageAccess[]>((resolve) => (answer = resolve)) };
+    const markdown =
+        '![A](a.png)\n\n![Gone](gone.png)\n\n<picture><source srcset="b.png"><img alt="B" src="b2.png"></picture>';
+    const prepared = await prepareImages((await render(markdown)).html, settings);
+    const article = document.createElement('article');
+    const placeholders = () =>
+        [...article.querySelectorAll<HTMLElement>('[data-image]')].map(({ dataset, textContent }) => [
+            dataset.image,
+            textContent,
+        ]);
+    article.innerHTML = prepared.html;
+    expect(article.querySelector('img')).toBeNull();
+    expect(placeholders()).toEqual([
+        ['waiting', 'A'],
+        ['waiting', 'Gone'],
+        ['waiting', 'B'],
+    ]);
+    answer(['allowed', 'missing', 'missing', 'allowed']);
+    article.innerHTML = (await prepared.later) ?? '';
+    expect(article.querySelectorAll('img')).toHaveLength(2);
+    expect(placeholders()).toEqual([['missing', 'Gone (not found)']]);
 });

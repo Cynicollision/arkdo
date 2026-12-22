@@ -8,6 +8,9 @@
  *   when web images are allowed, and is a placeholder otherwise.
  *
  * The HTML is parsed into a `<template>`, whose images never load, and changed there.
+ *
+ * A drive or share that doesn't answer never keeps the document off the screen (APP-4.2): its images on disk are
+ * placeholders until the core has said what they are.
  */
 import type { ImageAccess } from '../lib/core.ts';
 import { icons } from '../lib/icons.ts';
@@ -22,12 +25,50 @@ export interface ImageOptions {
     allowImages: (paths: string[]) => Promise<ImageAccess[]>;
     /** The address the asset protocol serves a file at. */
     assetUrl: (path: string) => string;
+    /**
+     * What the core said of the document's images before, kept here for the next time, so a reload whose answer is slow
+     * keeps showing the images it showed.
+     */
+    known?: Map<string, ImageAccess>;
 }
+
+/** The HTML with its images settled. */
+export interface PreparedImages {
+    html: string;
+    /** When the core was slow to answer, the HTML once it has. */
+    later?: Promise<string>;
+}
+
+/** How long, in milliseconds, a document waits to be shown for what the core says of its images on disk. */
+const IMAGE_WAIT = 250;
 
 /** The class of a placeholder that takes an image's place, with `data-image` saying why. */
 export const PLACEHOLDER = 'arkdo-image-placeholder';
 
-export async function prepareImages(html: string, options: ImageOptions): Promise<string> {
+export async function prepareImages(html: string, options: ImageOptions): Promise<PreparedImages> {
+    const known = options.known ?? new Map<string, ImageAccess>();
+    const asked = [...settle(html, options, known).asked];
+    if (asked.length === 0) return { html: settle(html, options, known).html };
+    const answer = options.allowImages(asked).then((answers) => {
+        asked.forEach((path, index) => known.set(path, answers[index] ?? 'missing'));
+        return settle(html, options, known).html;
+    });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<undefined>((resolve) => (timer = setTimeout(() => resolve(undefined), IMAGE_WAIT)));
+    const settled = await Promise.race([answer, late]);
+    clearTimeout(timer);
+    return settled === undefined ? { html: settle(html, options, known).html, later: answer } : { html: settled };
+}
+
+/**
+ * Settles the images by what's `known` of those on disk, and says which there are to ask about. One that isn't known
+ * yet is a placeholder.
+ */
+function settle(
+    html: string,
+    options: ImageOptions,
+    known: ReadonlyMap<string, ImageAccess>,
+): { html: string; asked: Set<string> } {
     const template = document.createElement('template');
     template.innerHTML = html;
     const root = template.content;
@@ -35,10 +76,10 @@ export async function prepareImages(html: string, options: ImageOptions): Promis
     const sources = [...root.querySelectorAll('source')];
 
     // Every image on disk the document names, asked about at once.
-    const paths = new Map<string, ImageAccess>();
+    const asked = new Set<string>();
     const local = (address: string): string | undefined => {
         const path = imagePath(address, options.documentPath);
-        if (path !== undefined) paths.set(path, 'missing');
+        if (path !== undefined) asked.add(path);
         return path;
     };
     const imagePaths = images.map((image) => {
@@ -48,12 +89,10 @@ export async function prepareImages(html: string, options: ImageOptions): Promis
     const sourceSets = sources.map((source) =>
         candidates(source.getAttribute('srcset') ?? '').map(([address, size]) => ({ path: local(address), size })),
     );
-    if (paths.size > 0) {
-        const asked = [...paths.keys()];
-        const answers = await options.allowImages(asked);
-        asked.forEach((path, index) => paths.set(path, answers[index] ?? 'missing'));
-    }
-    const allowed = (path: string | undefined): path is string => path !== undefined && paths.get(path) === 'allowed';
+    const allowed = (path: string | undefined): path is string => path !== undefined && known.get(path) === 'allowed';
+    const waits = (path: string | undefined): boolean => path !== undefined && !known.has(path);
+    /** The pictures with a source that isn't known yet. */
+    const waiting = new Set<Element | null>();
 
     sources.forEach((source, index) => {
         const held = source.getAttribute('data-srcset');
@@ -63,7 +102,9 @@ export async function prepareImages(html: string, options: ImageOptions): Promis
             else source.remove();
             return;
         }
-        const kept = (sourceSets[index] ?? []).filter(({ path }) => allowed(path));
+        const set = sourceSets[index] ?? [];
+        if (set.some(({ path }) => waits(path))) waiting.add(source.closest('picture'));
+        const kept = set.filter(({ path }) => allowed(path));
         if (kept.length === 0) source.remove();
         else
             source.setAttribute(
@@ -85,10 +126,14 @@ export async function prepareImages(html: string, options: ImageOptions): Promis
         if (allowed(path)) image.setAttribute('src', options.assetUrl(path));
         // A picture with a source left shows that source, so its image stays, without an address of its own.
         else if (image.closest('picture')?.querySelector('source')) image.removeAttribute('src');
-        else replace(image, 'missing', path ?? src ?? '');
+        else {
+            const picture = image.closest('picture');
+            const wait = waits(path) || (picture !== null && waiting.has(picture));
+            replace(image, wait ? 'waiting' : 'missing', path ?? src ?? '');
+        }
     });
 
-    return template.innerHTML;
+    return { html: template.innerHTML, asked };
 }
 
 /** The addresses in a `srcset`, each with what follows it (its size, with the space before it). */
@@ -107,7 +152,7 @@ function candidates(srcset: string): [string, string][] {
  * Puts a placeholder in an image's place: its alt text after an icon, and where the
  * image is from when hovered. An image alone in its paragraph (or in a link alone in one) gets a block placeholder.
  */
-function replace(image: HTMLImageElement, why: 'held' | 'missing', address: string): void {
+function replace(image: HTMLImageElement, why: 'held' | 'missing' | 'waiting', address: string): void {
     const placeholder = document.createElement('span');
     placeholder.className = PLACEHOLDER;
     placeholder.dataset.image = why;
@@ -115,11 +160,15 @@ function replace(image: HTMLImageElement, why: 'held' | 'missing', address: stri
     const alt = image.getAttribute('alt') ?? '';
     // Kept for the outline, which names a heading by its images' alt text (VIEW-8.1).
     placeholder.dataset.alt = alt;
-    const label = why === 'held' ? alt || 'Image from the web' : `${alt || 'Image'} (not found)`;
+    const label = {
+        held: alt || 'Image from the web',
+        missing: `${alt || 'Image'} (not found)`,
+        waiting: alt || 'Image',
+    }[why];
     placeholder.setAttribute('role', 'img');
     placeholder.setAttribute('aria-label', label);
     if (address !== '') placeholder.title = address;
-    placeholder.innerHTML = icon(why === 'held' ? icons.image : icons.alert);
+    placeholder.innerHTML = icon(why === 'missing' ? icons.alert : icons.image);
     const text = document.createElement('span');
     text.textContent = label;
     placeholder.append(text);
