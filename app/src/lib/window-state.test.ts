@@ -624,6 +624,20 @@ test('FILE-6.1 a save while a session’s tab is still being watched for the fir
     await expect.poll(() => html(state)).toContain('Saved</h1>');
 });
 
+test('FILE-6.1 a session’s tab closed while its watching starts isn’t read or left watched', async () => {
+    installFakeCore({ files: { [path]: '# Notes' } });
+    const state = new WindowState();
+    setFakeDelay('watch_document', 100);
+    const restoring = state.restore({ folder: null, tabs: [{ path, pinned: false }], active: 0, expanded: [] });
+    await expect.poll(() => state.tabs.length).toBe(1);
+    const closed = state.document;
+    state.closeTab();
+    await restoring;
+    await expect.poll(() => fakeWatched().has(path)).toBe(false);
+    expect(closed?.reading).toBe(false);
+    expect(closed?.shown).toBeUndefined();
+});
+
 test('FILE-6.1 HOME-3.2 a save as a tab back in reach is first watched is shown', async () => {
     const share = '\\\\server\\share';
     const shared = `${share}\\notes.md`;

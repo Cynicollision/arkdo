@@ -888,7 +888,10 @@ export class WindowState {
      */
     async #read(tab: Tab): Promise<void> {
         // Any other tab is read at once, so what goes to a place in it knows that what's shown is about to change.
-        if (tab.watching) await tab.watching;
+        if (tab.watching) {
+            await tab.watching;
+            if (!this.tabs.includes(tab)) return;
+        }
         // A tab brought back with a session is read for the first time, which isn't a reload (VIEW-5.5).
         await tab.document.load(tab.document.shown !== undefined);
         if (!tab.unwatched || tab.document.readError !== undefined) return;

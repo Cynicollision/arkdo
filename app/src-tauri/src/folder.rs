@@ -464,6 +464,9 @@ fn can_arrive(kind: &EventKind) -> bool {
     )
 }
 
+/// Whether a path, its links followed, may be looked at (APP-5.2).
+type MayReach = Arc<dyn Fn(&Path) -> bool + Send + Sync>;
+
 /// What the open folder's watcher reports.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Report {
@@ -482,20 +485,29 @@ pub struct FolderWatcher {
 
 /// Starts watching the folder at `root`, calling `on_report` with what changed in it. Where the system can't watch
 /// it, it's checked every [`POLL_EVERY`] instead (FILE-6.6). `closed` stops a walk of a folder moved in, so closing
-/// the folder never waits on one.
+/// the folder never waits on one. `may_reach` says whether the folder, its links followed, may be looked at (APP-5.2),
+/// since another can come to be in its place.
 pub fn watch_folder(
     root: &Path,
+    may_reach: impl Fn(&Path) -> bool + Send + Sync + 'static,
     closed: Arc<AtomicBool>,
     known: Arc<Known>,
     on_report: impl Fn(Report) + Send + Sync + 'static,
 ) -> FolderWatcher {
+    let may_reach: MayReach = Arc::new(may_reach);
     let on_report: Arc<dyn Fn(Report) + Send + Sync> = Arc::new(on_report);
-    match watch_tree(root, closed.clone(), known.clone(), on_report.clone()) {
+    match watch_tree(
+        root,
+        may_reach.clone(),
+        closed.clone(),
+        known.clone(),
+        on_report.clone(),
+    ) {
         Ok(watching) => FolderWatcher {
             _watching: Box::new(watching),
             polling: false,
         },
-        Err(_) => poll_folder(root, closed, known, on_report),
+        Err(_) => poll_folder(root, may_reach, closed, known, on_report),
     }
 }
 
@@ -506,13 +518,14 @@ pub fn watch_folder(
 /// checking. A folder that can't be read just then reports nothing either, rather than looking empty.
 fn poll_folder(
     root: &Path,
+    may_reach: MayReach,
     closed: Arc<AtomicBool>,
     known: Arc<Known>,
     on_report: Arc<dyn Fn(Report) + Send + Sync>,
 ) -> FolderWatcher {
     let root = root.to_path_buf();
     let poller = watch::poll(POLL_EVERY, move |stop| {
-        if !known.is_complete() || std::fs::read_dir(&root).is_err() {
+        if !known.is_complete() || !may_reach(&root) || std::fs::read_dir(&root).is_err() {
             return;
         }
         let mut found = Vec::new();
@@ -538,6 +551,7 @@ fn poll_folder(
 /// Watches the folder at `root` and everything inside it.
 fn watch_tree(
     root: &Path,
+    may_reach: MayReach,
     closed: Arc<AtomicBool>,
     known: Arc<Known>,
     on_report: Arc<dyn Fn(Report) + Send + Sync>,
@@ -546,6 +560,7 @@ fn watch_tree(
         Mutex::new(Tree {
             debouncer: None,
             root: root.to_path_buf(),
+            may_reach: may_reach.clone(),
             #[cfg(windows)]
             lock: None,
             resting: false,
@@ -587,6 +602,7 @@ fn watch_tree(
 struct Tree {
     debouncer: Option<Debouncer<RecommendedWatcher, NoCache>>,
     root: PathBuf,
+    may_reach: MayReach,
     #[cfg(windows)]
     lock: Option<FolderLock>,
     /// Whether the watching is stopped just now, until it's started again.
@@ -607,7 +623,13 @@ impl Tree {
         #[cfg(windows)]
         let lock = {
             let (resting, rested) = (self.me.clone(), self.me.clone());
-            FolderLock::new(&self.root, move || Tree::rest(&resting), move || Tree::rested(&rested))
+            FolderLock::new(
+                &self.root,
+                move || {
+                    Tree::rest(&resting);
+                },
+                move || Tree::rested(&rested),
+            )
         };
         debouncer.watch(&self.root, RecursiveMode::Recursive)?;
         #[cfg(windows)]
@@ -618,12 +640,12 @@ impl Tree {
         Ok(())
     }
 
-    /// Stops watching, for a rename that waits for it, or to start again.
-    fn rest(me: &Weak<Mutex<Tree>>) {
-        let Some(tree) = me.upgrade() else { return };
+    /// Stops watching, for a rename that waits for it, or to start again. Says whether it did, or was stopped already.
+    fn rest(me: &Weak<Mutex<Tree>>) -> bool {
+        let Some(tree) = me.upgrade() else { return false };
         let mut tree = tree.lock().unwrap_or_else(PoisonError::into_inner);
         if tree.resting {
-            return;
+            return false;
         }
         tree.resting = true;
         let root = tree.root.clone();
@@ -634,11 +656,12 @@ impl Tree {
         {
             tree.lock = None;
         }
+        true
     }
 
     /// Watches again after a rest, and says that changes were missed meanwhile. While the folder is gone, or can't be
-    /// watched, it tries every [`POLL_EVERY`], until the folder is closed or opened anew. What rests can be woken by a
-    /// rename and by a failure at once, so only the first does it.
+    /// watched, it tries every [`POLL_EVERY`], until the folder is closed or opened anew. A rename and a failure can
+    /// both come to wake it, so only the first does.
     fn rested(me: &Weak<Mutex<Tree>>) {
         while let Some(tree) = me.upgrade() {
             let (watching, on_report) = {
@@ -646,7 +669,8 @@ impl Tree {
                 if !tree.resting || tree.closed.load(Ordering::Relaxed) {
                     return;
                 }
-                (tree.root.is_dir() && tree.start().is_ok(), tree.on_report.clone())
+                let there = (tree.may_reach)(&tree.root) && tree.root.is_dir();
+                (there && tree.start().is_ok(), tree.on_report.clone())
             };
             if watching {
                 on_report(Report::Missed);
@@ -658,11 +682,13 @@ impl Tree {
     }
 
     /// Stops watching and starts again, on a thread of its own, since that can take as long as the folder is gone.
+    /// One stopped already is started again by what stopped it, which for a rename waits until that has finished.
     fn restart(me: &Weak<Mutex<Tree>>) {
         let me = me.clone();
         std::thread::spawn(move || {
-            Tree::rest(&me);
-            Tree::rested(&me);
+            if Tree::rest(&me) {
+                Tree::rested(&me);
+            }
         });
     }
 }
@@ -1160,9 +1186,9 @@ mod tests {
         let closed = Arc::new(AtomicBool::new(false));
         let known = Arc::new(Known::default());
         let watcher = if poll {
-            poll_folder(root, closed, known.clone(), Arc::new(send))
+            poll_folder(root, Arc::new(|_| true), closed, known.clone(), Arc::new(send))
         } else {
-            watch_folder(root, closed, known.clone(), send)
+            watch_folder(root, |_| true, closed, known.clone(), send)
         };
         // As the app does, the folder is walked once it's watched, and the watcher told what was found.
         let (end, _) = scan(root, &AtomicBool::new(false), FOLDER_LIMIT, |found, _| {
@@ -1266,6 +1292,7 @@ mod tests {
         known.walked(end);
         let watcher = poll_folder(
             root,
+            Arc::new(|_| true),
             Arc::new(AtomicBool::new(false)),
             known,
             Arc::new(move |report| {
@@ -1342,6 +1369,7 @@ mod tests {
         let (sender, reports) = channel();
         let tree = watch_tree(
             &root,
+            Arc::new(|_| true),
             Arc::new(AtomicBool::new(false)),
             Arc::new(Known::default()),
             Arc::new(move |report| {
@@ -1357,7 +1385,6 @@ mod tests {
         Tree::restart(&Arc::downgrade(&tree));
         missed();
         // With the folder gone for a while, it waits for it.
-        Tree::rest(&Arc::downgrade(&tree));
         fs::remove_dir_all(&root).expect("delete");
         Tree::restart(&Arc::downgrade(&tree));
         thread::sleep(Duration::from_millis(500));
@@ -1374,6 +1401,30 @@ mod tests {
                 break;
             }
         }
+    }
+
+    /// Something else can be made in the folder's place while it's gone, such as a link to another computer.
+    #[test]
+    fn app_5_2_a_folder_that_may_no_longer_be_reached_isnt_watched_again() {
+        let dir = tempfile::tempdir().expect("dir");
+        let may = Arc::new(AtomicBool::new(true));
+        let allowed = may.clone();
+        let tree = watch_tree(
+            dir.path(),
+            Arc::new(move |_| allowed.load(Ordering::Relaxed)),
+            Arc::new(AtomicBool::new(false)),
+            Arc::new(Known::default()),
+            Arc::new(|_| {}),
+        )
+        .expect("watch");
+        may.store(false, Ordering::Relaxed);
+        assert!(Tree::rest(&Arc::downgrade(&tree)));
+        // One that rests already isn't woken by a failure, which would cut a rename's wait short.
+        assert!(!Tree::rest(&Arc::downgrade(&tree)));
+        let me = Arc::downgrade(&tree);
+        thread::spawn(move || Tree::rested(&me));
+        thread::sleep(Duration::from_millis(300));
+        assert!(tree.lock().expect("the tree").resting);
     }
 
     /// The tree's documents after `docs`, which had `docs/deep/a.md`, was replaced by what `put` puts there, as what's

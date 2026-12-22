@@ -35,7 +35,7 @@
 use crate::folder::POLL_EVERY;
 #[cfg(windows)]
 use crate::folder_lock::FolderLock;
-use crate::paths::{is_gone, is_missing, normalize};
+use crate::paths::{is_gone, is_missing, normalize, volume_root};
 use notify::event::ModifyKind;
 use notify::{EventKind, RecommendedWatcher, RecursiveMode};
 use notify_debouncer_full::{Config, DebounceEventResult, Debouncer, NoCache, new_debouncer_opt};
@@ -259,16 +259,17 @@ struct Chain {
     /// Itself, for the check that waits for a folder to watch.
     me: Weak<Mutex<Chain>>,
     subject: Subject,
-    /// While no folder on the way can be watched, as when the document's drive went away, a check every
-    /// [`POLL_EVERY`] for one to come back.
+    /// While no folder on the way to the path, or to one it leads to, can be watched, as when its drive went away, a
+    /// check every [`POLL_EVERY`] for one to come back.
     waiting: Option<Poller>,
 }
 
 impl Chain {
     /// Watches the folders on the way to the path, and to where it leads, that are there now, from scratch, since a folder deleted and made
     /// again has lost its watching. While the path's own folder isn't there, the nearest folder above it that is gets
-    /// watched too, so the folder coming back is seen wherever the system stopped watching. With none to watch, it
-    /// checks every [`POLL_EVERY`] for one, and watches again once there is. Says whether it's watching any.
+    /// watched too, so the folder coming back is seen wherever the system stopped watching. With none to watch
+    /// for the path or for one it leads to, it checks every [`POLL_EVERY`] for one, and watches again once there is. Says
+    /// whether each has one watched.
     fn rearm(&mut self) -> bool {
         if self.debouncer.is_none() {
             return false;
@@ -297,12 +298,19 @@ impl Chain {
                 let _ = self.watch(&folder);
             }
         }
-        if !self.watched.is_empty() {
+        let all = !self.target.spots.iter().any(|spot| self.is_unwatched(spot));
+        if all {
             self.waiting = None;
         } else if self.waiting.is_none() {
             self.waiting = Some(self.wait_for_a_folder());
         }
-        !self.watched.is_empty()
+        all
+    }
+
+    /// Whether no folder on the way to a spot is watched, as when it's on a drive that went away. A link on this drive
+    /// can lead to one, so the others may still be watched.
+    fn is_unwatched(&self, spot: &Spot) -> bool {
+        !self.watched.iter().any(|folder| spot.path.starts_with(folder))
     }
 
     /// Watches one folder, not what's inside its folders, unless it's watched already.
@@ -372,7 +380,8 @@ impl Chain {
             let subject = {
                 let mut chain = chain.lock().unwrap_or_else(PoisonError::into_inner);
                 // Watching again drops this check, which is let finish.
-                let mut folders = chain.target.spots.iter().flat_map(|spot| &spot.folders);
+                let unwatched = chain.target.spots.iter().filter(|spot| chain.is_unwatched(spot));
+                let mut folders = unwatched.flat_map(|spot| &spot.folders);
                 if !folders.any(|folder| chain.subject.has_folder(folder)) || !chain.rearm() {
                     return;
                 }
@@ -533,7 +542,7 @@ fn is_file(path: &Path) -> bool {
 pub fn is_folder(path: &Path) -> bool {
     match path.metadata() {
         Ok(meta) => meta.is_dir(),
-        Err(error) => path.parent().is_some() && !is_gone(&error),
+        Err(error) => path.parent().is_some() && !is_gone(&error) && volume_root(path).is_none_or(|root| root.is_dir()),
     }
 }
 
@@ -663,6 +672,42 @@ mod tests {
             fs::write(&one, "back").expect("write");
             assert!(settled(&changes));
         }
+    }
+
+    /// The link's folder and the file's are one, which the two can name differently, and its name changes with what's
+    /// there.
+    #[test]
+    fn file_6_3_a_links_folder_deleted_and_made_again_is_followed() {
+        let dir = tempfile::tempdir().expect("dir");
+        let docs = dir.path().join("docs");
+        let make = || {
+            fs::create_dir(&docs).expect("create");
+            fs::write(docs.join("real.md"), "text").expect("write");
+            link_file(Path::new("real.md"), &docs.join("a.md"));
+        };
+        make();
+        let (_watcher, changes) = watched(&docs.join("a.md"));
+        fs::remove_dir_all(&docs).expect("delete");
+        assert!(!settled(&changes));
+        make();
+        assert!(settled(&changes));
+        fs::write(docs.join("real.md"), "saved").expect("write");
+        assert!(settled(&changes));
+    }
+
+    /// Only on Windows can no folder on the way to where a link leads be there, while the link's own is.
+    #[cfg(windows)]
+    #[test]
+    fn file_6_1_a_link_to_a_drive_that_went_away_waits_for_it() {
+        let (_dir, link) = linked("one.md");
+        let (sender, _changes) = channel();
+        let watcher = watch_chain(subject(&link, is_file, sender)).expect("watch");
+        fs::remove_file(&link).expect("delete");
+        link_file(&crate::paths::tests::unreachable_path(), &link);
+        let mut chain = watcher._chain.lock().expect("the chain");
+        assert!(!chain.rearm(), "where it leads isn't watched");
+        assert!(!chain.watched.is_empty(), "the link's own folder still is");
+        assert!(chain.waiting.is_some());
     }
 
     #[test]

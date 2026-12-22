@@ -854,7 +854,7 @@ mod commands {
             }
             let known = Arc::new(folder::Known::default());
             let emitter = app.clone();
-            let watcher = folder::watch_folder(&path, closed.clone(), known.clone(), move |report| {
+            let watcher = folder::watch_folder(&path, may_reach(&app), closed.clone(), known.clone(), move |report| {
                 let (changes, rescan) = match report {
                     Report::Changed(changes) => (changes, false),
                     Report::Missed => (Changes::default(), true),
