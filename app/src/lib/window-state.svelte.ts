@@ -729,10 +729,11 @@ export class WindowState {
     }
 
     /** Opens a document chosen in Quick Open, or switches to its tab. One that's gone says so, as a link to it does. */
-    async openListed(path: string): Promise<void> {
+    async openListed(path: string): Promise<boolean> {
         const tab = this.tabOf(path);
         if (tab) this.activate(tab);
         else await this.follow({ kind: 'local', path, heading: undefined });
+        return this.active !== undefined && this.active === this.tabOf(path);
     }
 
     /** The tab that has this file open, if one does (FILE-1.4). */
@@ -1055,6 +1056,19 @@ export class WindowState {
         row.splice(Math.max(0, Math.min(index, row.length)), 0, tab);
         tab.pinned = pinned;
         this.tabs = [...pinnedRow, ...unpinnedRow];
+    }
+
+    /** The tabs in a tab's own row, the pinned or the unpinned one. */
+    rowOf(tab: Tab): Tab[] {
+        return tab.pinned ? this.pinnedTabs : this.unpinnedTabs;
+    }
+
+    /** **Move Left** and **Move Right**: moves a tab, the active one by default, a place along its row (TAB-4.5). */
+    moveBy(by: 1 | -1, tab: Tab | undefined = this.active): void {
+        if (!tab) return;
+        const row = this.rowOf(tab);
+        const to = row.indexOf(tab) + by;
+        if (to >= 0 && to < row.length) this.move(tab, tab.pinned, to);
     }
 
     /**

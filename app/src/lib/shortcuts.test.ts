@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { followControl, pinched, shortcutFor, toggleFor, zoomsWebview } from './shortcuts.ts';
+import { asksForMenu, followControl, pinched, shortcutFor, toggleFor, zoomsWebview } from './shortcuts.ts';
 
 function press(key: string, modifiers: KeyboardEventInit = {}): KeyboardEvent {
     return new KeyboardEvent('keydown', { key, ...modifiers });
@@ -59,6 +59,21 @@ test('TAB-4 Ctrl+W closes the tab, Ctrl+Tab and Ctrl+PageDown go to the next, Ct
     expect(shortcutFor(press('PageUp', { ctrlKey: true }), false)).toBe('previous-tab');
     expect(shortcutFor(press('T', { ctrlKey: true, shiftKey: true }), false)).toBe('reopen-tab');
     expect(shortcutFor(press('t', { ctrlKey: true }), false)).toBeUndefined();
+});
+
+test('TAB-4.5 Ctrl+Shift+PageDown and Ctrl+Shift+PageUp move the tab, with ⌘ on the Mac', () => {
+    expect(shortcutFor(press('PageDown', { ctrlKey: true, shiftKey: true }), false)).toBe('move-tab-right');
+    expect(shortcutFor(press('PageUp', { ctrlKey: true, shiftKey: true }), false)).toBe('move-tab-left');
+    expect(shortcutFor(press('PageDown', { metaKey: true, shiftKey: true }), true)).toBe('move-tab-right');
+    expect(shortcutFor(press('PageUp', { metaKey: true, shiftKey: true }), true)).toBe('move-tab-left');
+});
+
+test('APP-3.7 F6 and Shift+F6 go between the parts, and ⌃Return asks for a menu on the Mac alone', () => {
+    expect(shortcutFor(press('F6'), false)).toBe('next-part');
+    expect(shortcutFor(press('F6', { shiftKey: true }), true)).toBe('previous-part');
+    expect(asksForMenu(press('Enter', { ctrlKey: true }), true)).toBe(true);
+    expect(asksForMenu(press('Enter'), true)).toBe(false);
+    expect(asksForMenu(press('Enter', { ctrlKey: true }), false)).toBe(false);
 });
 
 test('APP-3.4 ⌘⇧W closes the window on the Mac, and nothing does elsewhere', () => {

@@ -104,6 +104,7 @@
             {#each options as [option, text] (option)}
                 <label class={['part', option === 'serif' && 'serif']}>
                     <input
+                        tabindex="0"
                         type="radio"
                         {name}
                         value={option}
@@ -131,6 +132,7 @@
             {#if hint}<span class="hint" id="{name}-hint">{hint}</span>{/if}
         </div>
         <select
+            tabindex="0"
             id={name}
             {value}
             aria-describedby={hint ? `${name}-hint` : undefined}
@@ -161,6 +163,7 @@
                         <label class="row">
                             <span class="label">Smooth scrolling with a mouse wheel</span>
                             <input
+                                tabindex="0"
                                 type="checkbox"
                                 checked={settings.smoothScrolling}
                                 onchange={(event) => saving(settings.setSmoothScrolling(event.currentTarget.checked))}
@@ -190,6 +193,7 @@
                     <label class="row">
                         <span class="label">Reopen last session at startup</span>
                         <input
+                            tabindex="0"
                             type="checkbox"
                             checked={settings.reopenSession}
                             onchange={(event) => saving(settings.setReopenSession(event.currentTarget.checked))}
@@ -197,7 +201,9 @@
                     </label>
                 </div>
             </section>
-            <button type="button" class="restore" disabled={asking} onclick={restore}>Restore Defaults…</button>
+            <button tabindex="0" type="button" class="restore" disabled={asking} onclick={restore}>
+                Restore Defaults…
+            </button>
         </div>
     {/if}
 </main>

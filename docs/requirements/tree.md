@@ -25,6 +25,7 @@ The sidebar's tree of the open folder's Markdown files, how the user moves aroun
 | TREE-2.5 | Right-clicking a document shall offer **Open**, **Reveal in File Explorer**, **Copy Path** and **Copy Relative Path**. Right-clicking a folder shall offer **Reveal in File Explorer**, **Copy Path** and **Copy Relative Path**. | Implemented |
 | TREE-2.6 | The sidebar can be hidden and shown (**View → Show Sidebar**, Ctrl+B) and resized by dragging its edge. Both are remembered. | Implemented |
 | TREE-2.7 | The sidebar's header menu shall offer **Rescan**, which reads the folder again from scratch, and **Reveal in File Explorer** for the folder. | Implemented |
+| TREE-2.8 | Showing the sidebar shall put the keyboard on the tree, as showing the outline does there (VIEW-8.4), and hiding it shall give the keyboard back (owner, 2026-12-21). | Implemented |
 
 ## TREE-3 It follows the active tab
 

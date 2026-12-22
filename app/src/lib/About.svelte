@@ -47,8 +47,10 @@
         <p class="what">A viewer for Markdown files.</p>
         <p>Open source, under the MIT license.</p>
         <div class="links">
-            <button type="button" role="link" onclick={() => show(openRepository)}>Arkdo on GitHub</button>
-            <button type="button" role="link" onclick={() => show(openCredits)}>Credits and Licenses</button>
+            <button tabindex="0" type="button" role="link" onclick={() => show(openRepository)}>Arkdo on GitHub</button>
+            <button tabindex="0" type="button" role="link" onclick={() => show(openCredits)}>
+                Credits and Licenses
+            </button>
         </div>
     </div>
 </main>

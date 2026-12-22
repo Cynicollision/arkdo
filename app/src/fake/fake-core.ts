@@ -89,6 +89,7 @@ let repositoryOpened = 0;
 let creditsOpened = 0;
 let revealed: string[] = [];
 let menus: ContextMenu[] = [];
+let menuPlaces: ([number, number] | null)[] = [];
 const noMenuState: MenuState = {
     documentOpen: false,
     folderOpen: false,
@@ -216,6 +217,7 @@ export function installFakeCore(options: FakeCoreOptions = {}): void {
     creditsOpened = 0;
     revealed = [];
     menus = [];
+    menuPlaces = [];
     menuState = { ...noMenuState };
     emptyFolders = new Set([...(options.folders ?? []), ...(options.unreadableFolders ?? [])]);
     unreadableFolders = new Set(options.unreadableFolders ?? []);
@@ -367,6 +369,11 @@ export function fakeRevealed(): readonly string[] {
  */
 export function fakeContextMenus(): readonly ContextMenu[] {
     return menus;
+}
+
+/** Where each of those was asked to open, in the window, or null for one with a place of its own. */
+export function fakeMenuPlaces(): readonly ([number, number] | null)[] {
+    return menuPlaces;
 }
 
 /** Chooses a menu item, of the menu bar or a context menu, as the core would send it. */
@@ -875,6 +882,7 @@ function answer(command: string, args: unknown): unknown {
             });
         case 'show_context_menu':
             menus.push((args as { menu: ContextMenu }).menu);
+            menuPlaces.push((args as { at: [number, number] | null }).at);
             return null;
         case 'set_menu_state':
             menuState = (args as { state: MenuState }).state;

@@ -23,7 +23,7 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 | VIEW-2.1 | Documents shall be set in GitHub's style of typography using the system's fonts: Segoe UI Variable and Cascadia Mono on Windows, SF Pro and SF Mono on the Mac. Preferences can switch the body text and headings to the system's serif, New York on the Mac and Georgia on Windows (PREF-2.4, owner, 2026-12-19). | Implemented |
 | VIEW-2.2 | **View → Width** (and Preferences, PREF-2.2) shall offer **Full**, which uses the whole width of the document area, or **Document** at 50%, 60%, 70%, 80% or 90% of it, centered, with its text never wider than 980 px at 100% zoom, so lines stay readable on a wide screen. The default is Document at 80% (owner, 2026-11-29, was VIEW-Q1). | Implemented |
 | VIEW-2.3 | Light and dark (APP-1.3) shall apply to the document, its code highlighting, math and diagrams. | Implemented |
-| VIEW-2.4 | A table or code block wider than the document shall scroll sideways within itself. The document itself never scrolls sideways. A diagram shrinks to fit instead (DIAG-1.5, owner, 2026-11-29). | Implemented |
+| VIEW-2.4 | A table or code block wider than the document shall scroll sideways within itself, with ← and → too once Tab reaches it. The document itself never scrolls sideways. A diagram shrinks to fit instead (DIAG-1.5, owner, 2026-11-29). | Implemented |
 
 ## VIEW-3 Links and local images work
 

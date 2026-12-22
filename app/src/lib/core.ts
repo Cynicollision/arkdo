@@ -465,6 +465,8 @@ export type MenuItem =
     | 'tab-close-all'
     | 'tab-close-unpinned'
     | 'tab-pin'
+    | 'tab-move-left'
+    | 'tab-move-right'
     | 'tab-unpin'
     | 'tab-copy-path'
     | 'tab-reveal'
@@ -496,16 +498,39 @@ export type MenuItem =
 export type ContextMenu =
     | { kind: 'document'; selection: boolean; link: boolean; diagram: boolean }
     | { kind: 'path'; relative: boolean }
-    | { kind: 'tab'; pinned: boolean; others: boolean; right: boolean; unpinned: boolean; relative: boolean }
+    | {
+          kind: 'tab';
+          pinned: boolean;
+          others: boolean;
+          right: boolean;
+          unpinned: boolean;
+          moveLeft: boolean;
+          moveRight: boolean;
+          relative: boolean;
+      }
     | { kind: 'tabList'; names: string[]; active: number | null; x: number; y: number }
     | { kind: 'treeRow'; document: boolean }
     | { kind: 'folderMenu'; x: number; y: number }
     | { kind: 'recent'; exists: boolean }
     | { kind: 'appMenu'; x: number; y: number };
 
-/** Opens a context menu at the pointer. The item chosen comes through {@link onMenu}. */
-export function showContextMenu(menu: ContextMenu): Promise<void> {
-    return invoke('show_context_menu', { menu });
+/** Where a context menu opens, in pixels from the window's top left. */
+export interface MenuPlace {
+    x: number;
+    y: number;
+}
+
+/** The place of the event that asked for a menu: the pointer, or what has the keyboard (APP-3.2). */
+export function menuPlace({ clientX, clientY }: MouseEvent): MenuPlace {
+    return { x: clientX, y: clientY };
+}
+
+/**
+ * Opens a context menu, at `at` or else the pointer. A button's menu says its own place. The item chosen comes through
+ * {@link onMenu}.
+ */
+export function showContextMenu(menu: ContextMenu, at?: MenuPlace): Promise<void> {
+    return invoke('show_context_menu', { menu, at: at ? [at.x, at.y] : null });
 }
 
 /** What the menu bar's greyed-out items depend on. */

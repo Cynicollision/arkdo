@@ -5,10 +5,12 @@
 -->
 <script lang="ts">
     import type { Snippet } from 'svelte';
+    import type { Part } from './focus.ts';
     import { SIDEBAR_MAX, SIDEBAR_MIN } from './settings.svelte.ts';
     import { mainPress } from './shortcuts.ts';
 
     let {
+        part,
         label,
         width,
         hidden = false,
@@ -19,6 +21,8 @@
         onresize,
         children,
     }: {
+        /** Which part of the window it is, for the keyboard (APP-3.7). */
+        part: Part;
         label: string;
         /** Its width, in pixels, as stored (TREE-2.6). */
         width: number;
@@ -85,6 +89,7 @@
 
 <aside
     class={['panel', side === 'left' ? 'sidebar' : 'outline']}
+    data-part={part}
     aria-label={label}
     {hidden}
     style:width="{shownWidth}px"

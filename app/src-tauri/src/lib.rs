@@ -701,13 +701,16 @@ mod commands {
         crate::menu::set_state(&app, state);
     }
 
-    /// Opens one of the core's context menus at the pointer (APP-1.5). The item chosen comes as a menu event.
+    /// Opens one of the core's context menus (APP-1.5), at `at`, in logical pixels from the window's top left, where
+    /// the front end's event for it was: the pointer, or what has the keyboard when it was opened from there
+    /// (APP-3.2). The item chosen comes as a menu event.
     #[tauri::command]
     pub fn show_context_menu<R: Runtime>(
         window: tauri::Window<R>,
         menu: crate::menu::ContextMenu,
+        at: Option<(f64, f64)>,
     ) -> Result<(), String> {
-        crate::menu::popup(&window, menu).map_err(|error| error.to_string())
+        crate::menu::popup(&window, menu, at).map_err(|error| error.to_string())
     }
 
     /// Opens a web or mail link in the system's default browser or mail app (VIEW-3.3). Any other kind of address

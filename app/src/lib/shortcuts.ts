@@ -5,8 +5,8 @@
  */
 import type { MenuItem } from './core.ts';
 
-/** What a shortcut does: the same ids as the menu items it stands for. */
-export type Action = MenuItem;
+/** What a shortcut does: the same ids as the menu items it stands for, and what only the keyboard does. */
+export type Action = MenuItem | 'move-tab-left' | 'move-tab-right' | 'next-part' | 'previous-part';
 
 interface Shortcut {
     /** `KeyboardEvent.key`, lower case. */
@@ -52,7 +52,13 @@ const SHORTCUTS: readonly Shortcut[] = [
     { key: '{', shift: true, mac: true, action: 'previous-tab' },
     { key: 'pagedown', action: 'next-tab' },
     { key: 'pageup', action: 'previous-tab' },
+    // Moves the active tab along its row (TAB-4.5).
+    { key: 'pagedown', shift: true, action: 'move-tab-right' },
+    { key: 'pageup', shift: true, action: 'move-tab-left' },
     { key: 't', shift: true, action: 'reopen-tab' },
+    // Goes between the window's parts (APP-3.7).
+    { key: 'f6', with: 'none', action: 'next-part' },
+    { key: 'f6', shift: true, with: 'none', action: 'previous-part' },
     // Back and Forward are Alt+← and Alt+→, and ⌘[ and ⌘] on the Mac (TAB-5.3, APP-3.4).
     { key: 'arrowleft', with: 'alt', mac: false, action: 'back' },
     { key: 'arrowright', with: 'alt', mac: false, action: 'forward' },
@@ -151,6 +157,11 @@ export function shortcutFor(event: KeyboardEvent, mac = isMac()): Action | undef
             (shortcut.mac ?? mac) === mac &&
             (shortcut.shift === 'either' || (shortcut.shift ?? false) === event.shiftKey),
     )?.action;
+}
+
+/** Whether a key press asks for the context menu of what has the keyboard: ⌃Return, the Mac's own key for it. */
+export function asksForMenu(event: KeyboardEvent, mac = isMac()): boolean {
+    return mac && event.key === 'Enter' && controlHeld(event) && !event.shiftKey;
 }
 
 /** Whether a key press closes one of the small windows, Preferences or About: Esc, and Ctrl+W or ⌘W (PREF-1.1). */

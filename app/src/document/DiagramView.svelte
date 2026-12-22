@@ -22,7 +22,7 @@
         /** A link in the diagram was clicked, with its address as written (VIEW-3). */
         onfollow: (href: string) => void;
         /** Right-clicking the diagram, for **Copy Source** (DIAG-4.3). */
-        oncontextmenu: () => void;
+        oncontextmenu: (event: MouseEvent) => void;
     } = $props();
 
     const MIN = 0.1;
@@ -173,6 +173,17 @@
         event.stopPropagation();
     }
 
+    /**
+     * Tab going past either end of the view comes back in at the other, so it never reaches the window behind it
+     * (APP-3.2).
+     */
+    function wrap(to: 'first' | 'last'): void {
+        const stops = [...(dialog?.querySelectorAll<HTMLElement>('button, a[href]') ?? [])];
+        const stop = to === 'first' ? stops[0] : stops.at(-1);
+        stop?.focus();
+        if (document.activeElement !== stop) dialog?.focus();
+    }
+
     /** A link is followed by the app, and never navigates the window (APP-5.5), unless the press was a drag. */
     function click(event: MouseEvent): void {
         const link = (event.target as Element | null)?.closest('a[href]');
@@ -191,10 +202,12 @@
 
     function contextmenu(event: MouseEvent): void {
         event.preventDefault();
-        oncontextmenu();
+        oncontextmenu(event);
     }
 </script>
 
+<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+<div class="end" tabindex="0" onfocus={() => wrap('last')}></div>
 <div
     class="expanded"
     role="dialog"
@@ -208,15 +221,17 @@
     oncontextmenu={contextmenu}
 >
     <div class="tools">
-        <button type="button" aria-label="Zoom out" title="Zoom out" onclick={() => zoomBy(1 / STEP)}>
+        <button tabindex="0" type="button" aria-label="Zoom out" title="Zoom out" onclick={() => zoomBy(1 / STEP)}>
             <Icon name="dash" />
         </button>
         <span class="zoom" aria-live="polite">{Math.round(scale * 100)}%</span>
-        <button type="button" aria-label="Zoom in" title="Zoom in" onclick={() => zoomBy(STEP)}>
+        <button tabindex="0" type="button" aria-label="Zoom in" title="Zoom in" onclick={() => zoomBy(STEP)}>
             <Icon name="plus" />
         </button>
-        <button type="button" class="text" onclick={fit}>Fit</button>
-        <button type="button" aria-label="Close" title="Close (Esc)" onclick={onclose}><Icon name="x" /></button>
+        <button tabindex="0" type="button" class="text" onclick={fit}>Fit</button>
+        <button tabindex="0" type="button" aria-label="Close" title="Close (Esc)" onclick={onclose}>
+            <Icon name="x" />
+        </button>
     </div>
     <!-- Dragging pans, as the arrow keys do on the dialog, so the stage itself needs no role. -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -243,8 +258,16 @@
         </div>
     </div>
 </div>
+<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+<div class="end" tabindex="0" onfocus={() => wrap('first')}></div>
 
 <style>
+    /* Drawn, if with no size, since what isn't can't take the focus. */
+    .end {
+        position: fixed;
+        outline: none;
+    }
+
     .expanded {
         position: fixed;
         inset: 0;

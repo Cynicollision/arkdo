@@ -34,6 +34,7 @@
 </script>
 
 <button
+    tabindex="0"
     type="button"
     class="menu-button"
     class:compact

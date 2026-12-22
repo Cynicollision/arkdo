@@ -22,14 +22,14 @@
     const icon = $derived(kind === 'info' ? 'info' : kind === 'warn' ? 'alert' : 'stop');
 </script>
 
-<div class="bar {kind}" role={kind === 'danger' ? 'alert' : 'status'}>
+<div data-part="bar" class="bar {kind}" role={kind === 'danger' ? 'alert' : 'status'}>
     <span class="icon"><Icon name={icon} /></span>
     <span class="message">{message}</span>
     {#each actions as action, index (action.label)}
-        <button type="button" class:primary={index === 0} onclick={action.run}>{action.label}</button>
+        <button tabindex="0" type="button" class:primary={index === 0} onclick={action.run}>{action.label}</button>
     {/each}
     {#if dismiss}
-        <button type="button" class="dismiss" aria-label="Dismiss" title="Dismiss" onclick={dismiss}>
+        <button tabindex="0" type="button" class="dismiss" aria-label="Dismiss" title="Dismiss" onclick={dismiss}>
             <Icon name="x" />
         </button>
     {/if}

@@ -14,6 +14,7 @@ How code in Arkdo is written. Formatting and most of the rest is checked by the 
 
 - Strict TypeScript (`tsconfig.base.json`), including `noUncheckedIndexedAccess`. No `any`, and no `!` where a check would do.
 - Svelte 5 with runes (`$state`, `$derived`, `$props`, `$effect`). No legacy `export let` or `$:`.
+- A button, checkbox, radio or list outside the document says its `tabindex`, `0` if Tab reaches it, since WebKit otherwise skips it (APP-3.2). A test fails for one without.
 - Imports name the file with its extension (`./lib/core.ts`), as Vite and TypeScript's bundler resolution expect.
 - **The front end reaches the core only through `app/src/lib/core.ts`**, one typed function per Tauri command. Every command added there gets an answer in the fake core, `app/src/fake/fake-core.ts`, in the same PR.
 - **Markdown is rendered only by `@arkdo/render`.** The package imports nothing from the DOM, Svelte or Tauri, so it runs in Node, a browser and a worker alike. Its type check includes no DOM types, so a stray `document` is a compile error.

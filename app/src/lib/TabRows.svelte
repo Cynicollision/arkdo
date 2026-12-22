@@ -2,7 +2,8 @@
     The tabs over the document: the pinned row, shown while a tab is pinned, and the row of the
     rest, shown while one isn't, which scrolls sideways, with ‹ and › at its ends while its tabs don't fit, and ends with ▾ (TAB-1, TAB-2). A
     tab is dragged within its row or to the other one with the pointer, since the window's file drop takes the
-    webview's own drag and drop on Windows.
+    webview's own drag and drop on Windows. A press on a tab leaves the keyboard where it was, so the arrow keys go on
+    scrolling the document it shows.
 -->
 <script lang="ts">
     import { MediaQuery } from 'svelte/reactivity';
@@ -31,8 +32,8 @@
         onclose: (tab: Tab) => void;
         /** A tab was dropped at `index` in the pinned row or the other (TAB-1.5, TAB-2.5). */
         onmove: (tab: Tab, pinned: boolean, index: number) => void;
-        /** A tab was right-clicked (TAB-3). */
-        onmenu: (tab: Tab) => void;
+        /** A tab was right-clicked, or its menu asked for from the keyboard (TAB-3). */
+        onmenu: (tab: Tab, event: MouseEvent) => void;
         /** ▾ was pressed, to list the unpinned row's tabs under it at `x` and `y` in the window (TAB-1.8). */
         onlist: (x: number, y: number) => void;
     } = $props();
@@ -126,7 +127,7 @@
 
     function contextmenu(event: MouseEvent, tab: Tab): void {
         event.preventDefault();
-        onmenu(tab);
+        onmenu(tab, event);
     }
 
     /**
@@ -272,6 +273,7 @@
         aria-selected={tab === active}
         tabindex={focusable(row, tab) ? 0 : -1}
         title={tooltip(tab)}
+        onmousedown={(event) => event.preventDefault()}
         onpointerdown={(event) => pointerdown(event, tab)}
         onpointermove={pointermove}
         onpointerup={pointerup}
@@ -299,7 +301,7 @@
     </div>
 {/snippet}
 
-<div class="tabs">
+<div class="tabs" data-part="tabs">
     <!--
         While a tab is dragged with none pinned, an empty pinned row floats under the tab row to drop it in. It floats,
         rather than taking its place above, so the tab row never moves under the pointer.
@@ -373,6 +375,7 @@
                 {/if}
             </div>
             <button
+                tabindex="0"
                 type="button"
                 class="icon-button list"
                 aria-label="All tabs"

@@ -18,6 +18,7 @@
     import type { Outline } from './outline.svelte.ts';
     import { capturePlace, restorePlace, type Place } from './place.ts';
     import { hasSelection } from './selection.ts';
+    import { markWide, unmarkWide } from './wide.ts';
 
     let {
         document: open,
@@ -64,7 +65,10 @@
          * The document was right-clicked, on a link (where it goes) or not, with text selected or not (VIEW-6.4), and
          * on a diagram (its source) or not (DIAG-4.3).
          */
-        oncontextmenu: (menu: { link: string | undefined; selection: boolean; diagram: string | undefined }) => void;
+        oncontextmenu: (
+            menu: { link: string | undefined; selection: boolean; diagram: string | undefined },
+            event: MouseEvent,
+        ) => void;
         onclose: () => void;
         /** A link to outside the document was followed (VIEW-3). */
         onfollow: (target: Target) => void;
@@ -136,13 +140,25 @@
             const place = returning ?? capturePlace(area, target);
             returning = undefined;
             returned = true;
+            unmarkWide(target);
             patchDocument(target, shown.html);
+            followLink(target);
+            markWide(target);
             if (place) restorePlace(area, target, place);
             // A document first shown is placed with the bars it has. A reload keeps the text where it was on screen,
             // whatever bar came or went with it, such as the web images bar or the end of a deleted file's.
             if (first) noteTop();
             else followTop();
         });
+    });
+
+    // Which blocks are too wide for the document changes as it's zoomed or resized, or a `<details>` in it opens.
+    $effect(() => {
+        if (!article) return;
+        const shown = article;
+        const observer = new ResizeObserver(() => markWide(shown));
+        observer.observe(shown);
+        return () => observer.disconnect();
     });
 
     // What's found follows the document shown, once it's patched in (SRCH-1.6). A file too large or empty has nothing
@@ -316,10 +332,32 @@
         if (event.button === 1) follow(link.getAttribute('href') ?? '');
     }
 
-    /** The pointer moved onto or off a link (APP-2.4). */
-    function pointerover(event: PointerEvent): void {
+    /** Where the link under the pointer goes, and the one the keyboard is on (APP-2.4). */
+    let pointed: string | undefined;
+    let focused: string | undefined;
+
+    function addressAt(event: Event): string | undefined {
         const link = (event.target as Element | null)?.closest('a[href]');
-        onhover(link ? linkAddress(link.getAttribute('href') ?? '', open.path) : undefined);
+        return link ? linkAddress(link.getAttribute('href') ?? '', open.path) : undefined;
+    }
+
+    /** The pointer moved onto or off a link. */
+    function pointTo(address: string | undefined): void {
+        pointed = address;
+        onhover(pointed ?? focused);
+    }
+
+    /** A reload can take away the link the keyboard is on, which says nothing, or change where it goes. */
+    function followLink(shown: HTMLElement): void {
+        if (focused === undefined) return;
+        const link = document.activeElement?.closest('a[href]');
+        focusOn(link && shown.contains(link) ? linkAddress(link.getAttribute('href') ?? '', open.path) : undefined);
+    }
+
+    /** The keyboard went to a link, or off one. A click gives it to the link too, which says nothing new. */
+    function focusOn(address: string | undefined): void {
+        focused = address;
+        onhover(focused ?? pointed);
     }
 
     /** A right-click anywhere in the document area, its margins included, opens the document's menu (VIEW-6.4). */
@@ -329,11 +367,14 @@
         if (!shown) return;
         const link = (event.target as Element | null)?.closest('a[href]');
         const diagram = (event.target as Element | null)?.closest('.arkdo-mermaid');
-        oncontextmenu({
-            link: link ? linkAddress(link.getAttribute('href') ?? '', open.path) : undefined,
-            selection: hasSelection(shown),
-            diagram: diagram ? sourceOf(diagram) : undefined,
-        });
+        oncontextmenu(
+            {
+                link: link ? linkAddress(link.getAttribute('href') ?? '', open.path) : undefined,
+                selection: hasSelection(shown),
+                diagram: diagram ? sourceOf(diagram) : undefined,
+            },
+            event,
+        );
     }
 
     /** A size in bytes as megabytes, to one decimal place. */
@@ -395,10 +436,11 @@
         {/if}
     </div>
 
-    <!-- It can take the keyboard, which its arrow keys scroll, from the outline (VIEW-8.4). -->
+    <!-- It has the keyboard while a document is read, so the arrow keys scroll it (APP-3.2). -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
         class="scroller"
+        data-part="document"
         tabindex="-1"
         bind:this={scroller}
         oncontextmenu={contextmenu}
@@ -420,8 +462,11 @@
                     bind:this={article}
                     onclick={click}
                     onauxclick={auxclick}
-                    onpointerover={pointerover}
-                    onpointerleave={() => onhover(undefined)}
+                    onpointerover={(event) => pointTo(addressAt(event))}
+                    onpointerleave={() => pointTo(undefined)}
+                    onfocusin={(event) =>
+                        focusOn((event.target as Element).matches(':focus-visible') ? addressAt(event) : undefined)}
+                    onfocusout={() => focusOn(undefined)}
                 ></article>
             {:else if open.shown?.kind === 'plain'}
                 <article class="arkdo-document" bind:this={article}>
@@ -443,7 +488,8 @@
             closeExpanded();
             follow(href);
         }}
-        oncontextmenu={() => oncontextmenu({ link: undefined, selection: false, diagram: expandedDrawing?.source })}
+        oncontextmenu={(event) =>
+            oncontextmenu({ link: undefined, selection: false, diagram: expandedDrawing?.source }, event)}
     />
 {/if}
 

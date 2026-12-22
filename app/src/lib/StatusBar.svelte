@@ -24,7 +24,7 @@
         zoom: number;
         /** Copies the path. Rejects if it couldn't. */
         oncopy: () => Promise<void>;
-        onpathmenu: () => void;
+        onpathmenu: (event: MouseEvent) => void;
         onresetzoom: () => void;
         /** Opens the app's menus, from the ☰ button the bar starts with. */
         onappmenu?: (x: number, y: number) => void;
@@ -49,34 +49,40 @@
 
     function contextmenu(event: MouseEvent): void {
         event.preventDefault();
-        onpathmenu();
+        onpathmenu(event);
     }
 
     onDestroy(() => clearTimeout(timer));
 </script>
 
-<footer class="status-bar" class:with-menu={onappmenu !== undefined}>
+<footer data-part="status" class="status-bar" class:with-menu={onappmenu !== undefined}>
     {#if onappmenu}
         <MenuButton onopen={onappmenu} above compact />
     {/if}
     {#if link !== undefined}
         <span class="link" role="status">{link}</span>
-    {:else if path !== undefined}
+    {/if}
+    {#if path !== undefined}
+        <!-- Under a link's address it's still there, so Tab goes from the document's last link to it. -->
         <button
+            tabindex="0"
             type="button"
             class="path"
+            class:covered={link !== undefined}
             title="Copy the path"
             onclick={() => void copy()}
             oncontextmenu={contextmenu}
         >
             {path}
         </button>
-        {#if copied}
+        {#if copied && link === undefined}
             <span class="copied" role="status">Copied</span>
         {/if}
     {/if}
     {#if zoom !== 100 && path !== undefined}
-        <button type="button" class="zoom" title="Reset the zoom to 100%" onclick={onresetzoom}>{zoom}%</button>
+        <button tabindex="0" type="button" class="zoom" title="Reset the zoom to 100%" onclick={onresetzoom}>
+            {zoom}%
+        </button>
     {/if}
 </footer>
 
@@ -116,6 +122,12 @@
     button:focus-visible {
         outline: 2px solid var(--focus);
         outline-offset: -2px;
+    }
+
+    .covered:not(:focus-visible) {
+        position: absolute;
+        opacity: 0;
+        pointer-events: none;
     }
 
     .path,

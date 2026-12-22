@@ -33,9 +33,9 @@ The row of open documents across the top, the separate row of pinned tabs above 
 
 | ID | Requirement | Status |
 |---|---|---|
-| TAB-3.1 | Right-clicking an unpinned tab shall offer **Close**, **Close Others**, **Close to the Right**, **Close All**, **Pin**, **Copy Path**, **Copy Relative Path** (when inside the folder) and **Reveal in File Explorer**. | Implemented |
+| TAB-3.1 | Right-clicking an unpinned tab shall offer **Close**, **Close Others**, **Close to the Right**, **Close All**, **Pin**, **Move Left**, **Move Right**, **Copy Path**, **Copy Relative Path** (when inside the folder) and **Reveal in File Explorer**. | Implemented |
 | TAB-3.2 | **Close Others**, **Close to the Right**, **Close All** and **Close Unpinned Tabs** shall close only unpinned tabs. The first three shall only be offered on unpinned tabs, and **Close Unpinned Tabs** only on pinned tabs, where it isn't clear whether **Close Others** or **Close All** would close the other pinned tabs too (owner, 2026-12-21). Each is greyed out when there's nothing for it to close. If the active tab closes, the tab right-clicked takes over, or for **Close All** the last pinned tab. | Implemented |
-| TAB-3.3 | Right-clicking a pinned tab shall offer **Close**, **Unpin**, **Close Unpinned Tabs**, **Copy Path**, **Copy Relative Path** (when inside the folder) and **Reveal in File Explorer**. | Implemented |
+| TAB-3.3 | Right-clicking a pinned tab shall offer **Close**, **Unpin**, **Close Unpinned Tabs**, **Move Left**, **Move Right**, **Copy Path**, **Copy Relative Path** (when inside the folder) and **Reveal in File Explorer**. | Implemented |
 
 ## TAB-4 Tabs work from the keyboard
 
@@ -45,6 +45,7 @@ The row of open documents across the top, the separate row of pinned tabs above 
 | TAB-4.2 | Ctrl+Tab and Ctrl+Shift+Tab (and Ctrl+PageDown and Ctrl+PageUp) shall move to the next and previous tab, through the pinned row first and then the unpinned row, wrapping around. | Implemented |
 | TAB-4.3 | Ctrl+Shift+T shall reopen the most recently closed tab at its scroll place, as many times as there are closed tabs, up to the last 20. | Implemented |
 | TAB-4.4 | A folder's tabs shall leave with it when it's closed or replaced (FILE-2.3, FILE-4.2): they go back with its session (HOME-3.4) rather than onto **Reopen Closed Tab**, and the closed tabs and the history's steps (TAB-5) inside the folder are dropped, so only opening the folder again brings them back (owner, 2026-12-06). | Implemented |
+| TAB-4.5 | Ctrl+Shift+PageUp and Ctrl+Shift+PageDown (⌘⇧ on the Mac) shall move the active tab a place left or right along its row, and **Move Left** and **Move Right** in a tab's menu that tab. They stop at the row's ends, where the menu's are greyed out (owner, 2026-12-21). | Implemented |
 
 ## TAB-5 The window keeps a history
 
@@ -56,7 +57,3 @@ Arkdo isn't a web browser: a tab keeps its document for as long as it's open, an
 | TAB-5.2 | Showing another tab, by any means, shall add it to the window's history, and so shall following a `#heading` link within the document. | Implemented |
 | TAB-5.3 | **Back** and **Forward** (Alt+← and Alt+→, the mouse's back and forward buttons, swiping the Mac's trackpad (APP-3.3), and the Go menu) shall step through the window's history, each step showing its tab at the scroll place it was left at. A step to a document whose tab has closed opens it again, pinned and where it was if **Reopen Closed Tab** still has it (TAB-4.3). | Implemented |
 | TAB-5.4 | The history shall last while the window is open, up to its last 100 steps. It isn't saved with the session. | Implemented |
-
-## Known gaps
-
-- **A tab is dragged with the pointer only.** From the keyboard, a tab is pinned or unpinned from its menu (Shift+F10), but not moved along its row.
