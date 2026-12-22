@@ -78,7 +78,7 @@ export class Search {
     asked = $state(0);
     /** The documents whose results are collapsed, by path (SRCH-2.4). */
     readonly collapsed = new SvelteSet<string>();
-    /** The result last opened, by its document and its place among `matches`, the document's when it was opened. */
+    /** The result last opened, by its document and its place among `matches`, the document's when it was last there. */
     #opened = $state.raw<{ path: string; index: number; matches: readonly SearchMatch[] }>();
     /** The result last opened, by its document and its place among the document's now, if it's still there (SRCH-2.7). */
     opened = $derived.by(() => {
@@ -246,6 +246,10 @@ export class Search {
             room = Math.max(0, room - matches.length);
         }
         this.#found = found;
+        // Each save is compared with the one before it.
+        const opened = this.opened;
+        const matches = opened && found.get(opened.path)?.matches;
+        if (matches) this.#opened = { ...opened, matches };
         return over;
     }
 

@@ -6,7 +6,7 @@
 import { flushSync, tick } from 'svelte';
 import { pathKey } from '../lib/tabs.ts';
 import { closedAround, openAround } from './details.ts';
-import { DocumentText, type Match } from './find-text.ts';
+import { DocumentText, SKIPPED, type Match } from './find-text.ts';
 import { hasSelection } from './selection.ts';
 
 /** The highlights' names in `app.css`'s `::highlight()` rules. */
@@ -257,11 +257,14 @@ export class Find {
         if (text === '' || text.length > LONGEST_SELECTION || text.includes('\n')) return undefined;
         const at = selection.getRangeAt(0).cloneRange();
         if (!article.contains(at.startContainer)) return undefined;
-        // Footnotes' marks aren't searched, so they're left out of what's searched for too.
+        // What isn't searched, such as a footnote's mark, is left out of what's searched for too.
+        const within = at.commonAncestorContainer;
+        const element = within instanceof Element ? within : within.parentElement;
+        if (element?.closest('[data-footnote-ref], [data-footnote-backref]')) return undefined;
         const contents = at.cloneContents();
-        const marks = contents.querySelectorAll('[data-footnote-ref]');
-        if (marks.length === 0) return { text, at };
-        for (const mark of marks) mark.remove();
+        const skipped = contents.querySelectorAll(SKIPPED);
+        if (skipped.length === 0) return { text, at };
+        for (const part of skipped) part.remove();
         const words = contents.textContent.replace(/\s+/g, ' ').trim();
         return words === '' ? undefined : { text: words, at };
     }

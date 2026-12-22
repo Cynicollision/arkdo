@@ -111,7 +111,7 @@ mod commands {
     use crate::watch::{FileWatcher, watch_file};
     use serde::Serialize;
     use std::collections::hash_map::Entry;
-    use std::collections::{HashMap, HashSet};
+    use std::collections::{HashMap, HashSet, VecDeque};
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex, MutexGuard};
@@ -970,13 +970,16 @@ mod commands {
     #[derive(Default)]
     pub struct Searches(pub Mutex<Running>);
 
+    /// How many ended searches are remembered. Far fewer can end while a stop is on its way.
+    const ENDED_KEPT: usize = 100;
+
     #[derive(Default)]
     pub struct Running {
         /// What stops each one, by the number the front end gave it. One stopped before it started is here too, since
         /// commands can run out of order.
         pub stops: HashMap<u64, Arc<AtomicBool>>,
-        /// The highest number of one that's over. The numbers go up, so one no higher that isn't running is over too.
-        over: u64,
+        /// The last ones that ended, oldest first, which a stop on its way as they did may still ask for.
+        over: VecDeque<u64>,
     }
 
     /// What a search found: documents with matches in them, and how many it has searched so far; or, as its last word,
@@ -1035,7 +1038,10 @@ mod commands {
         {
             let mut searches = search_lock(&app);
             searches.stops.remove(&id);
-            searches.over = searches.over.max(id);
+            searches.over.push_back(id);
+            if searches.over.len() > ENDED_KEPT {
+                searches.over.pop_front();
+            }
         }
         searched.map_err(|error| error.to_string())?
     }
@@ -1044,7 +1050,7 @@ mod commands {
     #[tauri::command]
     pub fn stop_search<R: Runtime>(app: AppHandle<R>, id: u64) {
         let mut searches = search_lock(&app);
-        if id > searches.over || searches.stops.contains_key(&id) {
+        if !searches.over.contains(&id) {
             searches.stops.entry(id).or_default().store(true, Ordering::Relaxed);
         }
     }

@@ -69,11 +69,23 @@ test('SRCH-2.7 the result last opened keeps its mark as others come and go', () 
     // One that reads the same is added above it, then one below.
     change(search, 2, [match(1, 'one '), match(3), match(6), match(10)]);
     expect(search.opened?.index).toBe(2);
-    change(search, 3, [match(1, 'one '), match(5), match(9), match(12)]);
-    expect(search.opened?.index).toBe(1);
+    change(search, 3, [match(1, 'one '), match(3), match(6), match(10), match(12)]);
+    expect(search.opened?.index).toBe(2);
     // Others changed on both sides of it.
     change(search, 4, [match(1, 'two '), match(5), match(9, 'new ')]);
     expect(search.opened?.index).toBe(1);
     change(search, 5, [match(1, 'one ')]);
+    expect(search.opened).toBeUndefined();
+});
+
+test('SRCH-2.7 the result last opened keeps its mark through one save after another', () => {
+    const search = searched([match(1, 'alpha '), match(2), match(3, 'gamma ')]);
+    search.mark(path, 1);
+    const above = [match(1), match(2, 'alpha '), match(3), match(4, 'gamma ')];
+    change(search, 2, above);
+    expect(search.opened?.index).toBe(2);
+    change(search, 3, [...above, match(5, 'zeta ')]);
+    expect(search.opened?.index).toBe(2);
+    change(search, 4, []);
     expect(search.opened).toBeUndefined();
 });

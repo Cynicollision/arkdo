@@ -28,12 +28,20 @@ struct Open {
     begun: bool,
 }
 
+impl Open {
+    fn has_to_end(&self) -> bool {
+        matches!(self.kind, Kind::List | Kind::Quoted(_))
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
     /// Without quotes or a mark of its own, so it can't hold a key.
     Plain,
-    /// In quotes, or a `|` or `>` block.
-    Text,
+    /// In this quote, which has to end.
+    Quoted(char),
+    /// A `|` or `>` block, all of it text.
+    Block,
     /// A `[…]` list, which has to end.
     List,
 }
@@ -68,29 +76,43 @@ pub fn rows(source: &str) -> Option<Vec<Row<'_>>> {
         if text.is_empty() || line.trim_end() == "---" {
             continue;
         }
-        if let Some(value) = open.as_mut().filter(|value| outer > value.indent) {
+        // A list can end at its key's own indent.
+        let ends_list = |value: &Open| value.kind == Kind::List && outer == value.indent && text.starts_with(']');
+        if let Some(value) = open.as_mut().filter(|value| outer > value.indent || ends_list(value)) {
             let row = rows.last_mut()?;
-            match value.kind {
+            let comment = text.starts_with('#');
+            let (shown, ends) = match value.kind {
                 Kind::List => {
-                    items(text, start + outer, row);
-                    if closes(text) {
-                        open = None;
+                    if !comment {
+                        items(text, start + outer, row);
+                        if closes(text) {
+                            open = None;
+                        }
                     }
+                    continue;
                 }
+                Kind::Plain if comment => ("", true),
                 Kind::Plain if key_length(text).is_some() => return None,
-                Kind::Plain | Kind::Text => {
-                    row.push(Part {
-                        text,
-                        offset: start + outer,
-                        goes_on: value.begun,
-                    });
-                    value.begun = true;
-                }
+                // A comment ends it.
+                Kind::Plain => (without_comment(text), without_comment(text) != text),
+                Kind::Quoted(quote) => up_to_quote(text, quote)?,
+                Kind::Block => (text, false),
+            };
+            if !shown.is_empty() {
+                row.push(Part {
+                    text: shown,
+                    offset: start + outer,
+                    goes_on: value.begun,
+                });
+                value.begun = true;
+            }
+            if ends {
+                open = None;
             }
             continue;
         }
-        // A list has to end before anything else starts.
-        if open.take().is_some_and(|value| value.kind == Kind::List) {
+        // What has an end has to reach it before anything else starts.
+        if open.take().is_some_and(|value| value.has_to_end()) {
             return None;
         }
         if text.starts_with('#') {
@@ -128,21 +150,20 @@ pub fn rows(source: &str) -> Option<Vec<Row<'_>>> {
             items(text, offset, &mut row);
             (!closes(text)).then_some(Kind::List)
         } else if text.starts_with(['|', '>']) {
-            Some(Kind::Text)
+            Some(Kind::Block)
         } else {
-            let quoted = is_quoted(text);
-            let shown = unquoted(if quoted { text } else { without_comment(text) })?;
-            if !quoted && (shown.starts_with(['`', '@', '%']) || key_length(shown).is_some()) {
-                return None;
-            }
-            if quoted {
+            let plain = without_comment(text);
+            if let Some(quote) = quote_of(text) {
+                let (shown, ends) = up_to_quote(&text[1..], quote)?;
                 row.push(cell(shown, offset + 1));
-                Some(Kind::Text)
-            } else if matches!(shown, "" | "~" | "null" | "Null" | "NULL") || shown.starts_with('#') {
+                (!ends).then_some(Kind::Quoted(quote))
+            } else if plain.starts_with(['`', '@', '%']) || key_length(plain).is_some() {
+                return None;
+            } else if matches!(plain, "" | "~" | "null" | "Null" | "NULL") || plain.starts_with('#') {
                 None
             } else {
-                row.push(cell(shown, offset));
-                Some(Kind::Plain)
+                row.push(cell(plain, offset));
+                (plain == text).then_some(Kind::Plain)
             }
         };
         open = kind.map(|kind| Open {
@@ -152,7 +173,7 @@ pub fn rows(source: &str) -> Option<Vec<Row<'_>>> {
         });
         rows.push(row);
     }
-    open.is_none_or(|value| value.kind != Kind::List).then_some(rows)
+    open.is_none_or(|value| !value.has_to_end()).then_some(rows)
 }
 
 fn cell(text: &str, offset: usize) -> Part<'_> {
@@ -180,20 +201,30 @@ fn key_length(text: &str) -> Option<usize> {
         .find(|at| *at >= from && text[at + 1..].chars().next().is_none_or(char::is_whitespace))
 }
 
-fn is_quoted(text: &str) -> bool {
-    text.starts_with(['"', '\''])
+fn quote_of(text: &str) -> Option<char> {
+    text.chars().next().filter(|first| matches!(first, '"' | '\''))
 }
 
-/// What's in a value's quotes, or all of one that has none. Nothing for quotes with something other than a comment
-/// after them, which isn't valid.
+fn is_quoted(text: &str) -> bool {
+    quote_of(text).is_some()
+}
+
+/// What's in a value's quotes, or all of one that has none. Nothing for quotes that don't end it.
 fn unquoted(text: &str) -> Option<&str> {
-    let Some(quote) = text.chars().next().filter(|_| is_quoted(text)) else {
+    let Some(quote) = quote_of(text) else {
         return Some(text);
     };
-    let inside = &text[1..];
+    up_to_quote(&text[1..], quote)
+        .filter(|(_, ends)| *ends)
+        .map(|(inside, _)| inside)
+}
+
+/// The text up to the quote that ends it, and whether that's on this line. Nothing if something other than a comment
+/// comes after it, which isn't valid.
+fn up_to_quote(text: &str, quote: char) -> Option<(&str, bool)> {
     // A quote is written in its own quotes as `\"` or `''`.
     let mut skip = false;
-    let mut characters = inside.char_indices().peekable();
+    let mut characters = text.char_indices().peekable();
     while let Some((at, character)) = characters.next() {
         if std::mem::take(&mut skip) {
             continue;
@@ -205,12 +236,11 @@ fn unquoted(text: &str) -> Option<&str> {
                 skip = true;
                 continue;
             }
-            let after = inside[at + 1..].trim_start();
-            return (after.is_empty() || after.starts_with('#')).then_some(&inside[..at]);
+            let after = text[at + 1..].trim_start();
+            return (after.is_empty() || after.starts_with('#')).then_some((&text[..at], true));
         }
     }
-    // It goes on in the next line.
-    Some(inside)
+    Some((text, false))
 }
 
 fn without_comment(text: &str) -> &str {
@@ -255,7 +285,7 @@ mod tests {
 
     #[test]
     fn srch_2_3_front_matter_is_read_as_its_table() {
-        let yaml = "title: \"A: title\" # comment\nurl: https://example.com/#a\n# comment\nempty: ~\nnone: # comment\ntags: [one, two]\nmore: [\n  three,\n  four ]\nlist:\n  - first\n  - name: second\ntext: >-\n  Over several\n  lines: of it\nplain: goes on\n  here\n'date': 2026-12-22\nflat:\n- an item";
+        let yaml = "title: \"A: title\" # comment\nurl: https://example.com/#a\n# comment\nempty: ~\nnone: # comment\ntags: [one, two]\nmore: [\n  three,\n  four ]\nlist:\n  - first\n  - name: second\ntext: >-\n  Over several\n  lines: of it\nplain: goes on\n  here\n'date': 2026-12-22\nflat:\n- an item\nclosed: [\n  # comment\n  five,\n]\nquoted: \"line one\n  line two\" # comment\nnoted: goes on\n  here # comment\nalso: noted\n  # comment\nlast: >\n  # text";
         let expected = [
             "title · A: title",
             "url · https://example.com/#a",
@@ -271,6 +301,11 @@ mod tests {
             "date · 2026-12-22",
             "flat",
             "an item",
+            "closed · five",
+            "quoted · line one line two",
+            "noted · goes on here",
+            "also · noted",
+            "last · # text",
         ];
         assert_eq!(read(yaml).expect("a table"), expected);
         assert_eq!(rows("---\n---\n"), Some(Vec::new()));
@@ -286,6 +321,9 @@ mod tests {
             "a: \"b\" c",
             "a: `b`",
             "a: b\n  c: d",
+            "a: \"b\nc: d",
+            "a: \"b\"\n  c",
+            "a: b # c\n  d",
             "a: [b",
             "a: [b\nc: d",
         ] {
