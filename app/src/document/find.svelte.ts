@@ -5,8 +5,8 @@
  */
 import { flushSync, tick } from 'svelte';
 import { pathKey } from '../lib/tabs.ts';
+import { closedAround, openAround } from './details.ts';
 import { DocumentText, type Match } from './find-text.ts';
-import { capturePlace, restorePlace } from './place.ts';
 import { hasSelection } from './selection.ts';
 
 /** The highlights' names in `app.css`'s `::highlight()` rules. */
@@ -236,12 +236,6 @@ export class Find {
         }
         if (!this.open) return;
         this.#search();
-        const match = same ? this.#currentRange() : undefined;
-        if (!match || !closedAround(match.startContainer).length) return;
-        // A reload closes a `<details>` the document doesn't open, the current match's included.
-        const place = capturePlace(shown.scroller, shown.article);
-        this.#openAround(match);
-        if (place) restorePlace(shown.scroller, shown.article, place);
     }
 
     /** The document isn't on screen any more. Another one shown meanwhile stays. */
@@ -430,16 +424,6 @@ function firstWhere<T>(items: readonly T[], passes: (item: T) => boolean): numbe
     return low;
 }
 
-/** The closed `<details>` that hide a node, outermost first. One whose own summary holds it doesn't. */
-export function closedAround(node: Node): HTMLDetailsElement[] {
-    const closed: HTMLDetailsElement[] = [];
-    for (let element = node.parentElement; element; element = element.parentElement) {
-        if (!(element instanceof HTMLDetailsElement) || element.open) continue;
-        if (!element.querySelector(':scope > summary')?.contains(node)) closed.unshift(element);
-    }
-    return closed;
-}
-
 /** Where a match is on screen, or where the closed `<details>` that hides it is. */
 function boxOf(match: StaticRange): DOMRect {
     const hidden = closedAround(match.startContainer)[0];
@@ -470,7 +454,7 @@ function scrollToLine({ scroller, article }: Shown, line: number): void {
         if (start <= line && start >= Number(block?.dataset.line ?? 0)) block = other;
     }
     if (!block) return;
-    for (const details of closedAround(block)) details.open = true;
+    openAround(block);
     const [area, box] = [scroller.getBoundingClientRect(), block.getBoundingClientRect()];
     if (box.top >= area.top && box.bottom <= area.bottom) return;
     scroller.scrollTop += box.top - area.top - area.height / 3;

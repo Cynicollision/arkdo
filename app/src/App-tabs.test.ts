@@ -2,6 +2,7 @@ import { clearMocks } from '@tauri-apps/api/mocks';
 import { afterEach, expect, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { cleanup, render } from 'vitest-browser-svelte';
+import './app.css';
 import App from './App.svelte';
 import {
     chooseFakeMenuItem,
@@ -11,6 +12,8 @@ import {
     fakeSettings,
     fakeTitle,
     installFakeCore,
+    setFakeDelay,
+    setFakeFile,
     swipeFakeTrackpad,
 } from './fake/fake-core.ts';
 import { isMac } from './lib/shortcuts.ts';
@@ -382,6 +385,47 @@ test('TAB-5.1 a link opens its document in a tab of its own, and Back returns to
     pressHistory('back');
     await expect.element(screen.getByRole('heading', { name: 'a' })).toBeVisible();
     expect(tabNames()).toEqual(['a.md *', 'b.md']);
+});
+
+test('TAB-1.3 TAB-5.3 a place in a <details> the reader opened, or in plain text, is returned to', async () => {
+    const more = `<details>\n<summary>More</summary>\n\n${long('x').slice(4)}\n\n</details>`;
+    installFakeCore({
+        files: { [a]: '# a', [b]: `Plain text.\n\n${'A line of it.\n\n'.repeat(80_000)}`, [c]: `# c\n\n${more}` },
+        startupPaths: [a, b, c],
+    });
+    const screen = await render(App);
+    screen.container.style.height = '500px';
+    await expect.element(screen.getByRole('heading', { name: 'c' })).toBeVisible();
+    document.querySelector('details')!.open = true;
+    documentArea().scrollTop = 600;
+    await screen.getByRole('tab', { name: 'b.md' }).click();
+    await expect.poll(() => document.querySelector('article pre')).not.toBeNull();
+    documentArea().scrollTop = 5000;
+    await screen.getByRole('tab', { name: 'c.md' }).click();
+    await expect.poll(() => document.querySelector('details')?.open).toBe(true);
+    await expect.poll(() => Math.abs(documentArea().scrollTop - 600)).toBeLessThan(2);
+    pressHistory('back');
+    await expect.poll(() => document.querySelector('article pre')).not.toBeNull();
+    await expect.poll(() => Math.abs(documentArea().scrollTop - 5000)).toBeLessThan(2);
+    pressHistory('forward');
+    await expect.poll(() => document.querySelector('details')?.open).toBe(true);
+    await expect.poll(() => Math.abs(documentArea().scrollTop - 600)).toBeLessThan(2);
+});
+
+test('VIEW-3.1 a link to a heading just added to a document open in another tab goes to it', async () => {
+    installFakeCore({ files: { [a]: '# a\n\n[To new](b.md#new)', [b]: long('b') }, startupPaths: [b, a] });
+    const screen = await render(App);
+    screen.container.style.height = '500px';
+    await screen.getByRole('tab', { name: 'b.md' }).click();
+    await expect.element(screen.getByRole('heading', { name: 'b' })).toBeVisible();
+    await screen.getByRole('tab', { name: 'a.md' }).click();
+    await setFakeFile(b, `${long('b')}\n\n## New\n\n${long('y').slice(4)}`);
+    setFakeDelay('read_document', 300);
+    await screen.getByRole('link', { name: 'To new' }).click();
+    const heading = screen.getByRole('heading', { name: 'New' });
+    await expect.element(heading).toBeInTheDocument();
+    const area = documentArea().getBoundingClientRect().top;
+    await expect.poll(() => Math.abs(heading.element().getBoundingClientRect().top - area)).toBeLessThan(2);
 });
 
 test('TAB-5.2 a #heading link adds to the history, so Back returns to where it was followed from', async () => {

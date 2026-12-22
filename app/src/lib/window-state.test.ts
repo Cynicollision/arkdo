@@ -85,6 +85,21 @@ test('VIEW-7.4 Render Anyway renders a file over the limit as a large one, and o
     expect(rendering.options[1]?.document).toBe(state.document);
 });
 
+test('VIEW-7.4 Render Anyway during a reload renders what the reload reads', async () => {
+    const large = 'Text. '.repeat(200_000);
+    installFakeCore({ files: { [path]: large } });
+    const state = new WindowState();
+    await state.openDocument(path);
+    await setFakeFile(path, `# Saved\n\n${large}`);
+    setFakeDelay('read_document', 200);
+    const reloading = state.changed({ path, exists: true });
+    await state.document?.showAnyway();
+    await reloading;
+    const shown = state.document?.shown;
+    expect(shown?.kind === 'rendered' && shown.html).toContain('Saved</h1>');
+    expect(rendering.options).toHaveLength(1);
+});
+
 test('FILE-6.3 a reload still finishing when the file is deleted doesn’t clear the banner', async () => {
     installFakeCore({ files: { [path]: '# Notes' } });
     const state = new WindowState();
@@ -178,6 +193,39 @@ test('VIEW-3.6 VIEW-4.2 a document’s images on disk show and its web images ar
     await state.openDocument(path);
     expect(images(state)).toEqual({ srcs: ['http://asset.localhost/C%3A%5Cdocs%5Ca.png'], held: 1 });
     expect(state.document?.asksAboutWebImages).toBe(true);
+});
+
+/** How many of the document's images on disk wait for the core. */
+function waiting(state: WindowState): number {
+    const shown = state.document?.shown;
+    return shown?.kind === 'rendered' ? shown.html.split('data-image="waiting"').length - 1 : 0;
+}
+
+test('APP-4.2 VIEW-3.6 a document shows before the core has looked at its images, which show once it has', async () => {
+    installFakeCore({ files: { [path]: withImages, 'C:\\docs\\a.png': '' } });
+    const state = new WindowState();
+    setFakeDelay('allow_images', 1500);
+    await state.openDocument(path);
+    expect([images(state).srcs, waiting(state)]).toEqual([[], 1]);
+    // Loading the web images meanwhile holds.
+    await state.document?.showWebImages();
+    expect([images(state).srcs, waiting(state)]).toEqual([['https://example.com/b.png'], 1]);
+    await expect
+        .poll(() => images(state).srcs)
+        .toEqual(['http://asset.localhost/C%3A%5Cdocs%5Ca.png', 'https://example.com/b.png']);
+    expect(waiting(state)).toBe(0);
+});
+
+test('APP-4.2 VIEW-5.3 a reload whose images are slow to look at keeps those it showed', async () => {
+    installFakeCore({ files: { [path]: withImages, 'C:\\docs\\a.png': '' } });
+    const state = new WindowState();
+    await state.openDocument(path);
+    setFakeDelay('allow_images', 1500);
+    await setFakeFile(path, `${withImages}\n\nSaved.`);
+    await state.changed({ path, exists: true });
+    const shown = state.document?.shown;
+    expect(shown?.kind === 'rendered' && shown.html).toContain('Saved.');
+    expect(images(state).srcs).toEqual(['http://asset.localhost/C%3A%5Cdocs%5Ca.png']);
 });
 
 test('VIEW-4.3 Load Images loads this document’s web images, reloads included', async () => {

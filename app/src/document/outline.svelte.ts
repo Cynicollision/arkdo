@@ -2,6 +2,7 @@
  * The outline of the document shown (VIEW-8): its headings, read from the page after each patch, and the one the
  * reader is under, followed as the document scrolls. The window keeps one as its tabs change, as it does the find bar.
  */
+import { isClosedIn } from './details.ts';
 import { landOn } from './landed.ts';
 import { readHeadings, type Heading } from './headings.ts';
 
@@ -81,6 +82,18 @@ export class Outline {
         this.#heldAt = this.#shown.scroller.scrollTop;
     }
 
+    /**
+     * For before the document is moved by anything but the reader, such as a reload that keeps their place. Returns what
+     * to call after, which keeps the heading gone to marked if it still was.
+     */
+    keep(): () => void {
+        const scroller = this.#shown?.scroller;
+        if (!scroller || !this.#held(scroller)) return () => undefined;
+        return () => {
+            if (this.#shown?.scroller === scroller) this.#heldAt = scroller.scrollTop;
+        };
+    }
+
     /** Gives the keyboard to the document (VIEW-8.4), at the heading gone to if it hasn't been scrolled since. */
     focusDocument(): void {
         if (!this.#shown) return;
@@ -96,8 +109,8 @@ export class Outline {
     }
 
     /**
-     * Marks the last heading at or above the document area's top. One that isn't drawn, in a closed `<details>`, has
-     * no place to judge by, so it's passed over.
+     * Marks the last heading at or above the document area's top. One out of sight in a closed `<details>` has no place
+     * to judge by, though it has a box, so it's passed over.
      */
     #mark(): void {
         if (!this.#shown) {
@@ -108,7 +121,7 @@ export class Outline {
         const top = scroller.getBoundingClientRect().top + AT_TOP;
         let under: number | undefined;
         for (const [at, element] of elements.entries()) {
-            if (element.getClientRects().length === 0) continue;
+            if (element.getClientRects().length === 0 || isClosedIn(element)) continue;
             if (element.getBoundingClientRect().top > top) break;
             under = at;
         }

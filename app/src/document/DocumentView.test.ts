@@ -143,6 +143,175 @@ test('VIEW-5.2 a document read from the very top stays at the top', async () => 
     expect(scroller.scrollTop).toBe(0);
 });
 
+test('VIEW-5.2 a block that reads like others keeps its own place, wherever lines are added', async () => {
+    const section = (name: string, from: number) => `## ${name}\n\n${paragraphs(from, from + 4)}\n\nExample:\n\nCode.`;
+    const markdown = ['One', 'Two', 'Three', 'Four'].map((name, at) => section(name, at * 10)).join('\n\n');
+    const { open, scroller } = await show(`${markdown}\n\n${paragraphs(90, 99)}`);
+    const examples = () => [...scroller.querySelectorAll('p')].filter((p) => p.textContent === 'Example:');
+    const fromTop = (p?: Element) => (p?.getBoundingClientRect().top ?? NaN) - scroller.getBoundingClientRect().top;
+    scroller.scrollTop += fromTop(examples()[1]) - 5;
+    // As many lines as a section has, so the first section's is where the second's was.
+    await reload(open, `${section('Added', 70)}\n\n${markdown}\n\n${paragraphs(90, 99)}`);
+    expect(examples()).toHaveLength(5);
+    expectNear(fromTop(examples()[2]), 5);
+});
+
+test('VIEW-5.2 when the paragraph read is deleted, a footnote defined beside it doesn’t take its place', async () => {
+    const markdown = (middle: string) =>
+        `${paragraphs(1, 10)} A note[^n].\n\n${middle}\n\n[^n]: The note.\n\n${paragraphs(12, 40)}`;
+    const { open, scroller } = await show(markdown(paragraphs(11, 11)));
+    scrollTo(scroller, 'Paragraph 11.', 0);
+    await reload(open, markdown(''));
+    expect(Math.abs(topOf(scroller, 'Paragraph 12.'))).toBeLessThan(200);
+});
+
+test('VIEW-5.2 a place in a footnote comes back to it, though the text that reads the same comes first', async () => {
+    const note = 'The same words. '.repeat(20).trim();
+    const text = `${note}\n\nA note[^n].\n\n[^n]: ${note}\n\n${paragraphs(1, 20)}`;
+    const { open, scroller } = await show(text);
+    const footnote = () => scroller.querySelector('.footnotes li p')!.getBoundingClientRect().top;
+    scroller.scrollTop = 100_000;
+    const before = footnote();
+    const place = capturePlace(scroller, scroller.querySelector('article') as HTMLElement);
+    scroller.scrollTop = 0;
+    open.goToPlace(place);
+    await tick();
+    expectNear(footnote(), before);
+});
+
+const folded = (inside: string, open = false) =>
+    `<details${open ? ' open' : ''}>\n<summary>More</summary>\n\n${inside}\n\n</details>`;
+
+test('VIEW-5.2 VIEW-5.3 a <details> the reader opened or closed stays so through a reload, with their place', async () => {
+    const markdown = `${paragraphs(1, 5)}\n\n${folded(paragraphs(20, 40))}\n\n${folded('Shown.', true)}`;
+    const { open, scroller } = await show(markdown);
+    const details = () => [...scroller.querySelectorAll('details')].map((each) => each.open);
+    const [first, second] = scroller.querySelectorAll('details');
+    if (!first || !second) throw new Error('no details');
+    first.open = true;
+    second.open = false;
+    scrollTo(scroller, 'Paragraph 30.', -10);
+    await reload(open, `# Added\n\n${markdown}`);
+    expect(details()).toEqual([true, false]);
+    expectNear(topOf(scroller, 'Paragraph 30.'), -10);
+    // An edit inside it, and one that moves it after another, keep it open too.
+    await reload(open, `${folded('New.')}\n\n${markdown.replace('Paragraph 25.', 'Edited.')}`);
+    expect(details()).toEqual([false, true, false]);
+    expectNear(topOf(scroller, 'Paragraph 30.'), -10);
+});
+
+test('VIEW-5.3 a <details> whose own open is changed in the document opens or closes', async () => {
+    const { open, scroller } = await show(folded('Text.'));
+    await reload(open, folded('Text.', true));
+    expect(scroller.querySelector('details')?.open).toBe(true);
+    await reload(open, folded('Text.'));
+    expect(scroller.querySelector('details')?.open).toBe(false);
+});
+
+test('TAB-1.3 a place in a <details> the reader opened opens it again', async () => {
+    const { open, scroller } = await show(`${paragraphs(1, 5)}\n\n${folded(paragraphs(20, 40))}`);
+    const details = scroller.querySelector('details');
+    if (!details) throw new Error('no details');
+    details.open = true;
+    scrollTo(scroller, 'Paragraph 30.', 10);
+    const place = capturePlace(scroller, scroller.querySelector('article') as HTMLElement);
+    details.open = false;
+    open.goToPlace(place);
+    await tick();
+    expect(details.open).toBe(true);
+    expectNear(topOf(scroller, 'Paragraph 30.'), 10);
+});
+
+test('VIEW-5.2 what’s in a closed <details> is never the place', async () => {
+    const { scroller } = await show(`${paragraphs(1, 10)}\n\n${folded(paragraphs(50, 80))}\n\n${paragraphs(11, 40)}`);
+    scrollTo(scroller, 'Paragraph 14.', -10);
+    const place = capturePlace(scroller, scroller.querySelector('article') as HTMLElement);
+    expect(place?.text).toMatch(/^Paragraph 14\./);
+});
+
+/** Lines of a plain-text document, every tenth of them the same. */
+const lines = (from: number, to: number) =>
+    Array.from({ length: to - from + 1 }, (_, i) =>
+        (from + i) % 10 === 0 ? 'Example:' : `Line ${from + i}. ${'Words. '.repeat(30)}`,
+    ).join('\n\n');
+
+async function showPlain(open: OpenDocument, text: string): Promise<void> {
+    open.shown = { kind: 'plain', text, reason: 'tooLarge' };
+    await tick();
+}
+
+/** Where a line of a plain-text document is, from the area's top. */
+function lineTop(scroller: HTMLElement, line: string, nth = 0): number {
+    const node = scroller.querySelector('pre')?.firstChild;
+    if (!(node instanceof Text)) throw new Error('no plain text');
+    let start = -1;
+    for (let at = 0; at <= nth; at++) start = node.data.indexOf(line, start + 1);
+    const range = document.createRange();
+    range.setStart(node, start);
+    range.setEnd(node, start + 1);
+    return range.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+}
+
+test('VIEW-5.2 VIEW-7.4 a document shown as plain text keeps its place through a reload', async () => {
+    const { open, scroller } = await show('Text.');
+    await showPlain(open, lines(1, 99));
+    scroller.scrollTop += lineTop(scroller, 'Line 41.') + 12;
+    const read = lineTop(scroller, 'Line 41.');
+    await showPlain(open, `${lines(200, 215)}\n\n${lines(1, 99)}`);
+    expectNear(lineTop(scroller, 'Line 41.'), read);
+    // A line that reads the same as others is still itself, with only what's above it changed.
+    scroller.scrollTop += lineTop(scroller, 'Example:', 5);
+    const before = lineTop(scroller, 'Example:', 5);
+    await showPlain(open, `${lines(300, 329)}\n\n${lines(200, 215)}\n\n${lines(1, 99)}`);
+    expectNear(lineTop(scroller, 'Example:', 8), before);
+    // Rendered, it stays about where it was.
+    scroller.scrollTop += lineTop(scroller, 'Line 71.');
+    await reload(open, `${lines(300, 329)}\n\n${lines(200, 215)}\n\n${lines(1, 99)}`);
+    expect(Math.abs(topOf(scroller, 'Line 71.'))).toBeLessThan(100);
+});
+
+test('TAB-1.3 TAB-5.3 a document shown as plain text returns to a place it was left at, or its top', async () => {
+    const { open, scroller } = await show('Text.');
+    await showPlain(open, lines(1, 99));
+    scroller.scrollTop += lineTop(scroller, 'Line 55.') - 7;
+    const place = capturePlace(scroller, scroller.querySelector('article') as HTMLElement);
+    open.goToPlace(undefined);
+    await tick();
+    expect(scroller.scrollTop).toBe(0);
+    open.goToPlace(place);
+    await tick();
+    expectNear(lineTop(scroller, 'Line 55.'), 7);
+});
+
+test('VIEW-5.2 a document that’s empty for a moment comes back at its place', async () => {
+    const { open, scroller } = await show(paragraphs(1, 30));
+    scrollTo(scroller, 'Paragraph 12.', -20);
+    open.shown = { kind: 'empty' };
+    await tick();
+    await reload(open, paragraphs(1, 30));
+    expectNear(topOf(scroller, 'Paragraph 12.'), -20);
+});
+
+test('VIEW-3.1 a link to a heading that isn’t there yet waits for the reload under way', async () => {
+    const { open, scroller } = await show(paragraphs(1, 30));
+    open.reading = true;
+    open.goToHeading('user-content-new');
+    await tick();
+    expect(scroller.scrollTop).toBe(0);
+    open.shown = {
+        kind: 'rendered',
+        ...(await renderMarkdown(`${paragraphs(1, 30)}\n\n## New\n\n${paragraphs(31, 60)}`)),
+    };
+    open.reading = false;
+    await tick();
+    const top = scroller.querySelector('h2')?.getBoundingClientRect().top ?? NaN;
+    expectNear(top, scroller.getBoundingClientRect().top);
+    // One that isn't there after it either is given up, so nothing scrolls later.
+    open.goToHeading('user-content-gone');
+    await tick();
+    expect(open.scrollTo).toBeUndefined();
+});
+
 test('VIEW-5.3 a reload leaves the blocks that didn’t change as they were', async () => {
     const { open, scroller } = await show(paragraphs(1, 5));
     const before = [...scroller.querySelectorAll('p')];
@@ -731,6 +900,27 @@ test('DIAG-3.1 editing one diagram of five redraws only that one', async () => {
     await expect.poll(() => diagrams(scroller)[2]?.querySelector('svg')?.textContent).toContain('Three, edited');
     const after = diagrams(scroller).map((diagram) => diagram.querySelector('svg'));
     expect(after.map((svg, index) => svg === before[index])).toEqual([true, true, false, true, true]);
+});
+
+test('DIAG-3.1 DIAG-4.2 a diagram added inside a list or a <details> leaves the others’ drawings with them', async () => {
+    const item = (label: string) => `- ${label}\n\n${flowchart(label).replace(/^/gm, '  ')}`;
+    const markdown = (...labels: string[]) =>
+        [...labels.map(item), folded(labels.map((label) => flowchart(`In ${label}`)).join('\n\n'), true)].join('\n\n');
+    const { open, scroller } = await show(markdown('One', 'Two'));
+    await drawn(scroller, 4);
+    const before = diagrams(scroller);
+    before[0]?.querySelector<HTMLElement>('.arkdo-expand')?.click();
+    await tick();
+    await reload(open, markdown('New', 'One', 'Two'));
+    const after = diagrams(scroller);
+    expect([after[1], after[2], after[4], after[5]]).toEqual(before);
+    // The new ones show their source until they're drawn, never another's drawing.
+    expect([after[0], after[3]].map((diagram) => diagram?.querySelector('svg'))).toEqual([null, null]);
+    expect(expandedView().textContent).toContain('One');
+    await drawn(scroller, 6);
+    expect(
+        after.map((diagram) => /(In )?(New|One|Two)/.exec(diagram.querySelector('svg')?.textContent ?? '')?.[0]),
+    ).toEqual(['New', 'One', 'Two', 'In New', 'In One', 'In Two']);
 });
 
 test('DIAG-3.2 a diagram growing above the reader’s place doesn’t move the text being read', async () => {

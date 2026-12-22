@@ -12,7 +12,7 @@ export interface Heading {
     key: string;
     /** Its text as it reads, without its styling. */
     name: string;
-    /** How many headings it's nested in, whatever their levels (`M04-design.md`, Indenting). */
+    /** How many headings it's nested in, whatever their levels. */
     depth: number;
 }
 

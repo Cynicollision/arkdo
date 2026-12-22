@@ -209,6 +209,28 @@ test('VIEW-8.3 a heading chosen near the end stays marked until the document is 
     await expect.poll(marked).toBe('Gamma');
 });
 
+test('VIEW-8.3 a heading chosen near the end stays marked through a reload that moves the document', async () => {
+    await start(long, { settings: { outline: true } });
+    await expect.poll(() => rows().length).toBe(6);
+    rows()
+        .find((row) => row.textContent.trim() === 'Omega')
+        ?.click();
+    await expect.poll(marked).toBe('Omega');
+    const at = scroller().scrollTop;
+    await setFakeFile(path, long.replace('## Alpha', `Added.\n\n${filler(3)}\n\n## Alpha`));
+    await expect.poll(() => scroller().scrollTop).toBeGreaterThan(at);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(marked()).toBe('Omega');
+});
+
+test('VIEW-8.3 a heading in a closed <details> is never the one marked, nor hides those below it', async () => {
+    const hidden = `<details><summary>More</summary>\n\n## Hidden\n\n${filler(20)}\n\n## Hidden too\n\n</details>`;
+    await start(['# Notes', filler(3), hidden, '## Below', filler(20)].join('\n\n'), { settings: { outline: true } });
+    await expect.poll(() => rows().length).toBe(4);
+    scroller().scrollTop += fromTop('Below') + 40;
+    await expect.poll(marked).toBe('Below');
+});
+
 test('VIEW-8.3 a reload updates the outline, and the keyboard stays on the same heading', async () => {
     await start(long, { settings: { outline: true } });
     await expect.poll(() => rows().length).toBe(6);
