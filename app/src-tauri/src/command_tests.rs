@@ -680,6 +680,31 @@ fn app_5_2_a_link_to_a_computer_nothing_was_opened_from_is_refused_unreached() {
     assert!(refused(revealed.expect_err("refused")));
     let images: Value = core.ok("allow_images", json!({ "paths": [image, linked.join("a.png")] }));
     assert_eq!(images, json!(["missing", "missing"]));
+    // What's stored is trusted at the next start, so it can't be stored either.
+    let noted = core.call::<()>("note_recent_files", json!({ "paths": [document] }));
+    assert!(refused(noted.expect_err("refused")));
+    let saved = json!({ "window": session(&folder, &[folder.join("b.md"), document.clone()]), "folder": null });
+    assert!(refused(core.call::<()>("save_session", saved).expect_err("refused")));
+    let saved = json!({ "window": session(&folder, &[]), "folder": session(&linked, &[]) });
+    assert!(refused(core.call::<()>("save_session", saved).expect_err("refused")));
+    let recents: Value = core.ok("get_recents", json!({}));
+    assert_eq!(recents["files"], json!([]));
+    assert!(core.recent_folders().is_empty());
+}
+
+#[test]
+fn app_5_2_what_the_session_file_holds_is_stored_again_without_following_it() {
+    let core = Core::new(Vec::new());
+    let folder = core.folder("docs", &["a.md"]);
+    let document = folder.join("a.md");
+    let saved = json!({ "window": session(&folder, std::slice::from_ref(&document)), "folder": null });
+    core.ok::<()>("save_session", saved.clone());
+    fs::remove_file(&document).expect("remove");
+    #[cfg(windows)]
+    std::os::windows::fs::symlink_file(on_another_computer("a.md"), &document).expect("link");
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(on_another_computer("a.md"), &document).expect("link");
+    core.ok::<()>("save_session", saved);
 }
 
 #[test]

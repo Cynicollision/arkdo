@@ -109,8 +109,8 @@ mod commands {
     use crate::small_window::{self, SmallWindow};
     use crate::watch::{FileWatcher, watch_file};
     use serde::Serialize;
-    use std::collections::HashMap;
     use std::collections::hash_map::Entry;
+    use std::collections::{HashMap, HashSet};
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex, MutexGuard};
@@ -324,9 +324,17 @@ mod commands {
         }
     }
 
-    /// Fails for a path that says it's on a computer the user opened nothing from, so it isn't stored (APP-5.2).
-    fn allowed<R: Runtime>(app: &AppHandle<R>, path: &Path) -> Result<(), String> {
-        if app.state::<Shares>().allows(path) {
+    /// Fails if any of the paths is one [`reachable`] refuses, so it isn't stored in the session file, whose paths are
+    /// trusted as opened by the user at the next start (APP-5.2). What the file already holds isn't looked at again,
+    /// so a disk that's slow to answer rarely holds up a save, which the window's closing waits for only briefly.
+    fn storable<'a, R: Runtime>(app: &AppHandle<R>, paths: impl IntoIterator<Item = &'a Path>) -> Result<(), String> {
+        let held: HashSet<PathBuf> = session_lock(app).paths().into_iter().collect();
+        let shares = app.state::<Shares>();
+        let mut following = shares.following();
+        if paths
+            .into_iter()
+            .all(|path| held.contains(path) || following.allows(path))
+        {
             Ok(())
         } else {
             Err(shares::REFUSED.into())
@@ -546,16 +554,12 @@ mod commands {
         window: Session,
         folder: Option<Session>,
     ) -> Result<(), String> {
-        // What's stored is trusted as opened by the user at the next start (`shares`), so only paths the core may
-        // reach now are stored.
-        let paths = [&window]
-            .into_iter()
-            .chain(folder.as_ref())
-            .flat_map(|session| session.folder.iter().chain(session.tabs.iter().map(|tab| &tab.path)));
-        for path in paths {
-            allowed(&app, path)?;
-        }
         tauri::async_runtime::spawn_blocking(move || {
+            let paths = [&window]
+                .into_iter()
+                .chain(folder.as_ref())
+                .flat_map(|session| session.folder.iter().chain(session.tabs.iter().map(|tab| &tab.path)));
+            storable(&app, paths.map(PathBuf::as_path))?;
             session_lock(&app)
                 .save(window, folder)
                 .map_err(|error| error.to_string())
@@ -644,12 +648,9 @@ mod commands {
     /// Documents opened from outside the app, **Open File…** or a drop go to the top of the recent files (HOME-2.1).
     #[tauri::command]
     pub async fn note_recent_files<R: Runtime>(app: AppHandle<R>, paths: Vec<PathBuf>) -> Result<(), String> {
-        // Like the session, the recents are trusted at the next start, so only paths the core may reach are noted.
-        for path in &paths {
-            allowed(&app, path)?;
-        }
         tauri::async_runtime::spawn_blocking(move || {
             let refs: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
+            storable(&app, refs.iter().copied())?;
             // The list changes in memory even when it can't be written, so Open Recent is made again unless nothing
             // changed: its items are found by their place in the list.
             let noted = session_lock(&app).note_files(&refs);

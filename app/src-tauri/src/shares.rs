@@ -139,6 +139,10 @@ fn led_astray(path: &Path, may: &dyn Fn(&str) -> bool, plain: &mut HashSet<PathB
     };
     let mut path = path.to_path_buf();
     for followed in 0..MOST_LINKS {
+        // The system would start from the working folder, or a drive's (`C:a.md`), which isn't read here.
+        if !path.is_absolute() {
+            return Some(Place::Device);
+        }
         if let Some(place) = astray(&path, followed > 0) {
             return Some(place);
         }
@@ -234,8 +238,8 @@ impl Shares {
         }
     }
 
-    /// Whether `path` is on this computer by its text, or on one the user opened something from. Before touching it,
-    /// ask [`Shares::following`].
+    /// Whether `path` is on this computer by its text, or on one the user opened something from.
+    #[cfg(test)]
     pub fn allows(&self, path: &Path) -> bool {
         match place(path) {
             Place::Local => true,
@@ -450,6 +454,22 @@ mod tests {
             "../docs/a.png",
         ] {
             assert!(following.allows(&docs.join(name)), "{name}");
+        }
+    }
+
+    #[test]
+    fn app_5_2_a_path_from_the_working_folder_is_refused() {
+        let dir = tempfile::tempdir().expect("dir");
+        let image = dir.path().join("a.png");
+        link(far("elsewhere", "a.png"), &image, false);
+        // Up past the root from the working folder, whatever that is, and down to the link.
+        let names = image.components().filter(|part| matches!(part, Component::Normal(_)));
+        let around: PathBuf = std::iter::repeat_n(Component::ParentDir, 64).chain(names).collect();
+        let shares = Shares::default();
+        assert!(!shares.following().allows(&around));
+        assert!(!shares.following().allows(Path::new("a.png")));
+        if cfg!(windows) {
+            assert!(!shares.following().allows(Path::new(r"C:..\a.png")));
         }
     }
 
