@@ -4,7 +4,12 @@ on: pull_request
 permissions:
     contents: read
 jobs:
-    look:
+    trial:
+        name: Trial (${{ matrix.break }})
+        strategy:
+            fail-fast: false
+            matrix:
+                break: [nothing, diagram, save, tree, rename, restart]
         runs-on: windows-latest
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -19,32 +24,38 @@ jobs:
               with:
                   shared-key: trial
             - run: npm ci
-            - run: npm run build
-            - name: Look at the webview
-              shell: pwsh
+            - name: Break it
+              shell: python
+              env:
+                  BREAK: ${{ matrix.break }}
               run: |
-                  whoami /groups | Select-String 'Mandatory'
-                  Get-ChildItem 'C:\Program Files (x86)\Microsoft\EdgeWebView\Application' | Select-Object Name
-                  function Look($what) {
-                      "===== $what"
-                      $p = Start-Process -FilePath target\release\arkdo.exe -ArgumentList (Resolve-Path README.md) -PassThru
-                      Start-Sleep 12
-                      "exited: $($p.HasExited)  title: $((Get-Process -Id $p.Id -ErrorAction SilentlyContinue).MainWindowTitle)"
-                      Get-CimInstance Win32_Process -Filter "name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -notmatch '--type=' } | ForEach-Object { $_.CommandLine }
-                      "processes: $((Get-Process msedgewebview2 -ErrorAction SilentlyContinue).Count)"
-                      try { (Invoke-WebRequest http://127.0.0.1:9333/json/list -TimeoutSec 5).Content } catch { "port: $_" }
-                      taskkill /PID $p.Id /T /F | Out-Null
-                      Start-Sleep 3
+                  import os
+                  edits = {
+                      'diagram': ('app/src-tauri/capabilities/diagrams.json', '"allow-diagram-drawn",', ''),
+                      'save': ('app/src-tauri/src/lib.rs', '"document-changed"', '"document-changes"'),
+                      'tree': ('app/src/lib/Sidebar.svelte', 'onopen(row.path);', ''),
+                      'rename': ('app/src-tauri/src/watch.rs', 'self.locks.extend(lock);', 'drop(lock);'),
+                      'restart': ('app/src/App.svelte', 'await windowState.restore(last.session);', ''),
                   }
-                  $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9333'
-                  Look 'variable alone'
-                  $env:WEBVIEW2_USER_DATA_FOLDER = "$env:RUNNER_TEMP\webview"
-                  Look 'variable and data folder'
-                  Remove-Item Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS
-                  foreach ($hive in 'HKCU', 'HKLM') {
-                      $key = "${hive}:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
-                      New-Item $key -Force | Out-Null
-                      New-ItemProperty $key -Name 'arkdo.exe' -Value '--remote-debugging-port=9333' -Force | Out-Null
-                      Look "registry $hive"
-                      Remove-Item $key -Recurse
-                  }
+                  if os.environ['BREAK'] in edits:
+                      file, old, new = edits[os.environ['BREAK']]
+                      text = open(file, encoding='utf-8', newline='').read()
+                      assert text.count(old) == 1, text.count(old)
+                      open(file, 'w', encoding='utf-8', newline='').write(text.replace(old, new))
+            - run: npm run build
+            - name: Test the built app
+              shell: bash
+              run: |
+                  if [ "${{ matrix.break }}" = nothing ]; then
+                      failed=0
+                      for run in $(seq 1 10); do echo "== Run $run"; npm run test:app || failed=$((failed+1)); done
+                      echo "== $failed of 10 runs failed"; exit $failed
+                  else
+                      npm run test:app
+                  fi
+            - if: failure()
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: trial-${{ matrix.break }}
+                  path: test-results/app/
+                  if-no-files-found: ignore
