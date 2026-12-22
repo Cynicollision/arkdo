@@ -729,10 +729,11 @@ export class WindowState {
     }
 
     /** Opens a document chosen in Quick Open, or switches to its tab. One that's gone says so, as a link to it does. */
-    async openListed(path: string): Promise<void> {
+    async openListed(path: string): Promise<boolean> {
         const tab = this.tabOf(path);
         if (tab) this.activate(tab);
         else await this.follow({ kind: 'local', path, heading: undefined });
+        return this.active !== undefined && this.active === this.tabOf(path);
     }
 
     /** The tab that has this file open, if one does (FILE-1.4). */

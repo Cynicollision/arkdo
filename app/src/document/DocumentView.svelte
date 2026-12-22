@@ -142,6 +142,7 @@
             returned = true;
             unmarkWide(target);
             patchDocument(target, shown.html);
+            followLink(target);
             markWide(target);
             if (place) restorePlace(area, target, place);
             // A document first shown is placed with the bars it has. A reload keeps the text where it was on screen,
@@ -344,6 +345,13 @@
     function pointTo(address: string | undefined): void {
         pointed = address;
         onhover(pointed ?? focused);
+    }
+
+    /** A reload can take away the link the keyboard is on, which says nothing, or change where it goes. */
+    function followLink(shown: HTMLElement): void {
+        if (focused === undefined) return;
+        const link = document.activeElement?.closest('a[href]');
+        focusOn(link && shown.contains(link) ? linkAddress(link.getAttribute('href') ?? '', open.path) : undefined);
     }
 
     /** The keyboard went to a link, or off one. A click gives it to the link too, which says nothing new. */

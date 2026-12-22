@@ -6,6 +6,7 @@ import './app.css';
 import App from './App.svelte';
 import {
     chooseFakeMenuItem,
+    deleteFakeFile,
     fakeContextMenus,
     fakeMenuPlaces,
     fakeStarted,
@@ -188,7 +189,7 @@ test('SRCH-3.3 a document opened from Quick Open gets the keyboard, also with on
     await expect.poll(() => focused() === scroller()).toBe(true);
 });
 
-test('SRCH-3.3 a file Quick Open can’t open leaves the keyboard where it was', async () => {
+test('SRCH-3.3 Esc in Quick Open leaves the keyboard where it was', async () => {
     await reading();
     await keys('{F6}');
     await expect.poll(part).toBe('tree');
@@ -306,4 +307,79 @@ test('APP-3.2 Tab past the window’s last control goes on at its first, and Shi
     press('Tab', { shiftKey: true });
     first.blur();
     await expect.poll(() => focused() === path).toBe(true);
+});
+
+test('SRCH-3.3 a file Quick Open can’t open gives the keyboard back to where it was', async () => {
+    // A document read lately is listed after its tab closes, and outside the folder nothing says it's gone.
+    const loose = 'C:\\loose.md';
+    const screen = await started({ files: { ...files, [loose]: '# loose' }, startupPaths: [repo, c, loose] });
+    await expect.poll(heading).toBe('loose');
+    pressCommand('w');
+    await expect.poll(heading).toBe('c');
+    await deleteFakeFile(loose);
+    await keys('{F6}');
+    await expect.poll(part).toBe('tree');
+    await chooseFakeMenuItem('quick-open');
+    await expect.poll(() => focused().getAttribute('role')).toBe('combobox');
+    await keys('loose{Enter}');
+    await expect.element(screen.getByText(/File not found/)).toBeVisible();
+    await expect.poll(part).toBe('tree');
+});
+
+test('SRCH-3.3 the first document opened from Quick Open gets the keyboard after the tree was used', async () => {
+    await started({ startupPaths: [repo] });
+    await expect.poll(() => document.querySelectorAll('aside .tree .row').length).toBe(3);
+    // On its first row, though there was none to have it when the folder opened.
+    await expect.poll(() => focused().textContent.trim()).toBe('a.md');
+    await keys('{ArrowDown}');
+    expect(focused().textContent.trim()).toBe('b.md');
+    await chooseFakeMenuItem('quick-open');
+    await expect.poll(() => focused().getAttribute('role')).toBe('combobox');
+    await keys('c.md{Enter}');
+    await expect.poll(heading).toBe('c');
+    await expect.poll(() => focused() === scroller()).toBe(true);
+});
+
+test('APP-3.2 a press whose release never comes doesn’t stop the keyboard being put back', async () => {
+    await reading();
+    const path = document.querySelector<HTMLElement>('.status-bar .path')!;
+    for (const button of [2, 0]) {
+        path.focus();
+        path.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button }));
+        if (button === 0) window.dispatchEvent(new FocusEvent('blur'));
+        path.blur();
+        await expect.poll(() => focused() !== document.body).toBe(true);
+    }
+});
+
+test('VIEW-8.5 the outline hidden by a narrow window gives the keyboard to the document, also after Tab', async () => {
+    const screen = await reading({ settings: { outline: true } });
+    press('Tab');
+    document.querySelector<HTMLElement>('.outline [role="treeitem"]')!.focus();
+    screen.container.style.width = '560px';
+    await expect.poll(() => document.querySelector('.outline')!.getClientRects().length).toBe(0);
+    window.dispatchEvent(new Event('resize'));
+    await expect.poll(part).toBe('document');
+});
+
+test('APP-2.4 the path is still a stop for Tab while a link’s address shows over it', async () => {
+    await reading();
+    document.querySelector<HTMLElement>('article a')!.focus();
+    await keys('{Shift>}{/Shift}');
+    const path = document.querySelector<HTMLElement>('.status-bar .path')!;
+    expect(path.tabIndex).toBe(0);
+    path.focus();
+    expect(focused()).toBe(path);
+    await expect.poll(() => document.querySelector('.status-bar .link')).toBeNull();
+});
+
+test('APP-2.4 a reload that takes away the link the keyboard is on clears its address', async () => {
+    await reading();
+    await keys('{F6}');
+    document.querySelector<HTMLElement>('article a')!.focus();
+    await expect.poll(() => document.querySelector('.status-bar .link')?.textContent).toBe(b);
+    await setFakeFile(c, '# c\n\nNo link now.');
+    await expect.poll(() => document.querySelector('article a')).toBeNull();
+    await expect.poll(() => document.querySelector('.status-bar .link')).toBeNull();
+    await expect.poll(part).toBe('document');
 });

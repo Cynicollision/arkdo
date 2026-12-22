@@ -61,18 +61,21 @@
     {/if}
     {#if link !== undefined}
         <span class="link" role="status">{link}</span>
-    {:else if path !== undefined}
+    {/if}
+    {#if path !== undefined}
+        <!-- Under a link's address it's still there, so Tab goes from the document's last link to it. -->
         <button
             tabindex="0"
             type="button"
             class="path"
+            class:covered={link !== undefined}
             title="Copy the path"
             onclick={() => void copy()}
             oncontextmenu={contextmenu}
         >
             {path}
         </button>
-        {#if copied}
+        {#if copied && link === undefined}
             <span class="copied" role="status">Copied</span>
         {/if}
     {/if}
@@ -119,6 +122,12 @@
     button:focus-visible {
         outline: 2px solid var(--focus);
         outline-offset: -2px;
+    }
+
+    .covered:not(:focus-visible) {
+        position: absolute;
+        opacity: 0;
+        pointer-events: none;
     }
 
     .path,

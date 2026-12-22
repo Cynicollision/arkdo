@@ -4,6 +4,8 @@
  * so it goes back to the part it was in, or else to the ones it was in before. **F6** goes from part to part.
  */
 
+import { mainPress } from './shortcuts.ts';
+
 export type Part = 'tree' | 'search' | 'tabs' | 'document' | 'outline' | 'find' | 'bar' | 'status';
 
 /** What F6 goes through, in the window's order. The tree or the search panel is there, not both. */
@@ -80,41 +82,53 @@ function note(element: Element | null): void {
 /** What has the keyboard only for want of a document, as the tree does while a session comes back, until it's used. */
 let standIn: Element | undefined;
 
-/** A document is being opened that's to have the keyboard, so it's kept for it. */
-let opening: Promise<unknown> | undefined;
+/** A document being opened that's to have the keyboard, which is kept for it, and the document shown before it. */
+let opening: { before: HTMLElement | undefined } | undefined;
 
-/** Gives the document being opened the keyboard, wherever it was, as when it's opened from Quick Open. */
-export function preferDocument(opened: Promise<unknown>): void {
-    const element = partElement('document');
-    been = been.filter(({ part }) => part !== 'document');
-    if (element) been.unshift({ part: 'document', element });
-    opening = opened;
-    const done = () => {
-        if (opening !== opened) return;
+/**
+ * Gives the document being opened the keyboard, wherever it was, as when it's opened from Quick Open. If `opened` says
+ * it couldn't be, the keyboard goes back to where it was.
+ */
+export function preferDocument(opened: Promise<boolean>): void {
+    const mine = (opening = { before: partElement('document') });
+    const done = (shown: boolean) => {
+        if (opening !== mine) return;
         opening = undefined;
-        settle();
+        if (!shown || !lost() || !focusPart('document')) settle();
     };
-    opened.then(done, done);
+    opened.then(done, () => done(false));
+}
+
+/** Gives the tree the keyboard until a document comes: its first stop, or its header's while no row is drawn yet. */
+function standBy(): void {
+    if (!focusPart('tree')) return;
+    standIn = document.activeElement ?? undefined;
+    been = been.filter(({ part }) => part !== 'tree');
 }
 
 /** Puts the keyboard back if it's nowhere: where it was, or else in the document, or in the tree with none. */
 function settle(): void {
-    if (standIn && document.activeElement === standIn && focusPart('document')) return;
+    if (standIn && document.activeElement === standIn) {
+        if (!focusPart('document')) standBy();
+        return;
+    }
     if (!lost()) return;
     const modal = document.querySelector<HTMLElement>(MODAL);
     if (modal) {
         if (!give(modal.querySelector('input'))) give(modal);
         return;
     }
-    // It's nowhere until the document comes.
-    if (opening && !partElement('document')) return;
+    if (opening) {
+        // It's nowhere until the document comes.
+        const shown = partElement('document');
+        if (shown && shown !== opening.before && give(shown)) opening = undefined;
+        return;
+    }
     for (const { part, element } of been) {
         // What had it in the document can be a link in another one by now, but then it isn't on the page.
         if (partElement(part) && (give(element) || focusPart(part))) return;
     }
-    if (focusPart('document') || !focusPart('tree')) return;
-    standIn = document.activeElement ?? undefined;
-    been = been.filter(({ part }) => part !== 'tree');
+    if (!focusPart('document')) standBy();
 }
 
 /**
@@ -148,10 +162,11 @@ export function keepFocus(): () => void {
         });
     };
     const focusin = (event: FocusEvent) => {
-        standIn = undefined;
+        standIn = tabbing = undefined;
         note(event.target as Element | null);
     };
     const keydown = (event: KeyboardEvent) => {
+        pressed = false;
         standIn = undefined;
         tabbing = event.key === 'Tab' && !event.ctrlKey && !event.metaKey ? (event.shiftKey ? -1 : 1) : undefined;
     };
@@ -159,9 +174,16 @@ export function keepFocus(): () => void {
     const focusout = (event: FocusEvent) => {
         if (!event.relatedTarget) later();
     };
-    const down = () => {
-        pressed = true;
+    const down = (event: PointerEvent) => {
+        // A right-click's menu takes the release.
+        pressed = mainPress(event);
         standIn = tabbing = undefined;
+    };
+    /** Let go of outside the window, say. */
+    const away = () => (pressed = false);
+    const narrowed = () => {
+        tabbing = undefined;
+        later();
     };
     const up = () => {
         pressed = false;
@@ -191,7 +213,8 @@ export function keepFocus(): () => void {
     window.addEventListener('pointerup', up, true);
     window.addEventListener('pointercancel', up, true);
     // A narrow window hides the outline (VIEW-8.5).
-    window.addEventListener('resize', later);
+    window.addEventListener('blur', away);
+    window.addEventListener('resize', narrowed);
     return () => {
         been = [];
         opening = standIn = undefined;
@@ -203,7 +226,8 @@ export function keepFocus(): () => void {
         window.removeEventListener('pointerdown', down, true);
         window.removeEventListener('pointerup', up, true);
         window.removeEventListener('pointercancel', up, true);
-        window.removeEventListener('resize', later);
+        window.removeEventListener('blur', away);
+        window.removeEventListener('resize', narrowed);
     };
 }
 
