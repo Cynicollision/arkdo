@@ -208,6 +208,52 @@ test('VIEW-5.3 a <details> whose own open is changed in the document opens or cl
     expect(scroller.querySelector('details')?.open).toBe(false);
 });
 
+test('VIEW-5.2 a <details> the document closes stays closed, though the reader’s place is in it', async () => {
+    const markdown = (open: boolean) =>
+        `${paragraphs(1, 10)}\n\n${folded(paragraphs(20, 40), open)}\n\n${paragraphs(41, 60)}`;
+    const { open, scroller } = await show(markdown(true));
+    scrollTo(scroller, 'Paragraph 30.', -10);
+    await reload(open, markdown(false));
+    const details = scroller.querySelector('details');
+    expect(details?.open).toBe(false);
+    // What's left of it on screen takes the place.
+    const top = (details?.getBoundingClientRect().top ?? NaN) - scroller.getBoundingClientRect().top;
+    expect(Math.abs(top)).toBeLessThan(30);
+});
+
+test('VIEW-5.2 deleting the block read opens no <details> that hides one like it', async () => {
+    const example = '\n\nExample:\n\n';
+    const markdown = (read: string) => `${folded(`Example:`)}\n\n${paragraphs(1, 10)}${read}${paragraphs(11, 40)}`;
+    const { open, scroller } = await show(markdown(example));
+    const read = [...scroller.querySelectorAll('p')].filter((p) => p.textContent === 'Example:')[1];
+    scroller.scrollTop += (read?.getBoundingClientRect().top ?? NaN) - scroller.getBoundingClientRect().top;
+    await reload(open, markdown('\n\n'));
+    expect(scroller.querySelector('details')?.open).toBe(false);
+    expect(Math.abs(topOf(scroller, 'Paragraph 11.'))).toBeLessThan(100);
+});
+
+test('VIEW-5.2 the block read keeps the place when it’s edited, though another reads as it did', async () => {
+    const markdown = (read: string) =>
+        `${paragraphs(1, 10)}\n\n${read}\n\n${paragraphs(11, 30)}\n\nExample:\n\n${paragraphs(31, 40)}`;
+    const { open, scroller } = await show(markdown('Example:'));
+    scrollTo(scroller, 'Example:', 5);
+    const before = topOf(scroller, 'Example:');
+    await reload(open, markdown('Worked example:'));
+    expectNear(topOf(scroller, 'Worked example:'), before);
+});
+
+test('VIEW-5.3 a block added at the top that reads like the first one leaves the first its own element', async () => {
+    const first = `${folded('Notes.')}\n\n## One\n\nText.`;
+    const { open, scroller } = await show(first);
+    const details = scroller.querySelector('details');
+    if (!details) throw new Error('no details');
+    details.open = true;
+    await reload(open, `${folded('Notes.')}\n\n## Zero\n\n${first}`);
+    const after = [...scroller.querySelectorAll('details')];
+    expect(after[1]).toBe(details);
+    expect(after.map((each) => each.open)).toEqual([false, true]);
+});
+
 test('TAB-1.3 a place in a <details> the reader opened opens it again', async () => {
     const { open, scroller } = await show(`${paragraphs(1, 5)}\n\n${folded(paragraphs(20, 40))}`);
     const details = scroller.querySelector('details');

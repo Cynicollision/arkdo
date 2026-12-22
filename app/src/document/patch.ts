@@ -127,7 +127,7 @@ function isElement(node: ChildNode): node is Element & ChildNode {
 /**
  * The new blocks that hold the same as an old one, each with it. Of several that read the same, such as an
  * **Example:** in each section, each keeps its own: those that are there once on both sides are matched first, then
- * those beside a matched one or at either end, and only then what's left, in order.
+ * those beside a matched one, then those at either end and beside them, and only then what's left, in order.
  */
 function pairSame(from: Element[], to: Element[]): Map<Element, Element> {
     const [was, now] = [from.map(contentOf), to.map(contentOf)];
@@ -155,8 +155,14 @@ function pairSame(from: Element[], to: Element[]): Map<Element, Element> {
         if (old === undefined || kept.has(at) || taken.has(old + by)) return;
         if (now[at] !== undefined && now[at] === was[old + by]) keep(at, old + by);
     };
-    for (let at = 0; at < to.length; at++) follow(at, at === 0 ? -1 : kept.get(at - 1), 1);
-    for (let at = to.length - 1; at >= 0; at--) follow(at, at === to.length - 1 ? from.length : kept.get(at + 1), -1);
+    const spread = (): void => {
+        for (let at = 1; at < to.length; at++) follow(at, kept.get(at - 1), 1);
+        for (let at = to.length - 2; at >= 0; at--) follow(at, kept.get(at + 1), -1);
+    };
+    spread();
+    follow(0, -1, 1);
+    follow(to.length - 1, from.length, -1);
+    spread();
     for (const { was: olds, now: news } of places.values()) {
         const left = olds.filter((old) => !taken.has(old));
         for (const at of news) {

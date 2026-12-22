@@ -14,7 +14,7 @@
  * A place is kept in the session (HOME-3.1), rewritten about every second while it changes, so it holds only the start
  * of its block's text: enough to tell blocks apart, with the line settling the rest.
  */
-import { isClosedIn, openAround } from './details.ts';
+import { closedAround, isClosedIn, openAround } from './details.ts';
 
 /** How much of a block's text a place keeps. */
 export const PLACE_TEXT = 200;
@@ -73,8 +73,8 @@ function isFootnote(block: HTMLElement): boolean {
 /** A place, with what in the page tells it exactly while the document stays there. */
 export interface HeldPlace {
     place: Place;
-    /** The block it's in. */
-    block?: HTMLElement | undefined;
+    /** The block it's in, and the article that's in. */
+    block?: { element: HTMLElement; article: HTMLElement };
     /** The plain text it's in. */
     text?: PlainText;
 }
@@ -93,7 +93,7 @@ export function holdPlace(scroller: HTMLElement, article: HTMLElement): HeldPlac
         return place && { place, text };
     }
     const block = blockAtTop(scroller, article);
-    return block && { place: placeOf(scroller, block), block };
+    return block && { place: placeOf(scroller, block), block: { element: block, article } };
 }
 
 function blockAtTop(scroller: HTMLElement, article: HTMLElement): HTMLElement | undefined {
@@ -128,7 +128,10 @@ function placeOf(scroller: HTMLElement, block: HTMLElement): Place {
     };
 }
 
-/** Scrolls `scroller` so the place's block is back where it was, opening every `<details>` around it. */
+/**
+ * Scrolls `scroller` so the place's block is back where it was. In a document shown anew, every `<details>` around it
+ * is opened again. In one that changed on screen they're as the reader left them, or as the document now says.
+ */
 export function restorePlace(scroller: HTMLElement, article: HTMLElement, held: Place | HeldPlace): void {
     const { place, block, text }: HeldPlace = 'place' in held ? held : { place: held };
     if (article.hasAttribute(PLAIN)) {
@@ -138,10 +141,8 @@ export function restorePlace(scroller: HTMLElement, article: HTMLElement, held: 
         if (box) scrollBack(scroller, place, box);
         return;
     }
-    const found = findBlock(article, place, block);
-    if (!found) return;
-    openAround(found);
-    scrollBack(scroller, place, found.getBoundingClientRect());
+    const found = block?.article === article ? findChanged(article, place, block.element) : findShown(article, place);
+    if (found) scrollBack(scroller, place, found.getBoundingClientRect());
 }
 
 function scrollBack(scroller: HTMLElement, place: Place, box: { top: number; height: number }): void {
@@ -150,19 +151,38 @@ function scrollBack(scroller: HTMLElement, place: Place, box: { top: number; hei
     scroller.scrollTop += box.top - scroller.getBoundingClientRect().top - offset;
 }
 
-function findBlock(article: HTMLElement, place: Place, held: HTMLElement | undefined): HTMLElement | undefined {
+/** The block of a place in a document shown anew, brought into sight if it's in a closed `<details>`. */
+function findShown(article: HTMLElement, place: Place): HTMLElement | undefined {
+    const all = blocks(article);
+    const same = nearest(readingAs(all, place), place.line, place.footnote === true);
+    if (same) openAround(same);
+    return same ?? nearestAny(inSight(all), place);
+}
+
+/**
+ * The block of a place in a document that changed on screen. The patch keeps its element, also when it was edited or
+ * is a diagram drawn again, so another that reads as it did is looked for only once it's gone. If a `<details>` around
+ * it was closed by the document, that takes its place.
+ */
+function findChanged(article: HTMLElement, place: Place, element: HTMLElement): HTMLElement | undefined {
+    if (article.contains(element)) return closedAround(element)[0] ?? element;
+    const seen = inSight(blocks(article));
+    return nearest(readingAs(seen, place), place.line, place.footnote === true) ?? nearestAny(seen, place);
+}
+
+function readingAs(candidates: HTMLElement[], place: Place): HTMLElement[] {
     // A place saved before its text was cut short still matches by its start.
     const text = clip(place.text);
-    const kept = held && article.contains(held) ? held : undefined;
-    if (kept && placeText(kept) === text) return kept;
-    const all = blocks(article);
-    const footnote = place.footnote === true;
-    const same = all.filter((block) => block.tagName === place.tag && placeText(block) === text);
-    // A block that was edited, or a diagram that was redrawn, keeps its element with other text.
-    const found = nearest(same, place.line, footnote) ?? kept;
-    if (found) return found;
-    const seen = all.filter((block) => !isClosedIn(block));
-    return nearest(seen, place.line, footnote) ?? nearest(seen, place.line, !footnote);
+    return candidates.filter((block) => block.tagName === place.tag && placeText(block) === text);
+}
+
+function inSight(candidates: HTMLElement[]): HTMLElement[] {
+    return candidates.filter((block) => !isClosedIn(block));
+}
+
+/** The block nearest a place's line, whatever it reads: a footnote only for a place in one, if there's any other. */
+function nearestAny(candidates: HTMLElement[], { line, footnote = false }: { line: number; footnote?: boolean }) {
+    return nearest(candidates, line, footnote) ?? nearest(candidates, line, !footnote);
 }
 
 /** The block whose line is nearest, the later (deeper) one on a tie, among the footnotes or outside them. */
