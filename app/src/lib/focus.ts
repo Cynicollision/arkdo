@@ -1,0 +1,220 @@
+/**
+ * Where the keyboard is in the window (APP-3.2). The window's parts are marked with `data-part`. When what had the
+ * keyboard goes away, a tab or a bar closed say, the webview leaves it nowhere, where no arrow key scrolls the document,
+ * so it goes back to the part it was in, or else to the ones it was in before. **F6** goes from part to part.
+ */
+
+export type Part = 'tree' | 'search' | 'tabs' | 'document' | 'outline' | 'find' | 'bar' | 'status';
+
+/** What F6 goes through, in the window's order. The tree or the search panel is there, not both. */
+const STOPS: readonly Part[] = ['tree', 'search', 'tabs', 'document', 'outline'];
+
+/** What takes the keyboard in a part, the first of these that's there. A part without any only gets back what had it. */
+const ENTRIES: Partial<Record<Part, readonly string[]>> = {
+    tree: ['[role="treeitem"][tabindex="0"]', '.message button', 'button'],
+    search: ['input[type="text"]'],
+    tabs: ['[role="tab"][aria-selected="true"]'],
+    outline: ['[role="treeitem"][tabindex="0"]', '.message'],
+    find: ['input'],
+};
+
+/** What fills the window, or is over it, and keeps the keyboard: an expanded diagram, or Quick Open. */
+const MODAL = '[aria-modal="true"]';
+
+function visible(element: Element): boolean {
+    return element.isConnected && element.getClientRects().length > 0;
+}
+
+function partElement(part: Part): HTMLElement | undefined {
+    return [...document.querySelectorAll<HTMLElement>(`[data-part="${part}"]`)].find(visible);
+}
+
+/** The part an element is in, if it's in one. */
+export function partOf(element: Element | null): Part | undefined {
+    return element?.closest<HTMLElement>('[data-part]')?.dataset.part as Part | undefined;
+}
+
+/** Gives an element the keyboard, without scrolling to it. Returns whether it took it. */
+function give(element: HTMLElement | null | undefined): boolean {
+    if (!element || !visible(element)) return false;
+    element.focus({ preventScroll: true });
+    return document.activeElement === element;
+}
+
+/** Gives the keyboard to a part of the window, if it shows. */
+export function focusPart(part: Part): boolean {
+    const element = partElement(part);
+    if (!element) return false;
+    if (part === 'document') return give(element);
+    return (ENTRIES[part] ?? []).some((entry) => give(element.querySelector<HTMLElement>(entry)));
+}
+
+/** **F6** and **Shift+F6**: the next part of the window, or the one before, wrapping around. */
+export function stepPart(by: 1 | -1): void {
+    if (document.querySelector(MODAL)) return;
+    const stops = STOPS.filter((part) => partElement(part));
+    const part = partOf(document.activeElement);
+    // The bars, the find bar and the status bar go with the document.
+    const at = stops.indexOf(part && STOPS.includes(part) ? part : 'document');
+    for (let step = 1; step <= stops.length; step++) {
+        const next = stops[(Math.max(at, 0) + by * step + stops.length * step) % stops.length];
+        if (next && focusPart(next)) return;
+    }
+}
+
+/** Whether nothing has the keyboard, or what has it can't be seen or used any more. */
+function lost(): boolean {
+    const element = document.activeElement;
+    return !element || element === document.body || element.matches(':disabled') || !visible(element);
+}
+
+/** Where the keyboard was, the latest first, once for each part, with what had it there. */
+let been: { part: Part; element: HTMLElement }[] = [];
+
+function note(element: Element | null): void {
+    const part = partOf(element);
+    if (!part || !(element instanceof HTMLElement || element instanceof SVGElement)) return;
+    been = [{ part, element: element as HTMLElement }, ...been.filter((other) => other.part !== part)];
+}
+
+/** What has the keyboard only for want of a document, as the tree does while a session comes back, until it's used. */
+let standIn: Element | undefined;
+
+/** A document is being opened that's to have the keyboard, so it's kept for it. */
+let opening: Promise<unknown> | undefined;
+
+/** Gives the document being opened the keyboard, wherever it was, as when it's opened from Quick Open. */
+export function preferDocument(opened: Promise<unknown>): void {
+    const element = partElement('document');
+    been = been.filter(({ part }) => part !== 'document');
+    if (element) been.unshift({ part: 'document', element });
+    opening = opened;
+    const done = () => {
+        if (opening !== opened) return;
+        opening = undefined;
+        settle();
+    };
+    opened.then(done, done);
+}
+
+/** Puts the keyboard back if it's nowhere: where it was, or else in the document, or in the tree with none. */
+function settle(): void {
+    if (standIn && document.activeElement === standIn && focusPart('document')) return;
+    if (!lost()) return;
+    const modal = document.querySelector<HTMLElement>(MODAL);
+    if (modal) {
+        if (!give(modal.querySelector('input'))) give(modal);
+        return;
+    }
+    // It's nowhere until the document comes.
+    if (opening && !partElement('document')) return;
+    for (const { part, element } of been) {
+        // What had it in the document can be a link in another one by now, but then it isn't on the page.
+        if (partElement(part) && (give(element) || focusPart(part))) return;
+    }
+    if (focusPart('document') || !focusPart('tree')) return;
+    standIn = document.activeElement ?? undefined;
+    been = been.filter(({ part }) => part !== 'tree');
+}
+
+/**
+ * Tab went past the window's last stop, or Shift+Tab past its first, which leaves the keyboard nowhere: it goes on at
+ * the other end. Put back where it was, it could never get past.
+ */
+function wrap(by: 1 | -1): void {
+    if (!lost()) return;
+    if (!document.querySelector(MODAL)) {
+        const stops = [...document.querySelectorAll<HTMLElement>('[tabindex="0"]:not(:disabled)')].filter(visible);
+        const stop = by > 0 ? stops[0] : stops.at(-1);
+        stop?.focus();
+        if (stop && document.activeElement === stop) return;
+    }
+    settle();
+}
+
+/** Follows the keyboard through the window, and puts it back when it's lost. Returns a stop. */
+export function keepFocus(): () => void {
+    let pressed = false;
+    /** Which way Tab is going, while it's what was pressed last. */
+    let tabbing: 1 | -1 | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const later = () => {
+        clearTimeout(timer);
+        const by = tabbing;
+        timer = setTimeout(() => {
+            if (pressed) return;
+            if (by) wrap(by);
+            else settle();
+        });
+    };
+    const focusin = (event: FocusEvent) => {
+        standIn = undefined;
+        note(event.target as Element | null);
+    };
+    const keydown = (event: KeyboardEvent) => {
+        standIn = undefined;
+        tabbing = event.key === 'Tab' && !event.ctrlKey && !event.metaKey ? (event.shiftKey ? -1 : 1) : undefined;
+    };
+    // A press beside every control leaves it nowhere. It's put back once the button is let go, so selecting text goes on.
+    const focusout = (event: FocusEvent) => {
+        if (!event.relatedTarget) later();
+    };
+    const down = () => {
+        pressed = true;
+        standIn = tabbing = undefined;
+    };
+    const up = () => {
+        pressed = false;
+        later();
+    };
+    const observer = new MutationObserver((records) => {
+        const element = document.activeElement;
+        // Asking whether it can be seen lays the page out, so only what can hide it or turn it off does.
+        if (
+            !element ||
+            element === document.body ||
+            element === standIn ||
+            records.some(({ type }) => type === 'attributes')
+        )
+            settle();
+    });
+    observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['hidden', 'disabled'],
+    });
+    document.addEventListener('focusin', focusin);
+    document.addEventListener('focusout', focusout);
+    window.addEventListener('keydown', keydown, true);
+    window.addEventListener('pointerdown', down, true);
+    window.addEventListener('pointerup', up, true);
+    window.addEventListener('pointercancel', up, true);
+    // A narrow window hides the outline (VIEW-8.5).
+    window.addEventListener('resize', later);
+    return () => {
+        been = [];
+        opening = standIn = undefined;
+        clearTimeout(timer);
+        observer.disconnect();
+        document.removeEventListener('focusin', focusin);
+        document.removeEventListener('focusout', focusout);
+        window.removeEventListener('keydown', keydown, true);
+        window.removeEventListener('pointerdown', down, true);
+        window.removeEventListener('pointerup', up, true);
+        window.removeEventListener('pointercancel', up, true);
+        window.removeEventListener('resize', later);
+    };
+}
+
+/**
+ * Asks for the menu of what has the keyboard, as **Shift+F10** and the menu key do on Windows by themselves: on the
+ * Mac, for ⌃Return.
+ */
+export function askForMenu(): void {
+    const element = document.activeElement;
+    if (!element || element === document.body) return;
+    const { left, right, top, bottom } = element.getBoundingClientRect();
+    const place = { clientX: Math.min(left + 12, right), clientY: Math.min(Math.max(top, 0) + 28, bottom) };
+    element.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, ...place }));
+}

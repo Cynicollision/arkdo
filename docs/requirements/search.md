@@ -44,7 +44,7 @@ Finding text in the document being read, searching every document in the folder,
 
 ## Notes
 
-- **The results' keys** are the tree's (TREE-2.4): ↓ goes from the box to the results, and ← and → collapse and expand a document's. Opening one leaves the focus in the results. Enter in the box searches at once.
+- **The results' keys** are the tree's (TREE-2.4): ↓ goes from the box to the results, and ← and → collapse and expand a document's. Opening one leaves the focus in the results. Esc, anywhere in the panel, closes it. Enter in the box searches at once.
 - **Quick Open's match** (SRCH-3.1) ignores case. Letters have to come in order, though not side by side, and words can match in any order (`guide docs` finds `docs/guide.md`). Letters in the name, at the start of a word and in a run count for more. The best 100 are listed.
 - **Quick Open's recent documents** (SRCH-3.2) start again with the window, as its history does (TAB-5.4), so after a restart the tabs brought back come first. A folder's documents leave them with the folder (TAB-4.4). A document that's gone says **File not found** when it's chosen.
 - **What isn't searched:** a file over 10 MB, which Arkdo doesn't open either (VIEW-7.6), comments in a document's HTML, and scripts and styles in it, which aren't shown.

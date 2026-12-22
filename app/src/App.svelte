@@ -9,6 +9,7 @@
     import { dropMessage, type DropMessage } from './lib/drop.ts';
     import DropOverlay from './lib/DropOverlay.svelte';
     import FindBar from './lib/FindBar.svelte';
+    import { askForMenu, focusPart, keepFocus, partOf, preferDocument, stepPart } from './lib/focus.ts';
     import Home from './lib/Home.svelte';
     import OutlinePanel from './lib/Outline.svelte';
     import {
@@ -17,6 +18,7 @@
         getRecents,
         getSession,
         inspectPaths,
+        menuPlace,
         onDocumentChanged,
         onDrag,
         onFolderChanged,
@@ -47,6 +49,7 @@
     } from './lib/core.ts';
     import { appMenuAnchor, shownMenuButton } from './lib/MenuButton.svelte';
     import {
+        asksForMenu,
         commandHeld,
         followControl,
         isMac,
@@ -202,6 +205,19 @@
             case 'previous-tab':
                 windowState.cycle(-1);
                 return;
+            case 'move-tab-left':
+                windowState.moveBy(-1);
+                return;
+            case 'move-tab-right':
+                windowState.moveBy(1);
+                return;
+            case 'next-part':
+            case 'previous-part': {
+                const by = action === 'next-part' ? 1 : -1;
+                // Quick Open goes first, if it shows.
+                void tick().then(() => stepPart(by));
+                return;
+            }
             case 'reopen-tab':
                 void windowState.reopenClosed();
                 return;
@@ -258,7 +274,7 @@
                 return;
             }
             case 'show-sidebar':
-                toggleSidebar();
+                void toggleSidebar();
                 return;
             case 'show-outline':
                 void toggleOutline();
@@ -325,11 +341,18 @@
         void windowState.openDocument(path);
     }
 
-    /** **Show Sidebar**. The search panel goes with the sidebar, also when it only showed for the search (SRCH-2.1). */
-    function toggleSidebar(): void {
+    /**
+     * **Show Sidebar**. The search panel goes with the sidebar, also when it only showed for the search (SRCH-2.1).
+     * Showing it gives the tree the keyboard (TREE-2.8).
+     */
+    async function toggleSidebar(): Promise<void> {
         const searching = search.open;
         search.open = false;
-        if (!searching || windowState.settings.sidebar) void windowState.toggleSidebar();
+        if (searching && !windowState.settings.sidebar) return;
+        const toggled = windowState.toggleSidebar();
+        await tick();
+        if (treeShown && !covered()) focusPart('tree');
+        await toggled;
     }
 
     /**
@@ -372,6 +395,12 @@
                 return;
             case 'tab-unpin':
                 windowState.unpin(tab);
+                return;
+            case 'tab-move-left':
+                windowState.moveBy(-1, tab);
+                return;
+            case 'tab-move-right':
+                windowState.moveBy(1, tab);
                 return;
             case 'tab-copy-path':
                 void copyText(tab.document.path).catch(() => undefined);
@@ -430,17 +459,23 @@
     }
 
     /** A tab's menu (TAB-3), with what Close Others, Close to the Right and Close Unpinned Tabs would close. */
-    function tabMenu(tab: Tab): void {
+    function tabMenu(tab: Tab, event: MouseEvent): void {
         windowState.menuTab = tab;
         const unpinned = windowState.unpinnedTabs;
-        void showContextMenu({
-            kind: 'tab',
-            pinned: tab.pinned,
-            others: !tab.pinned && unpinned.some((other) => other !== tab),
-            right: !tab.pinned && unpinned.indexOf(tab) < unpinned.length - 1,
-            unpinned: tab.pinned && unpinned.length > 0,
-            relative: windowState.relativePath(tab.document.path) !== undefined,
-        }).catch(() => undefined);
+        const row = windowState.rowOf(tab);
+        void showContextMenu(
+            {
+                kind: 'tab',
+                pinned: tab.pinned,
+                others: !tab.pinned && unpinned.some((other) => other !== tab),
+                right: !tab.pinned && unpinned.indexOf(tab) < unpinned.length - 1,
+                unpinned: tab.pinned && unpinned.length > 0,
+                moveLeft: row.indexOf(tab) > 0,
+                moveRight: row.indexOf(tab) < row.length - 1,
+                relative: windowState.relativePath(tab.document.path) !== undefined,
+            },
+            menuPlace(event),
+        ).catch(() => undefined);
     }
 
     /** The ▾ list of the unpinned row's tabs, named as their tabs are (TAB-1.8, TAB-1.2, TAB-1.10). */
@@ -476,6 +511,22 @@
         if (menuButton && event.key === 'F10' && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
             event.preventDefault();
             openAppMenu();
+            return;
+        }
+        if (asksForMenu(event)) {
+            event.preventDefault();
+            askForMenu();
+            return;
+        }
+        // Esc in the search panel closes it (SRCH-2.1).
+        if (
+            event.key === 'Escape' &&
+            !event.defaultPrevented &&
+            !event.isComposing &&
+            partOf(event.target as Element | null) === 'search'
+        ) {
+            event.preventDefault();
+            search.open = false;
             return;
         }
         // Esc closes the find bar wherever the focus is (SRCH-1.6), unless something over it or in it takes it first.
@@ -719,6 +770,7 @@
         // Passive by default, which would let the webview zoom the whole window too.
         window.addEventListener('wheel', wheel, { passive: false });
         const unfollowControl = followControl();
+        const letFocusGo = keepFocus();
         window.addEventListener('error', windowError);
         window.addEventListener('unhandledrejection', unhandledRejection);
         let unmounted = false;
@@ -777,6 +829,7 @@
         return () => {
             window.removeEventListener('wheel', wheel);
             unfollowControl();
+            letFocusGo();
             window.removeEventListener('error', windowError);
             window.removeEventListener('unhandledrejection', unhandledRejection);
             unmounted = true;
@@ -857,11 +910,12 @@
                         onstop={() => void windowState.stopScan()}
                         onrescan={() => void windowState.rescan()}
                         onclose={() => void windowState.closeFolder()}
-                        onrowmenu={(row) => {
+                        onrowmenu={(row, event) => {
                             windowState.menuRow = row;
-                            void showContextMenu({ kind: 'treeRow', document: row.kind === 'document' }).catch(
-                                () => undefined,
-                            );
+                            void showContextMenu(
+                                { kind: 'treeRow', document: row.kind === 'document' },
+                                menuPlace(event),
+                            ).catch(() => undefined);
                         }}
                         onfoldermenu={(x, y) =>
                             void showContextMenu({ kind: 'folderMenu', x, y }).catch(() => undefined)}
@@ -923,15 +977,18 @@
                                         font={windowState.settings.font}
                                         theme={shownTheme}
                                         onhover={(address) => (windowState.hoveredLink = address)}
-                                        oncontextmenu={({ link, selection, diagram }) => {
+                                        oncontextmenu={({ link, selection, diagram }, event) => {
                                             windowState.menuLink = link;
                                             windowState.menuDiagram = diagram;
-                                            void showContextMenu({
-                                                kind: 'document',
-                                                selection,
-                                                link: link !== undefined,
-                                                diagram: diagram !== undefined,
-                                            }).catch(() => undefined);
+                                            void showContextMenu(
+                                                {
+                                                    kind: 'document',
+                                                    selection,
+                                                    link: link !== undefined,
+                                                    diagram: diagram !== undefined,
+                                                },
+                                                menuPlace(event),
+                                            ).catch(() => undefined);
                                         }}
                                     />
                                 {/key}
@@ -959,11 +1016,14 @@
                     link={windowState.hoveredLink}
                     zoom={windowState.settings.zoom}
                     oncopy={() => copyText(windowState.document?.path ?? '')}
-                    onpathmenu={() =>
-                        void showContextMenu({
-                            kind: 'path',
-                            relative: windowState.relativePath(windowState.document?.path ?? '') !== undefined,
-                        }).catch(() => undefined)}
+                    onpathmenu={(event) =>
+                        void showContextMenu(
+                            {
+                                kind: 'path',
+                                relative: windowState.relativePath(windowState.document?.path ?? '') !== undefined,
+                            },
+                            menuPlace(event),
+                        ).catch(() => undefined)}
                     onresetzoom={() => void windowState.zoom(undefined)}
                     onappmenu={menuButton && !sidebarShown ? appMenu : undefined}
                 />
@@ -983,9 +1043,11 @@
                         onreopen={(session) => void windowState.restore(session)}
                         onopenrecent={(list, recent) =>
                             void windowState.open([recent.path], list === 'folders' ? 'replace' : 'ask')}
-                        onrecentmenu={(list, recent) => {
+                        onrecentmenu={(list, recent, event) => {
                             menuRecent = { list, recent };
-                            void showContextMenu({ kind: 'recent', exists: recent.exists }).catch(() => undefined);
+                            void showContextMenu({ kind: 'recent', exists: recent.exists }, menuPlace(event)).catch(
+                                () => undefined,
+                            );
                         }}
                         onreopensession={(value) => void windowState.setReopenSession(value)}
                         onappmenu={menuButton ? appMenu : undefined}
@@ -1000,7 +1062,7 @@
                 isOpen={(path) => windowState.tabOf(path) !== undefined}
                 onopen={(path) => {
                     quickOpen = false;
-                    void windowState.openListed(path);
+                    preferDocument(windowState.openListed(path));
                 }}
                 onclose={() => (quickOpen = false)}
             />
@@ -1010,7 +1072,7 @@
         <!-- The interface couldn't be drawn, so it's replaced by this until the window starts again (APP-4.4). -->
         <main class="nothing-open" role="alert">
             <p>Something went wrong in Arkdo's window: {String(error)}</p>
-            <button type="button" class="primary" onclick={reloadWindow}>Reload Window</button>
+            <button tabindex="0" type="button" class="primary" onclick={reloadWindow}>Reload Window</button>
         </main>
     {/snippet}
 </svelte:boundary>

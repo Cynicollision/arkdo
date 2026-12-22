@@ -172,24 +172,24 @@
         event.preventDefault();
     }
 
-    /** The box's keys: Esc goes back, ↓ goes to the results, and Enter searches without waiting for the typing to pause. */
+    /** The box's keys: ↓ goes to the results, and Enter searches without waiting for the typing to pause. */
     function boxKeydown(event: KeyboardEvent): void {
         if (event.isComposing || event.target !== input) return;
-        if (event.key === 'Escape') onclose();
-        else if (event.key === 'Enter') search.again();
+        if (event.key === 'Enter') search.again();
         else if (event.key === 'ArrowDown' && tabStop) focusRow(tabStop);
         else return;
         event.preventDefault();
     }
 </script>
 
-<SidebarFrame label="Search" {width} {onresize}>
+<SidebarFrame part="search" label="Search" {width} {onresize}>
     <header class="header" class:with-menu={onappmenu !== undefined}>
         {#if onappmenu}
             <MenuButton onopen={onappmenu} />
         {/if}
         {#if folder}
             <button
+                tabindex="0"
                 type="button"
                 class="tool"
                 aria-label="Back to the folder"
@@ -201,7 +201,14 @@
         {/if}
         <span class="title">Search</span>
         {#if !folder}
-            <button type="button" class="tool" aria-label="Close Search" title="Close (Esc)" onclick={onclose}>
+            <button
+                tabindex="0"
+                type="button"
+                class="tool"
+                aria-label="Close Search"
+                title="Close (Esc)"
+                onclick={onclose}
+            >
                 <Icon name="x" />
             </button>
         {/if}
@@ -213,7 +220,7 @@
             <div class="scopes" role="radiogroup" aria-label="Search in">
                 {#each scopes as { scope, label } (scope)}
                     <label class="scope" class:chosen={search.scope === scope}>
-                        <input type="radio" name="search-scope" value={scope} bind:group={search.scope} />
+                        <input tabindex="0" type="radio" name="search-scope" value={scope} bind:group={search.scope} />
                         {label}
                     </label>
                 {/each}
@@ -273,7 +280,7 @@
             <span class="what">
                 Searching… {number(search.progress.searched)} of {number(search.progress.total)} files
             </span>
-            <button type="button" class="button" onclick={() => search.stop()}>Stop</button>
+            <button tabindex="0" type="button" class="button" onclick={() => search.stop()}>Stop</button>
         </footer>
     {:else if !search.progress && (search.ended === 'stopped' || search.ended === 'limit')}
         <footer class="foot" role="status">
@@ -283,7 +290,7 @@
                     : 'Search stopped. There may be more results.'}
             </span>
             {#if search.ended === 'stopped'}
-                <button type="button" class="button" onclick={() => search.again()}>Search Again</button>
+                <button tabindex="0" type="button" class="button" onclick={() => search.again()}>Search Again</button>
             {/if}
         </footer>
     {/if}

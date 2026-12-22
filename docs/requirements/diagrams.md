@@ -33,7 +33,7 @@ Mermaid diagrams in documents: rendering them, showing their errors, redrawing t
 
 | ID | Requirement | Status |
 |---|---|---|
-| DIAG-4.1 | Clicking a diagram's expand button shall open it filling the window, where it can be panned by dragging and zoomed with the wheel, by pinching the trackpad, and with **+**, **−** and **Fit**. On the Mac, scrolling pans it, and ⌘ + wheel zooms it. Esc closes it. | Implemented |
+| DIAG-4.1 | Clicking a diagram's expand button shall open it filling the window, where it can be panned by dragging and zoomed with the wheel, by pinching the trackpad, and with **+**, **−** and **Fit**. On the Mac, scrolling pans it, and ⌘ + wheel zooms it. The arrow keys pan it, and Tab stays in it. Esc closes it. | Implemented |
 | DIAG-4.2 | The expanded view shall update if the diagram changes on disk while it's open. | Implemented |
 | DIAG-4.3 | Right-clicking a diagram shall offer **Copy Source**, which copies its Mermaid text. | Implemented |
 

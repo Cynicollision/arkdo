@@ -56,6 +56,8 @@ pub const TAB_CLOSE_ALL: &str = "tab-close-all";
 pub const TAB_CLOSE_UNPINNED: &str = "tab-close-unpinned";
 pub const TAB_PIN: &str = "tab-pin";
 pub const TAB_UNPIN: &str = "tab-unpin";
+pub const TAB_MOVE_LEFT: &str = "tab-move-left";
+pub const TAB_MOVE_RIGHT: &str = "tab-move-right";
 pub const TAB_COPY_PATH: &str = "tab-copy-path";
 pub const TAB_REVEAL: &str = "tab-reveal";
 pub const TAB_COPY_RELATIVE_PATH: &str = "tab-copy-relative-path";
@@ -601,13 +603,16 @@ pub enum ContextMenu {
     Path { relative: bool },
     /// Right-clicking a tab (TAB-3): **Close Others** and **Close to the Right** only on an unpinned tab, greyed out
     /// when there's nothing for them to close; **Close Unpinned Tabs** only on a pinned tab, greyed out when no
-    /// unpinned tab is open; and **Copy Relative Path** when its document is in the open folder.
+    /// unpinned tab is open; **Move Left** and **Move Right** greyed out at its row's ends; and **Copy Relative Path**
+    /// when its document is in the open folder.
     #[serde(rename_all = "camelCase")]
     Tab {
         pinned: bool,
         others: bool,
         right: bool,
         unpinned: bool,
+        move_left: bool,
+        move_right: bool,
         relative: bool,
     },
     /// Right-clicking a row of the tree (TREE-2.5): **Open** only on a document.
@@ -634,8 +639,9 @@ pub enum ContextMenu {
     },
 }
 
-/// Opens a context menu at the pointer. The item chosen comes back as a menu event, as the menu bar's do.
-pub fn popup<R: Runtime>(window: &Window<R>, menu: ContextMenu) -> tauri::Result<()> {
+/// Opens a context menu, at `at` in the window, in logical pixels, or else at the pointer. A button's menu has its own
+/// place. The item chosen comes back as a menu event, as the menu bar's do.
+pub fn popup<R: Runtime>(window: &Window<R>, menu: ContextMenu, at: Option<(f64, f64)>) -> tauri::Result<()> {
     let app = window.app_handle();
     let menu = match menu {
         ContextMenu::Document {
@@ -717,6 +723,8 @@ pub fn popup<R: Runtime>(window: &Window<R>, menu: ContextMenu) -> tauri::Result
             others,
             right,
             unpinned,
+            move_left,
+            move_right,
             relative,
         } => {
             let close = MenuItem::with_id(app, TAB_CLOSE, "&Close", true, None::<&str>)?;
@@ -731,6 +739,8 @@ pub fn popup<R: Runtime>(window: &Window<R>, menu: ContextMenu) -> tauri::Result
             } else {
                 MenuItem::with_id(app, TAB_PIN, "&Pin", true, None::<&str>)?
             };
+            let move_left = MenuItem::with_id(app, TAB_MOVE_LEFT, "&Move Left", move_left, None::<&str>)?;
+            let move_right = MenuItem::with_id(app, TAB_MOVE_RIGHT, "Mo&ve Right", move_right, None::<&str>)?;
             let copy_path = MenuItem::with_id(app, TAB_COPY_PATH, "Copy &Path", true, None::<&str>)?;
             let copy_relative =
                 MenuItem::with_id(app, TAB_COPY_RELATIVE_PATH, "Copy Re&lative Path", true, None::<&str>)?;
@@ -745,6 +755,7 @@ pub fn popup<R: Runtime>(window: &Window<R>, menu: ContextMenu) -> tauri::Result
             if pinned {
                 items.push(&close_unpinned);
             }
+            items.extend([&move_left as &dyn IsMenuItem<R>, &move_right]);
             items.extend([&second as &dyn IsMenuItem<R>, &copy_path]);
             if relative {
                 items.push(&copy_relative);
@@ -769,7 +780,10 @@ pub fn popup<R: Runtime>(window: &Window<R>, menu: ContextMenu) -> tauri::Result
             return window.popup_menu_at(&Menu::with_items(app, &items)?, LogicalPosition::new(x, y));
         }
     };
-    window.popup_menu(&menu)
+    match at {
+        Some((x, y)) => window.popup_menu_at(&menu, LogicalPosition::new(x, y)),
+        None => window.popup_menu(&menu),
+    }
 }
 
 pub fn handle<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {

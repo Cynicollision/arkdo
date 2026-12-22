@@ -24,7 +24,7 @@
         zoom: number;
         /** Copies the path. Rejects if it couldn't. */
         oncopy: () => Promise<void>;
-        onpathmenu: () => void;
+        onpathmenu: (event: MouseEvent) => void;
         onresetzoom: () => void;
         /** Opens the app's menus, from the ☰ button the bar starts with. */
         onappmenu?: (x: number, y: number) => void;
@@ -49,13 +49,13 @@
 
     function contextmenu(event: MouseEvent): void {
         event.preventDefault();
-        onpathmenu();
+        onpathmenu(event);
     }
 
     onDestroy(() => clearTimeout(timer));
 </script>
 
-<footer class="status-bar" class:with-menu={onappmenu !== undefined}>
+<footer data-part="status" class="status-bar" class:with-menu={onappmenu !== undefined}>
     {#if onappmenu}
         <MenuButton onopen={onappmenu} above compact />
     {/if}
@@ -63,6 +63,7 @@
         <span class="link" role="status">{link}</span>
     {:else if path !== undefined}
         <button
+            tabindex="0"
             type="button"
             class="path"
             title="Copy the path"
@@ -76,7 +77,9 @@
         {/if}
     {/if}
     {#if zoom !== 100 && path !== undefined}
-        <button type="button" class="zoom" title="Reset the zoom to 100%" onclick={onresetzoom}>{zoom}%</button>
+        <button tabindex="0" type="button" class="zoom" title="Reset the zoom to 100%" onclick={onresetzoom}>
+            {zoom}%
+        </button>
     {/if}
 </footer>
 

@@ -43,8 +43,6 @@
         ),
     );
 
-    /** What had the keyboard before, which gets it back on Esc. */
-    const before = document.activeElement;
     $effect(() => input?.focus());
 
     function choose(index: number): void {
@@ -67,8 +65,8 @@
                 break;
             }
             case 'Escape':
+                // What had the keyboard before gets it back (`keepFocus`).
                 onclose();
-                if (before instanceof HTMLElement) before.focus();
                 break;
             case 'Tab':
                 // The box is the only stop.
@@ -96,6 +94,7 @@
 
 <div class="quick-open" role="dialog" aria-modal="true" aria-label="Quick Open" bind:this={box}>
     <input
+        tabindex="0"
         type="text"
         role="combobox"
         aria-label="Open a document by name"

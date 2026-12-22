@@ -1057,6 +1057,19 @@ export class WindowState {
         this.tabs = [...pinnedRow, ...unpinnedRow];
     }
 
+    /** The tabs in a tab's own row, the pinned or the unpinned one. */
+    rowOf(tab: Tab): Tab[] {
+        return tab.pinned ? this.pinnedTabs : this.unpinnedTabs;
+    }
+
+    /** **Move Left** and **Move Right**: moves a tab, the active one by default, a place along its row (TAB-4.5). */
+    moveBy(by: 1 | -1, tab: Tab | undefined = this.active): void {
+        if (!tab) return;
+        const row = this.rowOf(tab);
+        const to = row.indexOf(tab) + by;
+        if (to >= 0 && to < row.length) this.move(tab, tab.pinned, to);
+    }
+
     /**
      * The window's session (HOME-3.1): the folder, the tabs in order with their pins and places, the active tab and the
      * tree's expanded folders. The active tab's place is where the reader is now.

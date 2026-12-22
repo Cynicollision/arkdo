@@ -50,6 +50,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
     class="find"
+    data-part="find"
     role="search"
     aria-label="Find in the document"
     style:--lowered="{find.lowered}px"
@@ -60,6 +61,7 @@
 >
     <SearchBox label="Find" searched={find} {none} {count} onchange={(change) => find.change(change)} bind:input />
     <button
+        tabindex="0"
         type="button"
         class="tool"
         aria-label="Previous Match"
@@ -70,6 +72,7 @@
         <Icon name="chevron-up" />
     </button>
     <button
+        tabindex="0"
         type="button"
         class="tool"
         aria-label="Next Match"
@@ -79,7 +82,7 @@
     >
         <Icon name="chevron-down" />
     </button>
-    <button type="button" class="tool" aria-label="Close" title="Close (Esc)" onclick={() => find.close()}>
+    <button tabindex="0" type="button" class="tool" aria-label="Close" title="Close (Esc)" onclick={() => find.close()}>
         <Icon name="x" />
     </button>
 </div>

@@ -53,6 +53,7 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="box" class:none onkeydown={keydown} onmousedown={mousedown}>
     <input
+        tabindex="0"
         type="text"
         aria-label={label}
         placeholder={label}
@@ -68,6 +69,7 @@
         <span class="count" role="status">{count}</span>
     {/if}
     <button
+        tabindex="0"
         type="button"
         class="toggle"
         aria-label="Match Case"
@@ -78,6 +80,7 @@
         Aa
     </button>
     <button
+        tabindex="0"
         type="button"
         class="toggle"
         aria-label="Whole Word"

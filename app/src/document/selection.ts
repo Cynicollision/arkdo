@@ -25,7 +25,11 @@ export function selectDocument(root: ParentNode = document): boolean {
     const selection = window.getSelection();
     if (!article || !selection) return false;
     const field = document.activeElement;
-    if (field instanceof HTMLInputElement) field.blur();
+    if (field instanceof HTMLInputElement) {
+        const area = article.closest<HTMLElement>('[tabindex="-1"]');
+        if (area) area.focus({ preventScroll: true });
+        else field.blur();
+    }
     selection.selectAllChildren(article);
     return true;
 }
@@ -48,6 +52,8 @@ export function selectionContents(): { text: string; html: string } | undefined 
     // A code block's Copy button and the blocks' source lines are the app's, not the document's.
     holder.querySelectorAll('.arkdo-copy').forEach((button) => button.remove());
     holder.querySelectorAll('[data-line]').forEach((block) => block.removeAttribute('data-line'));
+    // Nor are the stops for Tab at blocks too wide for it.
+    holder.querySelectorAll('[tabindex]').forEach((block) => block.removeAttribute('tabindex'));
     return { text: selection.toString(), html: holder.innerHTML };
 }
 

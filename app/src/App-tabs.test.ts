@@ -117,7 +117,16 @@ test('TAB-2.1 TAB-2.2 TAB-2.3 a pinned tab moves to the pinned row, which shows 
     expect(screen.getByRole('tablist', { name: 'Pinned tabs' }).query()).toBeNull();
     tabElement('a.md').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     expect(fakeContextMenus()).toEqual([
-        { kind: 'tab', pinned: false, others: true, right: true, unpinned: false, relative: false },
+        {
+            kind: 'tab',
+            pinned: false,
+            others: true,
+            right: true,
+            unpinned: false,
+            moveLeft: false,
+            moveRight: true,
+            relative: false,
+        },
     ]);
     await chooseFakeMenuItem('tab-pin');
     await expect.element(screen.getByRole('tablist', { name: 'Pinned tabs' })).toHaveTextContent('a.md');
@@ -129,6 +138,8 @@ test('TAB-2.1 TAB-2.2 TAB-2.3 a pinned tab moves to the pinned row, which shows 
         others: false,
         right: false,
         unpinned: true,
+        moveLeft: false,
+        moveRight: false,
         relative: false,
     });
     await chooseFakeMenuItem('tab-unpin');

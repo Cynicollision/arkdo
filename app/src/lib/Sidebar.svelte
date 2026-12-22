@@ -39,7 +39,7 @@
         onrescan: () => void;
         onclose: () => void;
         /** A row was right-clicked (TREE-2.5). */
-        onrowmenu: (row: TreeRow) => void;
+        onrowmenu: (row: TreeRow, event: MouseEvent) => void;
         /** The ⋯ button was clicked, with where its menu goes, in the window (TREE-2.7). */
         onfoldermenu: (x: number, y: number) => void;
         /** Opens the app's menus, from the ☰ button the header starts with, where the window has no menu bar. */
@@ -169,7 +169,7 @@
     function rowMenu(event: MouseEvent, row: TreeRow): void {
         event.preventDefault();
         focusKey = row.key;
-        onrowmenu(row);
+        onrowmenu(row, event);
     }
 
     function folderMenu(event: MouseEvent): void {
@@ -178,13 +178,14 @@
     }
 </script>
 
-<SidebarFrame label="Folder" {width} {hidden} {onresize}>
+<SidebarFrame part="tree" label="Folder" {width} {hidden} {onresize}>
     <header class="header" class:with-menu={onappmenu !== undefined}>
         {#if onappmenu}
             <MenuButton onopen={onappmenu} />
         {/if}
         <span class="name" title={folder.path}>{folder.name}</span>
         <button
+            tabindex="0"
             type="button"
             class="tool"
             aria-label="Search Folder"
@@ -194,6 +195,7 @@
             <Icon name="search" />
         </button>
         <button
+            tabindex="0"
             type="button"
             class="tool"
             aria-label={anyExpanded ? 'Collapse All' : 'Expand All'}
@@ -202,14 +204,22 @@
         >
             <Icon name={anyExpanded ? 'fold' : 'unfold'} />
         </button>
-        <button type="button" class="tool" aria-label="More" title="More" aria-haspopup="menu" onclick={folderMenu}>
+        <button
+            tabindex="0"
+            type="button"
+            class="tool"
+            aria-label="More"
+            title="More"
+            aria-haspopup="menu"
+            onclick={folderMenu}
+        >
             <Icon name="kebab-horizontal" />
         </button>
     </header>
     {#if folder.gone}
         <div class="message">
             <p>This folder no longer exists</p>
-            <button type="button" class="button" onclick={onclose}>Close Folder</button>
+            <button tabindex="0" type="button" class="button" onclick={onclose}>Close Folder</button>
         </div>
     {:else if folder.empty && folder.scan.state === 'complete'}
         <p class="message">No Markdown files in this folder.</p>
@@ -267,14 +277,14 @@
             {#if folder.scan.state === 'scanning'}
                 <span class="spinner" aria-hidden="true"></span>
                 <span class="what">Scanning… {count(folder.scan.documents)} files</span>
-                <button type="button" class="button" onclick={onstop}>Stop</button>
+                <button tabindex="0" type="button" class="button" onclick={onstop}>Stop</button>
             {:else}
                 <span class="what">
                     {folder.scan.state === 'limit'
                         ? 'Stopped after 20,000 folders. The tree is incomplete.'
                         : `Scan stopped at ${count(folder.scan.documents)} files. The tree is incomplete.`}
                 </span>
-                <button type="button" class="button" onclick={onrescan}>Rescan</button>
+                <button tabindex="0" type="button" class="button" onclick={onrescan}>Rescan</button>
             {/if}
         </footer>
     {/if}

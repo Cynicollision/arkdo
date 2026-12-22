@@ -143,6 +143,7 @@
 </script>
 
 <SidebarFrame
+    part="outline"
     label="Outline"
     side="right"
     min={OUTLINE_MIN}
@@ -154,6 +155,7 @@
     <header class="header">
         <span class="title">Outline</span>
         <button
+            tabindex="0"
             type="button"
             class="tool"
             aria-label="Hide Outline"

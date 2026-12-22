@@ -30,7 +30,7 @@
         onopenfolder: () => void;
         onreopen: (session: Session) => void;
         onopenrecent: (list: RecentList, recent: Recent) => void;
-        onrecentmenu: (list: RecentList, recent: Recent) => void;
+        onrecentmenu: (list: RecentList, recent: Recent, event: MouseEvent) => void;
         onreopensession: (value: boolean) => void;
         /** Opens the app's menu at `x` and `y`, where there's a ☰ button (APP-3.5). */
         onappmenu?: (x: number, y: number) => void;
@@ -90,6 +90,7 @@
     {@const { name, folder } = split(recent.path)}
     <li>
         <button
+            tabindex="0"
             type="button"
             class="recent"
             class:gone={gone(recent)}
@@ -99,7 +100,7 @@
             onclick={() => open(list, recent)}
             oncontextmenu={(event) => {
                 event.preventDefault();
-                onrecentmenu(list, recent);
+                onrecentmenu(list, recent, event);
             }}
         >
             <span class="recent-icon"><Icon name={list === 'folders' ? 'file-directory-open' : 'file'} /></span>
@@ -126,10 +127,10 @@
             <h1>Arkdo</h1>
         </div>
         <div class="buttons">
-            <button type="button" class="button primary" data-home-item onclick={onopenfile}>
+            <button tabindex="0" type="button" class="button primary" data-home-item onclick={onopenfile}>
                 <Icon name="file" />Open File…
             </button>
-            <button type="button" class="button" data-home-item onclick={onopenfolder}>
+            <button tabindex="0" type="button" class="button" data-home-item onclick={onopenfolder}>
                 <Icon name="file-directory-open" />Open Folder…
             </button>
         </div>
@@ -143,7 +144,9 @@
                         <span class="card-name">{last.folder === null ? 'Files' : split(last.folder).name}</span>
                         <span class="card-count">{tabCount(last)}</span>
                     </div>
-                    <button type="button" class="button" data-home-item onclick={() => onreopen(last)}>Reopen</button>
+                    <button tabindex="0" type="button" class="button" data-home-item onclick={() => onreopen(last)}>
+                        Reopen
+                    </button>
                 </div>
             </section>
         {/if}
@@ -172,6 +175,7 @@
 
         <label class="reopen">
             <input
+                tabindex="0"
                 type="checkbox"
                 data-home-item
                 checked={reopenSession}
