@@ -1,11 +1,12 @@
 /**
- * Starts the built Windows app for a test and attaches Playwright to its page. WebView2 opens a debugging port when an
- * environment variable asks for one, so the app under test is the release build, unchanged.
+ * Starts the built Windows app for a test and attaches Playwright to its page. WebView2 opens a debugging port when a
+ * policy in the registry asks for one, so the app under test is the release build, unchanged.
  *
  * The app keeps its settings and session where an installed Arkdo does, which Windows lets no variable move. Each test
- * starts by deleting them, so the tests run only on GitHub's machines, never on one whose Arkdo is someone's own.
+ * starts by deleting them, and changes the machine's policy, so the tests run only on GitHub's machines, never on one
+ * whose Arkdo is someone's own.
  */
-import { spawn, type ChildProcess } from 'node:child_process';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
@@ -19,6 +20,11 @@ const REPO = path.resolve(import.meta.dirname, '../..');
 const PROGRAM = path.join(REPO, 'target/release/arkdo.exe');
 /** The app's identifier (`tauri.conf.json`), which its settings' folder is named after. */
 const IDENTIFIER = 'net.seannormoyle.arkdo';
+/**
+ * The policy that gives a program's webview more arguments. The machine's, since WebView2 ignores the user's, and the
+ * environment variable for the same, in a program run as administrator, as everything on GitHub's machines is.
+ */
+const POLICY = 'HKLM\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments';
 /** What a failed test leaves to look at, which CI keeps. */
 const RESULTS = path.join(REPO, 'test-results/app');
 
@@ -74,13 +80,11 @@ export class Arkdo {
     async start(...args: string[]): Promise<void> {
         if (this.#process) throw new Error('Arkdo is already running.');
         const port = await freePort();
+        const argument = `--remote-debugging-port=${port}`;
+        execFileSync('reg', ['add', POLICY, '/v', 'arkdo.exe', '/t', 'REG_SZ', '/d', argument, '/f']);
         const started = spawn(PROGRAM, args, {
             cwd: REPO,
-            env: {
-                ...process.env,
-                WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
-                WEBVIEW2_USER_DATA_FOLDER: this.#webviewData,
-            },
+            env: { ...process.env, WEBVIEW2_USER_DATA_FOLDER: this.#webviewData },
         });
         this.#process = started;
         this.#log.push(`Started with ${JSON.stringify(args)}`);
