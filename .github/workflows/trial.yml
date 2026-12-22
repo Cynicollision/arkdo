@@ -1,0 +1,50 @@
+# TEMPORARY, for M04 T9: removed before review.
+name: Trial of the built app's tests
+on: pull_request
+permissions:
+    contents: read
+jobs:
+    look:
+        runs-on: windows-latest
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              with:
+                  node-version-file: .nvmrc
+                  cache: npm
+            - run: rustup toolchain install
+            - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+              with:
+                  shared-key: trial
+            - run: npm ci
+            - run: npm run build
+            - name: Look at the webview
+              shell: pwsh
+              run: |
+                  whoami /groups | Select-String 'Mandatory'
+                  Get-ChildItem 'C:\Program Files (x86)\Microsoft\EdgeWebView\Application' | Select-Object Name
+                  function Look($what) {
+                      "===== $what"
+                      $p = Start-Process -FilePath target\release\arkdo.exe -ArgumentList (Resolve-Path README.md) -PassThru
+                      Start-Sleep 12
+                      "exited: $($p.HasExited)  title: $((Get-Process -Id $p.Id -ErrorAction SilentlyContinue).MainWindowTitle)"
+                      Get-CimInstance Win32_Process -Filter "name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -notmatch '--type=' } | ForEach-Object { $_.CommandLine }
+                      "processes: $((Get-Process msedgewebview2 -ErrorAction SilentlyContinue).Count)"
+                      try { (Invoke-WebRequest http://127.0.0.1:9333/json/list -TimeoutSec 5).Content } catch { "port: $_" }
+                      taskkill /PID $p.Id /T /F | Out-Null
+                      Start-Sleep 3
+                  }
+                  $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9333'
+                  Look 'variable alone'
+                  $env:WEBVIEW2_USER_DATA_FOLDER = "$env:RUNNER_TEMP\webview"
+                  Look 'variable and data folder'
+                  Remove-Item Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS
+                  foreach ($hive in 'HKCU', 'HKLM') {
+                      $key = "${hive}:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+                      New-Item $key -Force | Out-Null
+                      New-ItemProperty $key -Name 'arkdo.exe' -Value '--remote-debugging-port=9333' -Force | Out-Null
+                      Look "registry $hive"
+                      Remove-Item $key -Recurse
+                  }

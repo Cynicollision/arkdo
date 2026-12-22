@@ -13,7 +13,7 @@ A test is named after the requirement it checks, starting with the ID: `VIEW-5.2
 | The renderer | Vitest | `packages/render/src/**/*.test.ts` | Node, Chromium and WebKit |
 | The front end | Vitest browser mode, `vitest-browser-svelte` | `app/src/**/*.test.ts` | Chromium and WebKit |
 | The Rust core | `cargo test` | `#[cfg(test)]` modules beside the code in `app/src-tauri/src/` | Windows and the Mac in CI |
-| The built app, end to end | `tauri-driver` over WebDriver | Not written yet | Windows |
+| The built app, end to end | Vitest, with Playwright attached to the app's webview | `tests/app/` | Windows in CI |
 
 Each project's time limits are wider than Vitest's defaults (30 seconds a test, 5 for `expect.poll` and `expect.element`), set in `vitest.config.ts`, since every project runs at once and a busy machine slows a first render or a click by several seconds. A test that waits on something heavy, such as rendering 1 MB, sets a wider limit of its own. A test that fails now and then is fixed, not retried: find what it waits on before widening a limit.
 
@@ -51,4 +51,10 @@ The commands themselves are tested in `command_tests.rs`, called as the window c
 
 ## End to end
 
-A few smoke tests of the built Windows app, over WebDriver with `tauri-driver`: opening a document, and seeing a save show up. None is written yet. Until then, the live reload and banners are checked by hand in the built app.
+A few smoke tests of the built Windows app (`tests/app/app.test.ts`), for what only the real core, webview and front end together can show: a document with a diagram, a save, a folder's tree, a folder above renamed, and a restart. CI runs them on every PR, after it builds the app. Everything else is tested closer to its code, where a test is faster and says more.
+
+- **How they work.** `tests/app/arkdo.ts` starts the release build as the command line would. An environment variable has WebView2 open a debugging port, and Playwright attaches to the main window's page through it, so the app tested is the one that ships.
+- **They run only in CI.** Each test starts by deleting Arkdo's settings and session, which Windows gives no way to keep elsewhere, so `npm run test:app` refuses to run anywhere but on GitHub's Windows machines. They aren't part of `npm run check`.
+- **Windows only.** Playwright can't attach to the Mac's webview.
+- **What they can't reach** is the system's own: menus, dialogs and the window's frame. A test pins a tab by dragging it, for one.
+- **When one fails,** the run keeps a screenshot of the window and what the app and its page logged, as its `built-app-tests` artifact.
