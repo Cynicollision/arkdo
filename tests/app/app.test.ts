@@ -82,6 +82,24 @@ test('HOME-3.2 starting again brings the session back', async ({ arkdo }) => {
     await row(arkdo.page, 'one.md').waitFor();
 });
 
+test("TAB-5.4 F5 isn't the browser's, so it never reloads the window", async ({ arkdo }) => {
+    const file = path.join(arkdo.folder, 'notes.md');
+    await writeFile(file, '# Notes\n');
+    await arkdo.start(file);
+    await heading(arkdo.page, 'Notes').waitFor();
+    // A reload would take these away, the window's history with them.
+    await arkdo.page.evaluate(`{
+        window.keys = [];
+        window.addEventListener('keydown', (event) => window.keys.push(event.key), true);
+    }`);
+    const keys = () => arkdo.page.evaluate('window.keys');
+    // Each is seen by the page, so it did reach the window. The second comes once a reload would have begun.
+    arkdo.press('{F5}');
+    await expect.poll(keys, { timeout: 10_000 }).toEqual(['F5']);
+    arkdo.press('{F6}');
+    await expect.poll(keys, { timeout: 10_000 }).toEqual(['F5', 'F6']);
+});
+
 /** Pins a tab by dragging it to the pinned row, since its menu is the system's, which Playwright can't choose from. */
 async function pin(page: Page, name: string): Promise<void> {
     await tab(page, name).hover();
