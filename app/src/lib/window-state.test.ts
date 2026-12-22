@@ -2,6 +2,7 @@ import { clearMocks } from '@tauri-apps/api/mocks';
 import { afterEach, expect, test, vi } from 'vitest';
 import {
     deleteFakeFile,
+    fakeFolderOpenings,
     fakeFolderSession,
     fakeOpenedLinks,
     fakeOpenFolder,
@@ -768,4 +769,27 @@ test('HOME-3.3 starting again lets go of what was still opening', async () => {
     expect(state.tabs).toEqual([]);
     expect(state.alone).toBe(true);
     expect(fakeOpenFolder()).toBeUndefined();
+});
+
+test('HOME-3.3 HOME-3.4 a folder that answers while starting again saves the session doesn’t open', async () => {
+    const own = { folder: repo, tabs: [{ path: readme, pinned: false }], active: 0, expanded: [] };
+    installFakeCore({ files: { ...folders, [loose]: '# Loose' }, folderSessions: { [repo]: own } });
+    const state = new WindowState();
+    await state.openDocument(loose);
+    setFakeDelay('folder_session', 50);
+    const opening = state.openFolder(repo, { how: 'replace' });
+    setFakeDelay('save_session', 200);
+    await state.startAgain();
+    await opening;
+    expect(fakeFolderOpenings()).toBe(0);
+    expect(fakeSession().session?.tabs).toEqual([{ path: loose, pinned: false }]);
+    // Nor is a session arriving later saved half there.
+    setFakeDelay('save_session', 0);
+    const saves = fakeSession().saves;
+    setFakeDelay('inspect_paths', 100);
+    const restoring = state.restore({ ...own, folder: null });
+    state.alone = false;
+    await state.saveSession();
+    expect(fakeSession().saves).toBe(saves);
+    await restoring;
 });

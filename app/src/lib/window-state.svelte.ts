@@ -573,12 +573,17 @@ export class WindowState {
      * emptied isn't saved.
      */
     async startAgain(): Promise<void> {
+        // The session is taken as it is now, and what was still arriving let go of at once, so none of it goes on
+        // while the session is written.
+        const saving = this.saveSession();
         this.#start++;
         this.#opening++;
         this.#asked++;
-        await this.saveSession();
+        this.#folderTurn = ++this.#turn;
+        this.#folderOpening++;
         this.#arriving = 0;
         this.alone = true;
+        await saving;
         // Letting go of a folder on a slow share can take a while, which nothing here needs.
         await inTime(this.closeFolder());
         this.#close(this.tabs, undefined, false);

@@ -70,7 +70,7 @@
     import TabRows from './lib/TabRows.svelte';
     import { labelText, tabLabels } from './lib/tabs.ts';
     import type { TreeRow } from './lib/tree.ts';
-    import { inTime, WindowState, type Tab } from './lib/window-state.svelte.ts';
+    import { ANSWER_WAIT, inTime, WindowState, type Tab } from './lib/window-state.svelte.ts';
 
     const windowState = new WindowState(new Settings());
     /** Find in the document, which the window keeps as its tabs change (SRCH-1.7). */
@@ -686,9 +686,9 @@
      * Opens what Arkdo was opened with, in an empty window. A document opens alone, and the last session stays saved as
      * it was (HOME-3.3). Otherwise the last session comes back first, if **Reopen last session at startup** is on, or
      * always after **Reload Window** (HOME-3.2, APP-4.4), unless it was emptied before Arkdo quit, and a folder given
-     * replaces the session's without asking.
+     * replaces the session's without asking. `alone` is whether a document opens alone, if that's been found out.
      */
-    async function openAfresh(paths: string[], reload = false): Promise<void> {
+    async function openAfresh(paths: string[], reload = false, alone?: boolean): Promise<void> {
         const last = await getSession().catch((error: unknown) => ({
             session: null,
             endedEmpty: false,
@@ -696,7 +696,7 @@
         }));
         if (last.note) sessionNote = last.note;
         if (reload && (await windowState.restoreAlone())) return;
-        windowState.alone = await windowState.opensAlone(paths);
+        windowState.alone = alone ?? (await windowState.opensAlone(paths));
         if (!windowState.alone && last.session && !last.endedEmpty && (reload || windowState.settings.reopenSession)) {
             // What came back is saved again, so what's gone is forgotten.
             await windowState.restore(last.session);
@@ -737,10 +737,11 @@
 
     /**
      * What the window had is hidden while it starts again, so it doesn't flash before what's opened shows, but not for
-     * long: what's opened can be on a slow share.
+     * long: what's opened can be on a slow share. It's longer than looking at what's opened takes (`ANSWER_WAIT`), after
+     * which what the window had is closed.
      */
     let startingAgain = $state(false);
-    const HIDE_FOR = 500;
+    const HIDE_FOR = 2 * ANSWER_WAIT;
 
     /** Opens what's sent from outside the window, or brings it back from being closed (FILE-1.2, APP-8.4). */
     function openSent(sent: OpenPaths): void {
@@ -767,9 +768,10 @@
      * a window opened for a document gives way to the last session. Otherwise the window goes on as it was.
      */
     async function comeBack(paths: string[]): Promise<void> {
-        if (windowState.alone || (await windowState.opensAlone(paths))) {
+        const alone = await windowState.opensAlone(paths);
+        if (windowState.alone || alone) {
             await windowState.startAgain();
-            await openAfresh(paths);
+            await openAfresh(paths, false, alone);
         } else await openGiven(windowState.open(paths, 'replace'));
     }
 

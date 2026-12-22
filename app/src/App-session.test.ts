@@ -523,6 +523,7 @@ test('HOME-3.5 HOME-3.3 a document Arkdo starts with on a share that doesn’t a
     const answer = silenceFake(share);
     const homeShown = watchForHome();
     const screen = await render(App);
+    await expect.poll(fakeStarted).toBe(true);
     await openFakePaths(['C:\\loose.md']);
     await expect.element(screen.getByRole('heading', { name: 'Loose' })).toBeVisible();
     expect(tabNames()).toEqual(['loose.md']);
@@ -533,6 +534,27 @@ test('HOME-3.5 HOME-3.3 a document Arkdo starts with on a share that doesn’t a
     expect(activeTab()).toBe('loose.md');
     // It opened alone, by its name.
     expect(fakeSession()).toEqual({ session: last, endedEmpty: false, saves: 0 });
+});
+
+test('HOME-3.3 APP-8.4 what a closed window had never shows before a document on a share that doesn’t answer', async () => {
+    const screen = await started({ files: withShare, session: last });
+    await expect.element(screen.getByRole('heading', { name: 'Readme' })).toBeVisible();
+    await hideFakeWindow();
+    const answer = silenceFake(share);
+    // The tabs there are at the moment the window shows again.
+    let shownWith: string[] | undefined;
+    const area = document.querySelector('.window')!;
+    const watching = new MutationObserver(() => {
+        if (!area.classList.contains('starting-again')) shownWith ??= tabNames();
+    });
+    await showFakeWindow([sharedReadme]);
+    await expect.poll(() => area.classList.contains('starting-again')).toBe(true);
+    watching.observe(area, { attributes: true, attributeFilter: ['class'] });
+    await expect.poll(() => shownWith).toEqual([]);
+    watching.disconnect();
+    answer();
+    await expect.element(screen.getByRole('heading', { name: 'Shared readme' })).toBeVisible();
+    expect(tabNames()).toEqual(['README.md']);
 });
 
 test('HOME-3.3 HOME-3.5 a folder given at the start replaces a session’s folder on a share that doesn’t answer', async () => {
