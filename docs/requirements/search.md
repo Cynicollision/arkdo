@@ -41,8 +41,10 @@ Finding text in the document being read, searching every document in the folder,
 - **Math is found only in pieces** (SRCH-1.5), since what's searched is how it's laid out, not its source.
 - **Emoji are searched by their shortcodes** (SRCH-2.3): `:tada:` is found, not 🎉, unless the document has the emoji itself. In a block with one, opening a result can land on a match beside the one chosen (SRCH-2.5).
 - **In a folder the system can't watch** (FILE-6.6), the results follow the documents open in tabs and those added or deleted, but not one saved without a tab (SRCH-2.7). **Search Folder…** then Enter searches it again.
-- **Some text reads differently to the search and to the find bar** (SRCH-2.3, SRCH-2.5): beside a footnote's mark, in front matter, and in some of a document's own HTML. So a result there can be missing, or open another match or none. One in text after a nested block, such as a list item's after its code, can open a match in that block. M04's T11 fixes what it can of these, and the next.
+- **Some text reads differently to the search and to the find bar** (SRCH-2.3, SRCH-2.5): beside a footnote's mark, in front matter, and in some of a document's own HTML. So a result there can be missing, or open another match or none. M04's T11 fixes the commonest of these, footnote marks, and all of the next.
 - **Stop waits for the document being searched** (SRCH-2.6), which takes seconds or longer in one of several MB with very long lines.
+- **A result in text after a nested block**, such as a list item's after its code, can open a match in that block (SRCH-2.5). It's rare: 2 of 11,695 results in about 400 READMEs.
+- **A link's address found in a document shown as plain text** (VIEW-7.4) opens the document, but isn't gone to (SRCH-2.5).
 
 ## Notes
 
