@@ -105,12 +105,12 @@ mod commands {
     use crate::search::{self, Matcher, SearchEnd};
     use crate::session::{self, LastSession, RecentList, Session};
     use crate::settings::{self, Settings, SettingsChange};
-    use crate::shares::{self, Shares};
+    use crate::shares::{self, Following, Shares};
     use crate::small_window::{self, SmallWindow};
     use crate::watch::{FileWatcher, watch_file};
     use serde::Serialize;
-    use std::collections::HashMap;
     use std::collections::hash_map::Entry;
+    use std::collections::{HashMap, HashSet};
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex, MutexGuard};
@@ -295,10 +295,11 @@ mod commands {
     pub async fn inspect_paths<R: Runtime>(app: AppHandle<R>, paths: Vec<PathBuf>) -> Vec<InspectedPath> {
         tauri::async_runtime::spawn_blocking(move || {
             let shares = app.state::<Shares>();
+            let mut following = shares.following();
             paths
                 .into_iter()
                 .map(|path| {
-                    if shares.allows(&path) {
+                    if following.allows(&path) {
                         paths::inspect(std::slice::from_ref(&path)).remove(0)
                     } else {
                         InspectedPath {
@@ -313,9 +314,27 @@ mod commands {
         .unwrap_or_default()
     }
 
-    /// Fails for a path on a computer the user opened nothing from, so it isn't reached (APP-5.2).
-    fn allowed<R: Runtime>(app: &AppHandle<R>, path: &Path) -> Result<(), String> {
-        if app.state::<Shares>().allows(path) {
+    /// Fails for a path that is on a computer the user opened nothing from, or that a link leads there, so it isn't
+    /// reached (APP-5.2). It looks at the disk, so never on the main thread.
+    fn reachable<R: Runtime>(app: &AppHandle<R>, path: &Path) -> Result<(), String> {
+        if app.state::<Shares>().following().allows(path) {
+            Ok(())
+        } else {
+            Err(shares::REFUSED.into())
+        }
+    }
+
+    /// Fails if any of the paths is one [`reachable`] refuses, so it isn't stored in the session file, whose paths are
+    /// trusted as opened by the user at the next start (APP-5.2). What the file already holds isn't looked at again,
+    /// so a disk that's slow to answer rarely holds up a save, which the window's closing waits for only briefly.
+    fn storable<'a, R: Runtime>(app: &AppHandle<R>, paths: impl IntoIterator<Item = &'a Path>) -> Result<(), String> {
+        let held: HashSet<PathBuf> = session_lock(app).paths().into_iter().collect();
+        let shares = app.state::<Shares>();
+        let mut following = shares.following();
+        if paths
+            .into_iter()
+            .all(|path| held.contains(path) || following.allows(path))
+        {
             Ok(())
         } else {
             Err(shares::REFUSED.into())
@@ -329,24 +348,24 @@ mod commands {
         path: PathBuf,
         reload: bool,
     ) -> Result<Document, ReadError> {
-        if let Err(message) = allowed(&app, &path) {
-            return Err(ReadError::Unreadable { message });
-        }
-        tauri::async_runtime::spawn_blocking(move || document::read_document(&path, reload))
-            .await
-            .unwrap_or_else(|error| {
-                Err(ReadError::Unreadable {
-                    message: error.to_string(),
-                })
+        tauri::async_runtime::spawn_blocking(move || {
+            reachable(&app, &path).map_err(|message| ReadError::Unreadable { message })?;
+            document::read_document(&path, reload)
+        })
+        .await
+        .unwrap_or_else(|error| {
+            Err(ReadError::Unreadable {
+                message: error.to_string(),
             })
+        })
     }
 
     /// Starts watching a document. Setting a watcher up, and stopping one, can wait on the file system (a network
     /// share, say), so both happen off the main thread and outside the watchers' lock (APP-4.1).
     #[tauri::command]
     pub async fn watch_document<R: Runtime>(app: AppHandle<R>, path: String) -> Result<(), String> {
-        allowed(&app, Path::new(&path))?;
         tauri::async_runtime::spawn_blocking(move || {
+            reachable(&app, Path::new(&path))?;
             if lock(&app).contains_key(&path) {
                 return Ok(());
             }
@@ -535,16 +554,12 @@ mod commands {
         window: Session,
         folder: Option<Session>,
     ) -> Result<(), String> {
-        // What's stored is trusted as opened by the user at the next start (`shares`), so only paths the core may
-        // reach now are stored.
-        let paths = [&window]
-            .into_iter()
-            .chain(folder.as_ref())
-            .flat_map(|session| session.folder.iter().chain(session.tabs.iter().map(|tab| &tab.path)));
-        for path in paths {
-            allowed(&app, path)?;
-        }
         tauri::async_runtime::spawn_blocking(move || {
+            let paths = [&window]
+                .into_iter()
+                .chain(folder.as_ref())
+                .flat_map(|session| session.folder.iter().chain(session.tabs.iter().map(|tab| &tab.path)));
+            storable(&app, paths.map(PathBuf::as_path))?;
             session_lock(&app)
                 .save(window, folder)
                 .map_err(|error| error.to_string())
@@ -590,10 +605,11 @@ mod commands {
             };
             // The session file's paths are allowed at startup, so this only holds back what couldn't be stored now.
             let shares = app.state::<Shares>();
-            let looked_at = |paths: Vec<PathBuf>, is: fn(&std::fs::Metadata) -> bool| {
+            let mut following = shares.following();
+            let mut looked_at = |paths: Vec<PathBuf>, is: fn(&std::fs::Metadata) -> bool| {
                 paths
                     .into_iter()
-                    .map(|path| look_at_recent(path, &shares, is))
+                    .map(|path| look_at_recent(path, &mut following, is))
                     .collect()
             };
             Recents {
@@ -609,8 +625,12 @@ mod commands {
     }
 
     /// Whether a recent is there as the kind `is` accepts, gone, or out of reach for now (HOME-1.3).
-    pub(crate) fn look_at_recent(path: PathBuf, shares: &Shares, is: fn(&std::fs::Metadata) -> bool) -> Recent {
-        let (exists, unavailable) = if !shares.allows(&path) {
+    pub(crate) fn look_at_recent(
+        path: PathBuf,
+        following: &mut Following,
+        is: fn(&std::fs::Metadata) -> bool,
+    ) -> Recent {
+        let (exists, unavailable) = if !following.allows(&path) {
             (false, false)
         } else {
             match path.metadata() {
@@ -628,12 +648,9 @@ mod commands {
     /// Documents opened from outside the app, **Open File…** or a drop go to the top of the recent files (HOME-2.1).
     #[tauri::command]
     pub async fn note_recent_files<R: Runtime>(app: AppHandle<R>, paths: Vec<PathBuf>) -> Result<(), String> {
-        // Like the session, the recents are trusted at the next start, so only paths the core may reach are noted.
-        for path in &paths {
-            allowed(&app, path)?;
-        }
         tauri::async_runtime::spawn_blocking(move || {
             let refs: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
+            storable(&app, refs.iter().copied())?;
             // The list changes in memory even when it can't be written, so Open Recent is made again unless nothing
             // changed: its items are found by their place in the list.
             let noted = session_lock(&app).note_files(&refs);
@@ -743,11 +760,12 @@ mod commands {
     /// Shows a file or folder in the system's file manager, selected, rather than opening it (VIEW-3.4, FILE-7).
     #[tauri::command]
     pub async fn reveal_path<R: Runtime>(app: AppHandle<R>, path: PathBuf) -> Result<(), String> {
-        allowed(&app, &path)?;
-        tauri::async_runtime::spawn_blocking(move || tauri_plugin_opener::reveal_item_in_dir(&path))
-            .await
-            .map_err(|error| error.to_string())?
-            .map_err(|error| error.to_string())
+        tauri::async_runtime::spawn_blocking(move || {
+            reachable(&app, &path)?;
+            tauri_plugin_opener::reveal_item_in_dir(&path).map_err(|error| error.to_string())
+        })
+        .await
+        .map_err(|error| error.to_string())?
     }
 
     /// Lets the asset protocol serve a document's images on disk, each file on its own and only image files
@@ -757,9 +775,10 @@ mod commands {
         tauri::async_runtime::spawn_blocking(move || {
             let scope = app.asset_protocol_scope();
             let shares = app.state::<Shares>();
+            let mut following = shares.following();
             paths
                 .iter()
-                .map(|path| match shares.allows(path).then(|| links::image_file(path)) {
+                .map(|path| match following.allows(path).then(|| links::image_file(path)) {
                     // Checked before it's looked at, since looking at it would reach the other computer (APP-5.2).
                     None => ImageAccess::Missing,
                     Some(Ok(real)) if scope.allow_file(&real).is_ok() => ImageAccess::Allowed,
@@ -779,8 +798,8 @@ mod commands {
     /// system can't watch the folder, so it's checked every 2 seconds instead (FILE-6.6).
     #[tauri::command]
     pub async fn open_folder<R: Runtime>(app: AppHandle<R>, path: PathBuf, id: u64) -> Result<bool, String> {
-        allowed(&app, &path)?;
         tauri::async_runtime::spawn_blocking(move || {
+            reachable(&app, &path)?;
             let generation = {
                 let mut folders = folder_lock(&app);
                 if id < folders.newest {
@@ -978,9 +997,10 @@ mod commands {
         let searched = tauri::async_runtime::spawn_blocking(move || {
             let matcher = Matcher::new(&query)?;
             let shares = handle.state::<Shares>();
+            let mut following = shares.following();
             let paths: Vec<String> = paths
                 .into_iter()
-                .filter(|path| shares.allows(Path::new(path)))
+                .filter(|path| following.allows(Path::new(path)))
                 .collect();
             let send = |found, searched, end| {
                 let found = SearchFound {
@@ -1608,7 +1628,7 @@ mod tests {
         let file = dir.path().join("a.md");
         std::fs::write(&file, "# A").expect("the file is written");
         let look = |path: PathBuf, is: fn(&std::fs::Metadata) -> bool| {
-            let recent = commands::look_at_recent(path, &shares, is);
+            let recent = commands::look_at_recent(path, &mut shares.following(), is);
             (recent.exists, recent.unavailable)
         };
         assert_eq!(look(file.clone(), std::fs::Metadata::is_file), (true, false));

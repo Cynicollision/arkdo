@@ -47,7 +47,7 @@ test.skipIf(isMac())('APP-3.5 the ☰ button starts the sidebar header with a fo
     const button = screen.getByRole('button', { name: 'Menu' });
     await button.click();
     // In the header it opens under the button.
-    expect(lastMenu()).toMatchObject({ kind: 'appMenu', y: button.element().getBoundingClientRect().bottom });
+    await expect.poll(lastMenu).toMatchObject({ kind: 'appMenu', y: button.element().getBoundingClientRect().bottom });
 });
 
 test.skipIf(isMac())(
@@ -60,7 +60,7 @@ test.skipIf(isMac())(
         const button = screen.getByRole('button', { name: 'Menu' });
         await button.click();
         // It opens from the button's top, so the system puts it above when it doesn't fit below.
-        expect(lastMenu()).toMatchObject({ kind: 'appMenu', y: button.element().getBoundingClientRect().top });
+        await expect.poll(lastMenu).toMatchObject({ kind: 'appMenu', y: button.element().getBoundingClientRect().top });
     },
 );
 

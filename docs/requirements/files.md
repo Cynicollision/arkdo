@@ -7,7 +7,7 @@ How documents and folders get into Arkdo: double-clicking, the command line, the
 | ID | Requirement | Status |
 |---|---|---|
 | FILE-1.1 | Opening a document from the file manager (double-click, **Open with**) shall open it in a tab, starting Arkdo if it isn't running. | Partial |
-| FILE-1.2 | Arkdo shall run once. Opening a document while it's running shall open a tab in the existing window and bring the window to the front, or open alone if the window was closed (HOME-3.3). What's opened while the window is starting opens once it has, after the last session comes back if it does, so the session never takes its place. | Implemented |
+| FILE-1.2 | Arkdo shall run once. Opening a document while it's running shall open a tab in the existing window and bring the window to the front, or open alone if the window was closed (HOME-3.3). What's opened while the window is starting opens once it has, after the last session comes back if it does, so the session never takes its place. | Partial |
 | FILE-1.3 | `arkdo <path> …` on the command line shall open each file as a tab and a folder as the open folder, by the same rules as dropping them (FILE-3). | Implemented |
 | FILE-1.4 | Opening a document that's already in a tab, from outside the app or by a link (TAB-5.1), shall switch to that tab rather than open a second one. Paths are compared without case on Windows and the Mac, as their file systems compare names, and on the Mac an accented letter is the same however it's written (one character, or a letter and its accent). | Implemented |
 | FILE-1.5 | Arkdo opens files ending in `.md` or `.markdown`, in any case. Asked to open anything else, it shall say **Arkdo opens Markdown files (.md, .markdown)** and open nothing for that file. Something on a drive or share that can't be reached now, from outside the app or by a link, shall say **Can't be reached right now:** and the path. | Implemented |
@@ -52,11 +52,11 @@ How documents and folders get into Arkdo: double-clicking, the command line, the
 
 | ID | Requirement | Status |
 |---|---|---|
-| FILE-6.1 | Every open document shall be watched, and reloaded when it changes (VIEW-5). | Implemented |
+| FILE-6.1 | Every open document shall be watched, and reloaded when it changes (VIEW-5). | Partial |
 | FILE-6.2 | The open folder shall be watched. A new document, or a folder that gains its first document, shall appear in the tree within a second. One that's deleted, or a folder left with no documents, shall disappear. | Implemented |
 | FILE-6.3 | When an open document is deleted or moved, its tab shall keep the last content shown, mark the tab, and show **This file was deleted or moved.** with **Close Tab**. If a file appears at that path again, the tab reloads it and the banner goes. | Implemented |
 | FILE-6.4 | A renamed document shall show in the tree as one file gone and one new, since renames can't be tracked reliably on every platform. An open tab of the old name acts as in FILE-6.3. | Implemented |
-| FILE-6.5 | If the open folder itself is deleted or moved, the sidebar shall say **This folder no longer exists** with **Close Folder**. | Implemented |
+| FILE-6.5 | If the open folder itself is deleted or moved, the sidebar shall say **This folder no longer exists** with **Close Folder**. | Partial |
 | FILE-6.6 | Where the system can't report changes in a folder or to a document (some network shares), the app shall check for changes every 2 seconds instead (owner, 2026-12-03). | Implemented |
 | FILE-6.7 | Having a document or a folder open in Arkdo shall never stop the user moving or renaming the folders above it in the file manager. | Implemented |
 
@@ -73,6 +73,9 @@ How documents and folders get into Arkdo: double-clicking, the command line, the
 - **On a network share, Windows may still refuse to rename the folders above** an open document or the open folder, since it gives the lock that lets a rename through only on the computer's own drives (FILE-6.7, M04 T2).
 - **A document or folder whose name isn't valid Unicode**, which Windows allows, isn't shown in the tree or opened from the command line or a dialog, since the window can't be sent its path.
 - **A folder checked every 2 seconds** (FILE-6.6) is checked only once its walk has reached every folder: one whose walk was stopped (FILE-5.2), or that's past the 20,000-folder limit (FILE-5.4), shows no changes until a **Rescan**.
+- **A document opened through a symbolic link** isn't reloaded when the file it leads to is saved (FILE-6.1). M04's T11 fixes this and the next two.
+- **A drive or share opened as the folder on Windows** doesn't say it's gone (FILE-6.5).
+- **What's dropped, or chosen in a dialog, while the window starts** can lose its place in front to the session coming back, and so can a document opened while **Reopen** is waiting on a slow drive (FILE-1.2).
 
 ## Notes
 

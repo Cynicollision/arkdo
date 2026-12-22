@@ -54,6 +54,45 @@ test('DIAG-1.7 a drawing’s attributes lose every address but its own, and its 
     expect(svg.querySelector('a')?.getAttribute('href')).toBe('https://example.com/page');
 });
 
+test('DIAG-1.7 an image in a label loses its srcset, whatever its first address is, and a link what it would tell', () => {
+    for (const first of ['#a 0.1x', 'data:image/png;base64,AAAA 0.1x', ' #a 1w', '']) {
+        const srcset = `${first}, https://example.com/a.png 1x`;
+        const svg = cleaned(
+            '<svg><foreignObject><div xmlns="http://www.w3.org/1999/xhtml">' +
+                `<img src="#b" srcset="${srcset}" sizes="1px" attributionsrc="https://example.com/b">` +
+                '<a href="other.md" ping="https://example.com/c">A link</a></div></foreignObject></svg>',
+        );
+        expect(svg.querySelector('img'), srcset).not.toBeNull();
+        expect(svg.querySelector('svg')?.outerHTML, srcset).not.toContain('example.com');
+    }
+});
+
+test('DIAG-1.7 a stylesheet keeps only the kinds of rule that are known to be clean', () => {
+    const svg = cleaned(
+        '<svg><style>' +
+            '@function --f() { result: url(https://example.com/a.png); }' +
+            '#d .a { background: --f(); color: red; }' +
+            '@font-face { font-family: x; src: url(https://example.com/f.woff); }' +
+            '@keyframes dash { to { stroke-dashoffset: 0; } }' +
+            '@media screen { #d .b { color: blue; } }' +
+            '</style></svg>',
+    );
+    const css = svg.querySelector('style')?.textContent ?? '';
+    expect(css).not.toMatch(/example\.com|@function|@font-face/);
+    expect(css).toMatch(/color: red/);
+    expect(css).toMatch(/@keyframes dash/);
+    expect(css).toMatch(/@media screen/);
+});
+
+test('VIEW-1.8 a label can’t pass for a part of the app, such as a Copy button, and keeps its other classes', () => {
+    const svg = cleaned(
+        '<svg><foreignObject><div xmlns="http://www.w3.org/1999/xhtml" class="nodeLabel arkdo-code">' +
+            '<div class="arkdo-copy">Copy</div><div class="arkdo-mermaid mine"><code>x</code></div></div></foreignObject></svg>',
+    );
+    expect(svg.querySelector('[class*="arkdo-"]')).toBeNull();
+    expect(svg.querySelector('.nodeLabel .mine')?.textContent).toBe('x');
+});
+
 test('DIAG-1.7 an address can’t hide in a custom property, a var() fallback or an @property rule', () => {
     const svg = cleaned(
         '<svg><style>' +

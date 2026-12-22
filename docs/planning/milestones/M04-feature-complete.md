@@ -101,6 +101,8 @@ From the planning session of 2026-12-20 (owner). Each is cheap to change before 
   4. **What a document may load or run, and what ships:** the renderer's changes since M01's review, `links.rs`, `shares.rs`, `diagrams.rs`, the Content Security Policy, the capabilities with the About window's, the credits' build step, and `.github/workflows/`.
   5. **The front end, and the input behind it:** `App.svelte`, `app/src/lib/` and `app/src/document/` with find and the outline, `menu.rs`, `small_window.rs`, and the Mac's `swipe.rs`, `smooth_scroll.rs` and `full_screen.rs`.
 
+  Area 5 went to two reviewers, the window with its input and the document view, as M01 split them, since it's about 10,000 lines. The security holes found, an image in a diagram's label that loads from the web and a symbolic link that leads to another computer, are fixed in PR 66.
+
   The reviews change only docs, in one PR: each area's row in the backlog's Reviews table, and its findings in the Inbox. They also check that dialogs and context menus are native throughout (APP-1.5), and each requirement's status. A security hole is fixed at once, in a PR of its own. *Done when:* every area has its row, and the owner has sorted each finding.
 - [ ] **T11 — Fixes.** What T10 found, split by area into T11a and on once the owner has sorted it. *Done when:* each is fixed with a test where one can catch it, and CI passes on `main`.
 
@@ -114,6 +116,8 @@ By hand, in one sitting, once T11 is done or whenever the owner is next at a Win
 - [ ] About, Credits and Licenses and the outline, from ☰, About following **Theme** while it's open, and whether ☰'s 26 items fit a 1080p screen at 150% (T4 to T6).
 - [ ] With the keyboard alone: F6 and Shift+F6, Ctrl+Shift+PageUp and PageDown, Tab all the way round the window, and Shift+F10 and the menu key on a tab, a tree row, a link and a recent, whose menus open beside it (T7).
 - [ ] The main tasks with Narrator, and with Windows' text size at 150%: the main window at its smallest, and Preferences and About, opened after setting it, whole and without a scroll bar (T8).
+- [ ] A window closed maximized comes back maximized, and at its size before when restored (T10).
+- [ ] A folder that's a symbolic link to a share still opens, with its images (PR 66).
 
 ## Definition of done
 

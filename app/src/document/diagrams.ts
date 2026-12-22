@@ -231,10 +231,13 @@ async function turn(key: string, entry: Entry, source: string, theme: DiagramThe
 }
 
 /**
- * Attributes that load what they name. A link (`<a href>`, or Mermaid's `xlink:href`) loads nothing, and is the
+ * Attributes that load the address they hold. A link (`<a href>`, or Mermaid's `xlink:href`) loads nothing, and is the
  * document view's to follow.
  */
-const LOADING = new Set(['href', 'src', 'srcset', 'poster', 'background', 'data']);
+const LOADING = new Set(['href', 'src', 'poster', 'background', 'data']);
+
+/** Attributes that hold a list of addresses, or tell one of a click or a load. A drawing has no use for any. */
+const REACHING = new Set(['srcset', 'imagesrcset', 'ping', 'attributionsrc']);
 
 /** A CSS value that may load something: an address, or an image function, other than one within the drawing. */
 const LOADS = /url\(\s*(?!["']?\s*#)|image\(|image-set\(|cross-fade\(|element\(/i;
@@ -277,10 +280,31 @@ const REMOVED = new Set([
 ]);
 
 /**
+ * The kinds of CSS rule a drawing keeps, by their class's name. Each holds only declarations and other rules, which are
+ * cleaned. A kind not listed is dropped, since what it holds may not be told: `@function`'s `result`, say.
+ */
+const RULES = new Set([
+    'CSSStyleRule',
+    'CSSNestedDeclarations',
+    'CSSKeyframesRule',
+    'CSSKeyframeRule',
+    'CSSMediaRule',
+    'CSSSupportsRule',
+    'CSSContainerRule',
+    'CSSLayerBlockRule',
+    'CSSScopeRule',
+    'CSSStartingStyleRule',
+]);
+
+/** The app's own classes, but for those Mermaid makes from the drawing's id, `arkdo-diagram-1`. */
+const OWN_CLASS = /^arkdo-(?!diagram-\d)/;
+
+/**
  * Removes from a drawing everything that could load from outside it (DIAG-1.7): the elements in {@link REMOVED},
- * images and other loading attributes that aren't `#id` or `data:`, and CSS that names an address or an image, in its
- * `<style>` elements, `style` attributes and presentation attributes. The drawing's own references
- * (`url(#arrowhead)`) stay.
+ * the attributes in {@link REACHING}, images and other loading attributes that aren't `#id` or `data:`, and CSS that
+ * names an address or an image, in its `<style>` elements, `style` attributes and presentation attributes. The
+ * drawing's own references (`url(#arrowhead)`) stay. The app's own classes go too, so a label can't pass for a part of
+ * the app, such as a code block's **Copy** button (VIEW-1.8).
  */
 export function withoutWebAddresses(svg: string): string {
     const template = document.createElement('template');
@@ -291,7 +315,9 @@ export function withoutWebAddresses(svg: string): string {
     for (const element of template.content.querySelectorAll('*')) {
         for (const attribute of [...element.attributes]) {
             const name = attribute.localName.toLowerCase();
-            if (LOADING.has(name)) {
+            if (REACHING.has(name)) {
+                element.removeAttributeNode(attribute);
+            } else if (LOADING.has(name)) {
                 if (element.localName !== 'a' && !/^\s*(#|data:)/i.test(attribute.value)) {
                     element.removeAttributeNode(attribute);
                 }
@@ -306,6 +332,7 @@ export function withoutWebAddresses(svg: string): string {
                 element.removeAttributeNode(attribute);
             }
         }
+        element.classList.remove(...[...element.classList].filter((name) => OWN_CLASS.test(name)));
         if (element.localName === 'style') element.textContent = cleanStylesheet(element.textContent);
         if (element.localName === 'a') plainLink(element);
     }
@@ -329,21 +356,21 @@ function plainLink(link: Element): void {
 }
 
 /**
- * The stylesheet as the browser reads it, without any declaration that could load something, and with only the rules
- * that hold declarations or other rules: so no `@import`, and no `@property`, whose `initial-value` could name one.
+ * The stylesheet as the browser reads it, without any declaration that could load something, and with only the kinds of
+ * rule in {@link RULES}: so no `@import`, and no `@property`, whose `initial-value` could name one. If anything that
+ * could load is left all the same, none of it is kept.
  */
 function cleanStylesheet(css: string): string {
     const sheet = new CSSStyleSheet();
     // Parsing loads nothing until the sheet is used, and a constructed sheet ignores `@import`.
     sheet.replaceSync(css);
     cleanRules(sheet);
+    const cleaned = [...sheet.cssRules].map((rule) => rule.cssText).join('\n');
+    if (LOADS.test(cleaned)) return '';
     // The browser writes a string's escapes out resolved, so `\3c /style\3e ` would come back as `</style>`, which
     // would end the `<style>` when the drawing is put in the page and let what follows in unclean. No `<` is left
     // as one: in CSS it only ever stands in a string or an escape, where `\3c ` reads the same.
-    return [...sheet.cssRules]
-        .map((rule) => rule.cssText)
-        .join('\n')
-        .replace(/</g, '\\3c ');
+    return cleaned.replace(/</g, '\\3c ');
 }
 
 interface RuleOwner {
@@ -355,12 +382,15 @@ function cleanRules(owner: RuleOwner): void {
     for (let index = owner.cssRules.length - 1; index >= 0; index--) {
         const rule = owner.cssRules[index];
         if (!rule) continue;
+        // A keyframes rule's own rules are all keyframes, which are kept, so it never deletes by index.
+        if (!RULES.has(rule.constructor.name)) {
+            owner.deleteRule?.(index);
+            continue;
+        }
         const style = 'style' in rule && rule.style instanceof CSSStyleDeclaration ? rule.style : undefined;
         const nested = 'cssRules' in rule && rule.cssRules instanceof CSSRuleList ? (rule as RuleOwner) : undefined;
         if (style) cleanDeclarations(style);
         if (nested) cleanRules(nested);
-        // A keyframes rule's own rules are all keyframes, which have declarations, so it never deletes by index.
-        if (!style && !nested) owner.deleteRule?.(index);
     }
 }
 

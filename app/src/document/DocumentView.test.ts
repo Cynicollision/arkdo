@@ -625,6 +625,7 @@ test('DIAG-1.7 nothing in a diagram loads from the web, neither while it’s dra
                 '.label div { background: var(--c, transparent) url(https://example.com/var.png) }"}}%%',
             'flowchart LR',
             `    A["An image: <img src='https://example.com/label.png'>"] --> B`,
+            `    B --> C["Another: <img srcset='#a 0.1x, https://example.com/list.png 1x'>"]`,
             '```',
             '',
             '```mermaid',

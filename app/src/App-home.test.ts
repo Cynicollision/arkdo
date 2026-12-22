@@ -117,7 +117,7 @@ test('HOME-1.3 a recent on a share that can’t be reached says so, and is tried
     );
     await expect.element(away).not.toHaveAttribute('aria-disabled', 'true');
     await away.click({ button: 'right' });
-    expect(fakeContextMenus().at(-1)).toEqual({ kind: 'recent', exists: false });
+    await expect.poll(() => fakeContextMenus().at(-1)).toEqual({ kind: 'recent', exists: false });
     await away.click();
     await expect.element(screen.getByText(`Can't be reached right now: ${share}`)).toBeVisible();
     setFakeOffline(share, false);
@@ -136,9 +136,9 @@ test('HOME-1.3 FILE-7.1 a recent’s menu removes it, copies its path, and revea
     const screen = await started({ recentFolders: [repo, 'C:\\gone'] });
     const gone = screen.getByRole('button', { name: /gone/ });
     await gone.click({ button: 'right', force: true });
-    expect(fakeContextMenus().at(-1)).toEqual({ kind: 'recent', exists: false });
+    await expect.poll(() => fakeContextMenus().at(-1)).toEqual({ kind: 'recent', exists: false });
     await screen.getByRole('button', { name: /^repo/ }).click({ button: 'right' });
-    expect(fakeContextMenus().at(-1)).toEqual({ kind: 'recent', exists: true });
+    await expect.poll(() => fakeContextMenus().at(-1)).toEqual({ kind: 'recent', exists: true });
     await chooseFakeMenuItem('recent-reveal');
     expect(fakeRevealed()).toEqual([repo]);
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
@@ -160,11 +160,11 @@ test('HOME-1.6 ↑ and ↓ move through Home’s items and Enter opens one', asy
     await expect.element(screen.getByRole('button', { name: /loose\.md/ })).toBeVisible();
     // Nothing has focus yet, so the first ↓ goes to the first item.
     await userEvent.keyboard('{ArrowDown}');
-    expect(document.activeElement?.textContent).toContain('Open File…');
+    await expect.poll(() => document.activeElement?.textContent).toContain('Open File…');
     await userEvent.keyboard('{ArrowDown}');
-    expect(document.activeElement?.textContent).toContain('Open Folder…');
+    await expect.poll(() => document.activeElement?.textContent).toContain('Open Folder…');
     await userEvent.keyboard('{ArrowDown}');
-    expect(document.activeElement?.textContent).toContain('loose.md');
+    await expect.poll(() => document.activeElement?.textContent).toContain('loose.md');
     await userEvent.keyboard('{ArrowUp}{ArrowDown}{Enter}');
     await expect.element(screen.getByRole('heading', { name: 'Loose' })).toBeVisible();
 });

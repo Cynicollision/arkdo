@@ -174,7 +174,7 @@ test('SRCH-1.4 the keyboard stays in the box after clicking the bar’s buttons'
     // From the document too, a click on the bar brings the keyboard to it.
     box()!.blur();
     await screen.getByRole('button', { name: 'Whole Word' }).click();
-    expect(document.activeElement).toBe(box());
+    await expect.poll(() => document.activeElement).toBe(box());
 });
 
 test('SRCH-1.1 the box has room for what’s typed, beside its count and toggles', async () => {

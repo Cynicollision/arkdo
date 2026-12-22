@@ -86,7 +86,7 @@ test('TAB-1.3 clicking a tab switches to its document at the place it was left',
 test('TAB-1.6 the × and a middle click close an unpinned tab', async () => {
     const screen = await started();
     await screen.getByRole('button', { name: 'Close c.md' }).click();
-    expect(tabNames()).toEqual(['a.md', 'b.md *']);
+    await expect.poll(tabNames).toEqual(['a.md', 'b.md *']);
     tabElement('a.md').dispatchEvent(new MouseEvent('auxclick', { button: 1, bubbles: true, cancelable: true }));
     await expect.poll(() => tabNames()).toEqual(['b.md *']);
 });
@@ -171,9 +171,9 @@ test('TAB-3.3 Close Unpinned Tabs on a pinned tab closes the rest, and is greyed
 test('TAB-1.8 ▾ lists the row’s tabs, and choosing one switches to it', async () => {
     const screen = await started();
     await screen.getByRole('button', { name: 'All tabs' }).click();
-    expect(fakeContextMenus()).toEqual([
-        expect.objectContaining({ kind: 'tabList', names: ['a.md', 'b.md', 'c.md'], active: 2 }),
-    ]);
+    await expect
+        .poll(fakeContextMenus)
+        .toEqual([expect.objectContaining({ kind: 'tabList', names: ['a.md', 'b.md', 'c.md'], active: 2 })]);
     await chooseFakeMenuItem('tab-list-1');
     await expect.element(screen.getByRole('heading', { name: 'b' })).toBeVisible();
 });
@@ -425,7 +425,7 @@ test('VIEW-6.1 double-clicking a tab selects none of its name, and double-clicki
     await userEvent.dblClick(tabElement('c.md'));
     expect(window.getSelection()?.toString()).toBe('');
     await userEvent.dblClick(screen.getByText('Paragraph 0 of c.'), { position: { x: 12, y: 8 } });
-    expect(window.getSelection()?.toString().trim()).toBe('Paragraph');
+    await expect.poll(() => window.getSelection()?.toString().trim()).toBe('Paragraph');
 });
 
 test('APP-3.3 TAB-5.3 swiping the Mac’s trackpad goes Back and Forward, unless it scrolls something sideways', async () => {

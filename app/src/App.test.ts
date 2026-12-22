@@ -155,7 +155,7 @@ test('VIEW-7.6 a file over 10 MB isn’t shown, and can be revealed', async () =
     await expect.element(screen.getByRole('heading', { name: 'Small' })).not.toBeInTheDocument();
     await expect.element(screen.getByRole('heading', { name: 'Huge' })).not.toBeInTheDocument();
     await screen.getByRole('button', { name: isMac() ? 'Reveal in Finder' : 'Reveal in File Explorer' }).click();
-    expect(fakeRevealed()).toEqual([path]);
+    await expect.poll(fakeRevealed).toEqual([path]);
     await setFakeFile(path, '# Smaller');
     await expect.element(screen.getByRole('heading', { name: 'Smaller' })).toBeVisible();
     await expect.element(screen.getByText(/too large to show/)).not.toBeInTheDocument();
@@ -302,7 +302,7 @@ test('APP-2.2 the status bar shows the path, and clicking it copies it and says 
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
     const screen = await opened();
     await screen.getByRole('button', { name: path }).click();
-    expect(writeText).toHaveBeenCalledWith(path);
+    await expect.poll(() => writeText).toHaveBeenCalledWith(path);
     await expect.element(screen.getByText('Copied')).toBeVisible();
     await expect.element(screen.getByText('Copied')).not.toBeInTheDocument();
 });
@@ -311,7 +311,7 @@ test('APP-2.3 right-clicking the path opens its menu, whose items copy and revea
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
     const screen = await opened();
     await screen.getByRole('button', { name: path }).click({ button: 'right' });
-    expect(fakeContextMenus()).toEqual([{ kind: 'path', relative: false }]);
+    await expect.poll(fakeContextMenus).toEqual([{ kind: 'path', relative: false }]);
     await chooseFakeMenuItem('copy-path');
     expect(writeText).toHaveBeenCalledWith(path);
     await chooseFakeMenuItem('reveal-path');
@@ -344,9 +344,9 @@ test('VIEW-6.4 Copy Link copies where the link right-clicked goes', async () => 
     const screen = await opened('# Notes\n\n[Web](https://example.com/a)');
     await screen.getByRole('link', { name: 'Web' }).click({ button: 'right' });
     // WebKit on the Mac selects the word right-clicked, as Safari does, so the menu may offer Copy too.
-    expect(fakeContextMenus()).toEqual([
-        { kind: 'document', selection: expect.any(Boolean) as boolean, link: true, diagram: false },
-    ]);
+    await expect
+        .poll(fakeContextMenus)
+        .toEqual([{ kind: 'document', selection: expect.any(Boolean) as boolean, link: true, diagram: false }]);
     await chooseFakeMenuItem('copy-link');
     expect(writeText).toHaveBeenCalledWith('https://example.com/a');
 });
