@@ -23,13 +23,13 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 | VIEW-2.1 | Documents shall be set in GitHub's style of typography using the system's fonts: Segoe UI Variable and Cascadia Mono on Windows, SF Pro and SF Mono on the Mac. Preferences can switch the body text and headings to the system's serif, New York on the Mac and Georgia on Windows (PREF-2.4, owner, 2026-12-19). | Implemented |
 | VIEW-2.2 | **View → Width** (and Preferences, PREF-2.2) shall offer **Full**, which uses the whole width of the document area, or **Document** at 50%, 60%, 70%, 80% or 90% of it, centered, with its text never wider than 980 px at 100% zoom, so lines stay readable on a wide screen. The default is Document at 80% (owner, 2026-11-29, was VIEW-Q1). | Implemented |
 | VIEW-2.3 | Light and dark (APP-1.3) shall apply to the document, its code highlighting, math and diagrams. | Implemented |
-| VIEW-2.4 | A table or code block wider than the document shall scroll sideways within itself, with ← and → too once Tab reaches it. The document itself never scrolls sideways. A diagram shrinks to fit instead (DIAG-1.5, owner, 2026-11-29). | Partial |
+| VIEW-2.4 | A table, code block or math wider than the document shall scroll sideways within itself, with ← and → too once Tab reaches it. The document itself never scrolls sideways. A diagram shrinks to fit instead (DIAG-1.5, owner, 2026-11-29). | Implemented |
 
 ## VIEW-3 Links and local images work
 
 | ID | Requirement | Status |
 |---|---|---|
-| VIEW-3.1 | A link to another document, relative to this one or absolute, shall open it as TAB-5.1 says, scrolled to its `#heading` if the link names one. | Partial |
+| VIEW-3.1 | A link to another document, relative to this one or absolute, shall open it as TAB-5.1 says, scrolled to its `#heading` if the link names one. | Implemented |
 | VIEW-3.2 | A `#heading` link shall scroll to that heading in the document. The heading gone to shall have the keyboard, so Tab and a screen reader go on from it. | Implemented |
 | VIEW-3.3 | Web links (`http:`, `https:`) and `mailto:` links shall open in the system's default browser or mail app. | Implemented |
 | VIEW-3.4 | A link to any other local file or folder shall reveal it in the file manager (FILE-7) rather than open it, so a link can never launch a program. | Implemented |
@@ -61,7 +61,7 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 
 | ID | Requirement | Status |
 |---|---|---|
-| VIEW-6.1 | The user can select any text in the document and copy it (Ctrl+C), as plain text and as formatted text for pasting into rich editors. The interface around it, and a diagram in its expanded view (DIAG-4.1), aren't selected by clicking. Math is copied as its TeX source, with its dollar signs (owner, 2026-12-22). | Partial |
+| VIEW-6.1 | The user can select any text in the document and copy it (Ctrl+C), as plain text and as formatted text for pasting into rich editors. The interface around it, and a diagram in its expanded view (DIAG-4.1), aren't selected by clicking. Math is copied as its TeX source, with its dollar signs (owner, 2026-12-22): `$…$` inline and `$$…$$` for display, however it's written, and an expression whole if any of it is selected. | Implemented |
 | VIEW-6.2 | Ctrl+A shall select the whole document and nothing outside it. | Implemented |
 | VIEW-6.3 | **Zoom In**, **Zoom Out** and **Actual Size** (APP-3.1, Ctrl + mouse wheel, and pinching the trackpad) shall zoom the document from 50% to 300% in 10% steps. The zoom shall apply to the document only, not the tabs, tree or status bar, be the same for every document, and be remembered between sessions. | Implemented |
 | VIEW-6.4 | Right-clicking the document shall offer **Copy** (with a selection), **Select All**, **Copy Link** on a link, and **Copy Source** on a diagram (DIAG-4.3). | Implemented |
@@ -81,7 +81,7 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 
 | ID | Requirement | Status |
 |---|---|---|
-| VIEW-8.1 | The user can show an outline of the active document's headings, in a panel at the document's right, in order and indented by how they're nested, named as they read in the document. A document with no headings shall say so. | Implemented |
+| VIEW-8.1 | The user can show an outline of the active document's headings, in a panel at the document's right, in order and indented by how they're nested, named as they read in the document, without a footnote's mark. A document with no headings shall say so. | Implemented |
 | VIEW-8.2 | Choosing a heading shall scroll the document to it and add a step to the window's history, as following a `#heading` link does (TAB-5.2). | Implemented |
 | VIEW-8.3 | The outline shall mark the heading the reader is under, and follow live reloads (VIEW-5). | Implemented |
 | VIEW-8.4 | **View → Show Outline** (Ctrl+Shift+B) shall show and hide it, and showing it shall put the keyboard on the heading the reader is under. Its keys shall be the tree's (TREE-2.4): ↑ and ↓ move, Enter goes to the heading, and typing its first letters jumps to it. Esc shall return to the document, at the heading last gone to if it hasn't been scrolled since, leaving the outline open. | Implemented |
@@ -94,9 +94,6 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 - **A drive letter mapped to a share** counts as this computer, so a document's link or image there is followed like any other. The share is already connected, so no other computer is reached for it (APP-5.2).
 - **A save that pauses partway**, with nothing written for as long as the file takes to read, is shown half-written until the next change. A file that changes while it's read is read again (VIEW-5.5), but a pause can't be told from a finished save.
 - **Other encodings are guessed only so far** (VIEW-7.2). UTF-32 with a byte-order mark, and UTF-16 without one whose text is mostly ASCII, are decoded as such; anything else not UTF-8, such as Windows-1252, is decoded as UTF-8 with what isn't valid replaced. Each shows the bar.
-- **A link in a diagram's expanded view** does nothing when clicked (VIEW-3.1). M04's T11 fixes this and the next two.
-- **Wide math can make the document scroll sideways** (VIEW-2.4): a `$$…$$` written on one line, or inline math wider than the document.
-- **Math copies as its parts, twice** (VIEW-6.1).
 - **A web image in a `<source>` whose address has a comma in it** doesn't load once allowed (VIEW-4.3).
 - **Differences from GitHub, kept on purpose** (VIEW-1.9):
   - A heading has no link icon beside it on hover. GitHub's is for copying a link to the heading, which a viewer of local files has less use for.

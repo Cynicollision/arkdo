@@ -2,6 +2,7 @@ import { render } from '@arkdo/render';
 import '@arkdo/render/document.css';
 import { afterEach, expect, test } from 'vitest';
 import '../theme.css';
+import { markWide, unmarkWide } from './wide.ts';
 
 let host: HTMLElement | undefined;
 
@@ -28,6 +29,44 @@ test('VIEW-2.4 a wide table or code block scrolls within itself, and the documen
         expect(block?.clientWidth).toBeLessThanOrEqual(400);
         expect(block?.scrollWidth).toBeGreaterThan(400);
     }
+});
+
+const longText = String.raw`\text{${'words that never wrap '.repeat(12)}}`;
+
+test('VIEW-2.4 wide math scrolls within itself, on one line, on lines of its own or in a sentence', async () => {
+    for (const [markdown, selector] of [
+        [`$$${longText}$$`, '.katex-display'],
+        [`Before $$${longText}$$ after.`, '.katex-display'],
+        [`$$\n${longText}\n$$`, '.katex-display'],
+        [`Some $x$ and $${longText}$ in a sentence.`, '.katex[data-wide]'],
+        [`- An item\n\n  > Quoted $${longText}$.`, '.katex[data-wide]'],
+    ] as const) {
+        const article = await show(markdown, 400);
+        const before = article.innerHTML;
+        markWide(article);
+        expect(article.scrollWidth, markdown).toBeLessThanOrEqual(article.clientWidth);
+        const wide = [...article.querySelectorAll<HTMLElement>(selector)];
+        expect(wide, markdown).toHaveLength(1);
+        expect(wide[0]?.scrollWidth, markdown).toBeGreaterThan(400);
+        // It's a stop for Tab with a name (APP-3.2, APP-9.2), and a patch sees none of the marks.
+        expect([wide[0]?.tabIndex, wide[0]?.getAttribute('aria-label')], markdown).toEqual([0, 'Math']);
+        unmarkWide(article);
+        expect(article.innerHTML, markdown).toBe(before);
+        article.remove();
+    }
+});
+
+test('VIEW-2.4 inline math that fits or can wrap isn’t marked, and one marked is let go when there’s room', async () => {
+    const article = await show(`$x^2$ and $${'a + b + '.repeat(40)}c$ and $${longText}$.`, 400);
+    const marked = () => [...article.querySelectorAll('.katex')].map((math) => math.hasAttribute('data-wide'));
+    markWide(article);
+    expect(marked()).toEqual([false, false, true]);
+    markWide(article);
+    expect(marked()).toEqual([false, false, true]);
+    article.style.width = '4000px';
+    markWide(article);
+    expect(marked()).toEqual([false, false, false]);
+    expect(article.querySelector('[tabindex], [role="group"]')).toBeNull();
 });
 
 /** The space between the bottom of one element and the top of another. */

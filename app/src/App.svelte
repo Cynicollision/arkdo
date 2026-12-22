@@ -600,7 +600,7 @@
         void windowState.goBy(event.button === 3 ? -1 : 1);
     }
 
-    /** The webview's own context menu never shows (APP-1.5): the document and the status bar have the app's. */
+    /** The webview's own context menu never shows (APP-1.5). What has a menu, such as a tab, opens the app's itself. */
     function contextmenu(event: MouseEvent): void {
         event.preventDefault();
     }
@@ -982,6 +982,7 @@
                                         onwebimages={(value) => void windowState.setWebImages(value)}
                                         onreveal={() => void windowState.reveal()}
                                         onretry={() => void windowState.retry()}
+                                        oncopycode={(code) => void copyText(code).catch(() => undefined)}
                                         zoom={windowState.settings.zoom}
                                         width={windowState.settings.width}
                                         font={windowState.settings.font}

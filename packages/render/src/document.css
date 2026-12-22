@@ -397,14 +397,29 @@
     text-decoration: line-through;
 }
 
-/* Math (VIEW-1.5). Display math scrolls sideways within itself when it's wider than the document (VIEW-2.4). */
-.arkdo-document .arkdo-math {
+/*
+ * Math (VIEW-1.5). Display math scrolls sideways within itself when it's wider than the document (VIEW-2.4), on lines of
+ * its own or within a line.
+ */
+.arkdo-document .katex-display {
     overflow-x: auto;
     overflow-y: hidden;
 }
 
 .arkdo-document .arkdo-math .katex-display {
     margin: 0;
+}
+
+/*
+ * So does inline math with a part that's wider, which can't wrap. Whoever shows the document marks it (`data-wide`),
+ * since a box that scrolls no longer sits on its line's baseline, which would misplace all other inline math.
+ */
+.arkdo-document .katex[data-wide] {
+    display: inline-block;
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    vertical-align: middle;
 }
 
 /* An expression KaTeX can't render shows its source, marked as an error, with KaTeX's message as its title. */

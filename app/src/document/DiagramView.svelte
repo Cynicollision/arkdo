@@ -7,7 +7,7 @@
     import { untrack } from 'svelte';
     import Icon from '../lib/Icon.svelte';
     import { commandHeld, isMac, mainPress, pinched } from '../lib/shortcuts.ts';
-    import type { Drawing } from './diagrams.ts';
+    import { giveOwnIds, type Drawing } from './diagrams.ts';
 
     let {
         drawing,
@@ -48,6 +48,8 @@
     $effect(() => {
         const svg = drawing.kind === 'svg' ? canvas?.querySelector<SVGSVGElement>(':scope > svg') : undefined;
         const area = canvas;
+        // The document shows the same drawing.
+        if (svg) giveOwnIds(svg);
         untrack(() => resize(area, svg));
     });
 
@@ -136,23 +138,36 @@
 
     function pointerdown(event: PointerEvent): void {
         if (!mainPress(event)) return;
-        // The drag goes on outside the stage. A pointer that's already gone can't be captured, and still drags.
-        try {
-            stage?.setPointerCapture(event.pointerId);
-        } catch {
-            // Nothing to capture.
-        }
         dragging = { pointer: event.pointerId, x: event.clientX - x, y: event.clientY - y };
         dragged = false;
     }
 
     function pointermove(event: PointerEvent): void {
         if (dragging?.pointer !== event.pointerId) return;
+        // A press let go outside the stage before it was a drag.
+        if (event.buttons === 0) {
+            dragging = undefined;
+            return;
+        }
         const [nextX, nextY] = [event.clientX - dragging.x, event.clientY - dragging.y];
         if (!dragged && Math.hypot(nextX - x, nextY - y) < SLOP) return;
+        if (!dragged) capture(event.pointerId);
         dragged = true;
         x = event.clientX - dragging.x;
         y = event.clientY - dragging.y;
+    }
+
+    /**
+     * Has a drag go on outside the stage. A press isn't captured until it's a drag, since the click that ends it would
+     * go to the stage, not to the link pressed.
+     */
+    function capture(pointer: number): void {
+        // A pointer that's already gone can't be captured, and still drags.
+        try {
+            stage?.setPointerCapture(pointer);
+        } catch {
+            // Nothing to capture.
+        }
     }
 
     function pointerup(event: PointerEvent): void {
@@ -184,12 +199,15 @@
         if (document.activeElement !== stop) dialog?.focus();
     }
 
-    /** A link is followed by the app, and never navigates the window (APP-5.5), unless the press was a drag. */
+    /**
+     * A link is followed by the app, and never navigates the window (APP-5.5), unless the click ended a drag. One from
+     * the keyboard, which counts no presses, never did.
+     */
     function click(event: MouseEvent): void {
         const link = (event.target as Element | null)?.closest('a[href]');
         if (!link) return;
         event.preventDefault();
-        if (!dragged) onfollow(link.getAttribute('href') ?? '');
+        if (!dragged || event.detail === 0) onfollow(link.getAttribute('href') ?? '');
     }
 
     /** A middle click on a link follows it as a click does, and never opens a window. */
@@ -233,7 +251,10 @@
             <Icon name="x" />
         </button>
     </div>
-    <!-- Dragging pans, as the arrow keys do on the dialog, so the stage itself needs no role. -->
+    <!--
+        Dragging pans, as the arrow keys do on the dialog, so the stage itself needs no role. A link in the diagram is
+        never dragged out of it, which would end the pan.
+    -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
         class="stage"
@@ -243,6 +264,7 @@
         onpointermove={pointermove}
         onpointerup={pointerup}
         onpointercancel={pointerup}
+        ondragstart={(event) => event.preventDefault()}
     >
         <div class="canvas arkdo-document" bind:this={canvas} style:transform="translate({x}px, {y}px) scale({scale})">
             {#if drawing.kind === 'svg'}

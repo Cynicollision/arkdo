@@ -472,7 +472,6 @@ export function fakeTitle(): string {
     return title;
 }
 
-/** Makes the commands named answer after `ms` milliseconds, for calls made from now on, as a slow disk would. */
 /**
  * Whether the diagrams' page gets ready when it's opened, and which diagrams it never finishes drawing, until the
  * next install (DIAG-1.8).
@@ -528,6 +527,7 @@ async function sayDiagramsReady(): Promise<void> {
     if (install === installs) await emit('diagrams-ready', null);
 }
 
+/** Makes the commands named answer after `ms` milliseconds, for calls made from now on, as a slow disk would. */
 export function setFakeDelay(command: string, ms: number): void {
     delays.set(command, ms);
 }
