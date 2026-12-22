@@ -14,3 +14,18 @@
         <p>{text}</p>
     {/each}
 </div>
+
+<style>
+    /*
+     * Only for a screen reader, here and in Quick Open. It's with the announcer rather than in `app.css`, so what's said
+     * never takes up space, which would move a button from under a click, whatever page it's in.
+     */
+    :global(.spoken) {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: 0;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+</style>

@@ -121,7 +121,8 @@ test('FILE-6.3 Close Tab closes a deleted document', async () => {
     const screen = await start({ files: { [path]: '# Gone' }, startupPaths: [path] });
     await expect.element(screen.getByRole('heading', { name: 'Gone' })).toBeVisible();
     await deleteFakeFile(path);
-    await screen.getByRole('button', { name: 'Close Tab' }).click();
+    // Held until the bar has been announced, which mustn't move the button from under the click.
+    await screen.getByRole('button', { name: 'Close Tab' }).click({ delay: 250 });
     await expect.element(screen.getByRole('button', { name: 'Open File…' })).toBeVisible();
     expect(fakeWatched().has(path)).toBe(false);
 });
