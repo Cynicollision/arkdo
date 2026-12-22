@@ -10,7 +10,7 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 | APP-1.2 | The app's own interface (menus, tabs, tree, status bar, dialogs) shall use the system's UI font: Segoe UI Variable on Windows, SF Pro on the Mac. | Implemented |
 | APP-1.3 | The app shall follow the system's light or dark mode, switching live when the system does, unless **View → Theme** (or Preferences, PREF-2.3) sets Light or Dark. | Implemented |
 | APP-1.4 | The window shall have the system's own title bar and window controls, including Snap layouts on Windows. It shall reopen at its last size, position and maximized state, and on a visible screen if that monitor is gone. Closed in full screen, it reopens at the size and position it had before. | Implemented |
-| APP-1.5 | Dialogs (open file, open folder) shall be the system's own, and context menus shall be native menus. | Implemented |
+| APP-1.5 | Dialogs (open file, open folder) shall be the system's own, and context menus shall be native menus. | Partial |
 | APP-1.6 | Text and icons shall be sharp at every display scale, and the window shall adjust when moved between monitors with different scales. | Implemented |
 
 ## APP-2 The window says where you are
@@ -39,8 +39,8 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 
 | ID | Requirement | Status |
 |---|---|---|
-| APP-4.1 | No file work (reading, scanning a folder, watching, searching) shall block the window, nor shall drawing diagrams (DIAG-1.8). While it runs, the user can still scroll, switch tabs, use the menus and close the window. | Implemented |
-| APP-4.2 | A document that fails to render, or takes longer than 10 seconds to (2 minutes for **Render Anyway**, VIEW-7.4), shall show its source as plain text, with the error above it, never an empty page (owner, 2026-12-06). | Implemented |
+| APP-4.1 | No file work (reading, scanning a folder, watching, searching) shall block the window, nor shall drawing diagrams (DIAG-1.8). While it runs, the user can still scroll, switch tabs, use the menus and close the window. | Partial |
+| APP-4.2 | A document that fails to render, or takes longer than 10 seconds to (2 minutes for **Render Anyway**, VIEW-7.4), shall show its source as plain text, with the error above it, never an empty page (owner, 2026-12-06). | Partial |
 | APP-4.3 | A 1 MB document shall be on screen and scrollable within 1 second of opening it. | Implemented |
 | APP-4.4 | If the window's interface hits an unexpected error, it shall say so and offer **Reload Window**, which brings back the session as it was (HOME-3). | Implemented |
 | APP-4.5 | The session shall be saved as it changes, so a crash or forced quit loses at most the last couple of seconds of it. | Implemented |
@@ -60,7 +60,7 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 | ID | Requirement | Status |
 |---|---|---|
 | APP-6.1 | **About Arkdo** shall show the icon, the name, the version, one line on what Arkdo is, that it's open source under the MIT license, and links to its repository on GitHub and to **Credits and Licenses** (APP-6.2). It names no one. Opening it again shall bring it to the front. Esc, and Ctrl+W or ⌘W, close it, and on Windows it closes with the main window. | Implemented |
-| APP-6.2 | The app shall carry a text file with the name, version, source and license of every third-party library, font, image and code-highlighting grammar that ships in it, and the text of each one's license. It's written from the project's dependencies when the app is built, and the build fails, naming it, if one has no license text or is under a license Arkdo can't ship, such as the GPL. What has no license that can be carried is left out (VIEW-1.4; owner, 2026-12-20). **Credits and Licenses** shall open the project's `CREDITS.md` on GitHub, in the browser (owner, 2026-12-20, was a window listing them all). | Implemented |
+| APP-6.2 | The app shall carry a text file with the name, version, source and license of every third-party library, font, image and code-highlighting grammar that ships in it, and the text of each one's license. It's written from the project's dependencies when the app is built, and the build fails, naming it, if one has no license text or is under a license Arkdo can't ship, such as the GPL. What has no license that can be carried is left out (VIEW-1.4; owner, 2026-12-20). **Credits and Licenses** shall open the project's `CREDITS.md` on GitHub, in the browser (owner, 2026-12-20, was a window listing them all). | Partial |
 
 ## APP-7 It installs and keeps itself up to date
 
@@ -87,12 +87,17 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 |---|---|---|
 | APP-9.1 | Text shall meet WCAG AA contrast in both light and dark, in the interface and in documents, code highlighting included. | Implemented |
 | APP-9.2 | Every control shall have a visible focus ring and a name a screen reader can read. The tree and the tabs shall expose their roles (tree, tab list), and a tab shall say its marks in words. What changes by itself shall be said: a bar over the document, **Copied**, the zoom, and what a search or a stopped or long scan came to, but not its counts on the way. A reload isn't said: it comes from saving in another app, and coming back to Arkdo has the screen reader say what has the keyboard (owner, 2026-12-21). | Implemented |
-| APP-9.3 | The app shall respect the system's reduced-motion setting, in the interface and in diagrams, whose edges can be drawn as moving, and Windows' text size setting, with the whole interface usable at 150%. An animated image in a document plays as the system's webview plays it. | Implemented |
+| APP-9.3 | The app shall respect the system's reduced-motion setting, in the interface and in diagrams, whose edges can be drawn as moving, and Windows' text size setting, with the whole interface usable at 150%. An animated image in a document plays as the system's webview plays it. | Partial |
 
 ## Known gaps
 
 - **The menus aren't complete** (APP-3.1). They have **Open File…**, **Open Folder…**, **Open Recent**, **Close Tab**, **Close Folder**, **Reveal in File Explorer** and **Exit**; the zoom, **Width**, **Theme**, **Show Sidebar**, **Expand All** and **Collapse All** and **Show Outline**; **Back**, **Forward**, **Next Tab**, **Previous Tab** and **Reopen Closed Tab**; and **Find…**, **Find Next**, **Find Previous**, **Search Folder…** and **Quick Open…**; and **Preferences…** (the Mac's **Settings…**), **About Arkdo**, **Credits and Licenses** and **Arkdo on GitHub**. **Check for Updates…** arrives with M05.
 - **Installing is the Mac's alone so far.** The Windows installer, its file association and its place on the release come with M05 (APP-7.2, APP-7.5), and the time to open a document has been measured only on the Mac: about half a second with Arkdo closed and 150 ms with it running, on an Apple silicon laptop (APP-1.1).
+- **On Windows, the browser's print dialog and find bar** open from Preferences and About with Ctrl+P and Ctrl+F (APP-1.5). M04's T11 fixes this and the next three.
+- **On Windows with larger text, menus open away from what they're for** (APP-9.3), as far as the code says; it hasn't been tried.
+- **A paragraph of thousands of images freezes the window** while they're settled (APP-4.1).
+- **An image on a drive that doesn't answer** keeps its document's text from showing, with no limit (APP-4.2).
+- **Windows' licenses' file lacks Microsoft's WebView2 loader** (APP-6.2), which the exe carries. The Mac's has all but a few lines of Vite's.
 
 ## Notes
 

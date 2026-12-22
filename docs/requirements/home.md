@@ -29,8 +29,12 @@ The Home screen, the lists of recent folders and files, and how the window's ses
 | HOME-3.2 | With **Reopen last session at startup** on (the default), starting Arkdo with nothing to open shall bring back the last session. Tabs whose files no longer exist are left out and forgotten, without a message (owner, 2026-12-20, was a note saying how many). A folder that no longer exists, or a session with nothing left to bring back, says so. Tabs and a folder on a drive or share that can't be reached just then come back anyway: a tab says its file can't be read, and tries again each time it's shown or on **Retry**; the folder stays open with its walk stopped, for **Rescan** to try again. A file counts as gone only when its drive or share is there (owner, 2026-12-06). An empty window (no folder, no tab) is never saved as the last session: one quit empty starts at Home, whose **Last session** still offers what was open before it was emptied (owner, 2026-12-04). | Implemented |
 | HOME-3.3 | A document opened from outside (double-click, command line) while Arkdo is closed shall open alone, with no folder and no other tabs. On the Mac, Arkdo is closed whenever its window is (APP-8.4). Until a folder is opened in that window, it isn't saved as the last session, which the next start with nothing to open brings back as HOME-3.2 says. Starting Arkdo to open a folder shall first bring back the last session if the setting is on, and the folder then replaces the session's without asking (owner, 2026-12-19, was the session first for a document too). | Implemented |
 | HOME-3.4 | Each recent folder shall remember its own session: its tabs in order, which are pinned, the active tab, their scroll places and the tree's expansion. Reopening the folder later, from Home, **Open Recent** or anywhere else, brings them back. | Implemented |
-| HOME-3.5 | Bringing back a session shall never hold up the window. The folder is scanned as any other (FILE-5), with **Stop** available. | Implemented |
+| HOME-3.5 | Bringing back a session shall never hold up the window. The folder is scanned as any other (FILE-5), with **Stop** available. | Partial |
 | HOME-3.6 | A session file that can't be read shall be set aside, and the app starts at Home as if there were no last session. It's never written over: one that can't be set aside at startup (it's locked, say) is set aside before the session is first saved, which waits until it can be (owner, 2026-12-04). A file set aside earlier is kept beside it. | Implemented |
+
+## Known gaps
+
+- **A session with something on a share that doesn't answer** holds up the start until the share times out: its other tabs, and anything opened meanwhile, wait for it (HOME-3.5). M04's T11 fixes it.
 
 ## Notes
 
