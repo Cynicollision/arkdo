@@ -22,6 +22,10 @@ test('VIEW-3.6 VIEW-4.3 a srcset is split only after an address and its size', (
         ['a.png', 'foo(1,2) 1x'],
         ['b.png', ''],
     ]);
+    expect(parsed('photo\u202f1.png 2x, a\u00a0b.png')).toEqual([
+        ['photo\u202f1.png', '2x'],
+        ['a\u00a0b.png', ''],
+    ]);
     expect(parsed(',, ,')).toEqual([]);
     expect(writeSrcset(parseSrcset('a,b.png   1x,c.png'))).toBe('a,b.png 1x, c.png');
 });
@@ -30,6 +34,7 @@ test('APP-4.2 a long srcset is read quickly', () => {
     const start = Date.now();
     expect(parseSrcset('a.png 1x,'.repeat(100_000))).toHaveLength(100_000);
     expect(parseSrcset(`a.png ${'('.repeat(100_000)}`)).toHaveLength(1);
+    expect(parseSrcset(`a.png x${' '.repeat(100_000)}y`)).toHaveLength(1);
     expect(parseSrcset(','.repeat(100_000))).toEqual([]);
     expect(Date.now() - start).toBeLessThan(2_000);
 });
