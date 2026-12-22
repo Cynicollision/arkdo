@@ -376,6 +376,7 @@ test('TAB-3.1 APP-2.3 Copy Relative Path is offered for a document in the folder
     await chooseFakeMenuItem('tab-copy-relative-path');
     expect(writeText).toHaveBeenLastCalledWith('docs/guide.md');
     await screen.getByRole('tab', { name: 'guide.md' }).click();
+    await expect.poll(() => document.querySelector('.status-bar .path')?.textContent).toContain('guide.md');
     document.querySelector('.status-bar .path')?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
     expect(fakeContextMenus().at(-1)).toEqual({ kind: 'path', relative: true });
     await chooseFakeMenuItem('copy-relative-path');

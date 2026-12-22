@@ -344,9 +344,9 @@ test('VIEW-6.4 Copy Link copies where the link right-clicked goes', async () => 
     const screen = await opened('# Notes\n\n[Web](https://example.com/a)');
     await screen.getByRole('link', { name: 'Web' }).click({ button: 'right' });
     // WebKit on the Mac selects the word right-clicked, as Safari does, so the menu may offer Copy too.
-    expect(fakeContextMenus()).toEqual([
-        { kind: 'document', selection: expect.any(Boolean) as boolean, link: true, diagram: false },
-    ]);
+    await expect
+        .poll(fakeContextMenus)
+        .toEqual([{ kind: 'document', selection: expect.any(Boolean) as boolean, link: true, diagram: false }]);
     await chooseFakeMenuItem('copy-link');
     expect(writeText).toHaveBeenCalledWith('https://example.com/a');
 });
