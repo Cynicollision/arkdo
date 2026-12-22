@@ -187,7 +187,7 @@ The front end keeps the window's state (folder, tabs, tree) in one Svelte store 
 - **Renderer:** fixtures pair a Markdown file with its expected HTML, and are checked against what GitHub renders for the same file. They run under Vitest in Node, and the document view's behavior runs in Playwright's Chromium and WebKit.
 - **Rust core:** `cargo test` for decoding, the walk's pruning and limits, what a search matches, and the watcher's event merging.
 - **Front end:** component tests in a real browser, Chromium and WebKit, against the fake core that stands in for Tauri's commands and events (`@tauri-apps/api/mocks`). The same fake lets the front end run in a plain browser for quick previews.
-- **End to end:** none yet. Tests that drive the built Windows app come with M04 (T9).
+- **End to end:** a few tests of the built Windows app in CI, with Playwright attached to its webview (`tests/app/`).
 
 ## Builds and releases
 

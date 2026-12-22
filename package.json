@@ -20,6 +20,7 @@
         "typecheck": "npm run typecheck --workspaces && tsc -p tools/tsconfig.json",
         "licenses": "node tools/licenses/write.ts",
         "test": "vitest run",
+        "test:app": "vitest run --config vitest.app.config.ts",
         "test:node": "vitest run --project render-node",
         "rust:fmt": "cargo fmt --all --check",
         "rust:lint": "cargo clippy --all-targets --locked -- -D warnings",

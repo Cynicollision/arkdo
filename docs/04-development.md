@@ -71,7 +71,7 @@ Run before opening a PR. CI runs the same on every PR.
 
 `cargo test --release -- --ignored --nocapture srch_2_6` times a search of 2,000 documents (SRCH-2.6). It isn't one of the checks.
 
-CI (`.github/workflows/ci.yml`) runs the format, lint, type and test checks on Linux, and the Rust checks and the app's release build, which checks the licenses, on Windows and the Mac, with the Mac's bundle.
+CI (`.github/workflows/ci.yml`) runs the format, lint, type and test checks on Linux, and the Rust checks and the app's release build, which checks the licenses, on Windows and the Mac, with the Mac's bundle. On Windows it then tests the built app (`npm run test:app`), which runs nowhere else ([05-testing.md](05-testing.md), End to end).
 
 ## Where things are
 
@@ -82,6 +82,7 @@ The folders are in [02-architecture.md](02-architecture.md), Repository layout. 
 | `Cargo.toml` | The Rust workspace, so `cargo` runs from the root. Builds go to `target/`. |
 | `tsconfig.base.json` | The TypeScript settings both packages extend |
 | `vitest.config.ts` | The test projects: which files run in Node and which in which browser |
+| `vitest.app.config.ts` | The tests of the built Windows app, apart from the rest |
 | `eslint.config.js`, `.prettierrc.json` | Lint and format rules |
 | `app/src-tauri/tauri.conf.json` | The window, the Content Security Policy, the asset protocol, and bundling. The main window is made by the core (`open_main_window` in `lib.rs`), from this file's settings, so `create` is off |
 | `app/src-tauri/tauri.macos.conf.json`, `Info.plist` | What the Mac adds to it: bundling, the document types and signing, and what a Markdown file is for a Mac where no other app says |

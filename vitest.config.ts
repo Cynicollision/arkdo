@@ -40,6 +40,8 @@ export default defineConfig({
                     name: 'repo',
                     ...limits,
                     include: ['tests/**/*.test.ts'],
+                    // The built app's, which have a config of their own (`vitest.app.config.ts`).
+                    exclude: ['tests/app/**'],
                     environment: 'node',
                 },
             },
