@@ -26,7 +26,7 @@ pub struct Document {
 pub enum ReadError {
     /// The path doesn't end in `.md` or `.markdown` (FILE-1.5).
     NotMarkdown,
-    /// Nothing is at the path, or it's a folder. A path whose drive or share can't be reached is unreadable instead.
+    /// Nothing is at the path, or something that isn't a file, such as a folder. A path whose drive or share can't be reached is unreadable instead.
     NotFound,
     /// The file is there but couldn't be read, such as for want of permission or being locked (VIEW-7.5).
     Unreadable { message: String },
@@ -101,13 +101,14 @@ enum Attempt {
 }
 
 fn read_once(path: &Path) -> Result<Attempt, ReadError> {
-    // On Windows a folder can't be opened as a file, which would look like a file that can't be read.
-    if path.is_dir() {
+    // On Windows a folder can't be opened as a file, which would look like a file that can't be read, and opening a
+    // named pipe waits until something writes to it, which may be for ever.
+    if path.metadata().is_ok_and(|meta| !meta.is_file()) {
         return Err(ReadError::NotFound);
     }
     let unreadable = |error: io::Error| match error.kind() {
         _ if crate::paths::is_missing(path, &error) => ReadError::NotFound,
-        io::ErrorKind::NotFound => ReadError::Unreadable {
+        _ if crate::paths::is_gone(&error) => ReadError::Unreadable {
             message: UNREACHABLE.to_owned(),
         },
         _ => ReadError::Unreadable {
@@ -483,6 +484,17 @@ mod tests {
         let folder = dir.path().join("folder.md");
         fs::create_dir(&folder).expect("mkdir");
         assert_eq!(read_document(&folder, true), Err(ReadError::NotFound));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn app_4_1_a_named_pipe_is_never_waited_on() {
+        let dir = temp_dir();
+        let pipe = crate::paths::tests::named_pipe(dir.path());
+        let (sender, read) = std::sync::mpsc::channel();
+        thread::spawn(move || sender.send(read_document(&pipe, true)));
+        let read = read.recv_timeout(Duration::from_secs(5)).expect("an answer");
+        assert_eq!(read, Err(ReadError::NotFound));
     }
 
     #[test]

@@ -16,20 +16,26 @@
 //! - On the Mac, only the document's folder: FSEvents reports that folder moving or going wherever above it the
 //!   change is (`kFSEventStreamCreateFlagWatchRoot`), and a watch on a folder high up would hand every change on the
 //!   disk to each document's watcher.
+//! - Elsewhere, every folder up to the root.
 //!
 //! On every system, while the document's folder isn't there, the nearest folder above it that is gets watched until
 //! it comes back.
-//! - Elsewhere, every folder up to the root.
+//!
+//! A document that's a symbolic link is saved where it leads, so the folder of each file it leads to is watched the
+//! same way, and the watching is set up again when a link is made to lead elsewhere. A link can come to lead to
+//! another computer, so before anything it leads to is looked at, `may_reach` is asked (APP-5.2). One that may not be
+//! reached counts as there, so the read that follows says why it can't be shown.
 //!
 //! A watcher that missed changes, or failed, sets its watching up again and reports whether the document is there.
 //! With no folder on the way left to watch, as when the document's drive goes away, it checks every [`POLL_EVERY`]
 //! for one to come back.
 //! Where the system can't watch the document's folder, the document is checked every [`POLL_EVERY`] instead
-//! (FILE-6.6).
+//! (FILE-6.6), and so is a drive or share that's the open folder, which has no folder above it to watch.
 
 use crate::folder::POLL_EVERY;
 #[cfg(windows)]
 use crate::folder_lock::FolderLock;
+use crate::paths::{is_gone, is_missing, normalize};
 use notify::event::ModifyKind;
 use notify::{EventKind, RecommendedWatcher, RecursiveMode};
 use notify_debouncer_full::{Config, DebounceEventResult, Debouncer, NoCache, new_debouncer_opt};
@@ -48,9 +54,18 @@ pub struct FileWatcher {
 }
 
 /// Starts watching the document at `path` (absolute), calling `on_change` with whether the file exists after each
-/// change to it.
-pub fn watch_file(path: &Path, on_change: impl Fn(bool) + Send + Sync + 'static) -> Result<FileWatcher, notify::Error> {
-    watch_name(path, is_file, on_change)
+/// change to it. `may_reach` says whether a path, its links followed, may be looked at (APP-5.2).
+pub fn watch_file(
+    path: &Path,
+    may_reach: impl Fn(&Path) -> bool + Send + Sync + 'static,
+    on_change: impl Fn(bool) + Send + Sync + 'static,
+) -> FileWatcher {
+    watch_name(Subject {
+        path: path.to_path_buf(),
+        is_there: is_file,
+        may_reach: Arc::new(may_reach),
+        on_change: Arc::new(on_change),
+    })
 }
 
 /// Starts watching for the open folder at `path` (absolute) being deleted, moved or put back, from the folders above
@@ -58,30 +73,64 @@ pub fn watch_file(path: &Path, on_change: impl Fn(bool) + Send + Sync + 'static)
 /// see that on every system: on Windows, a folder being watched can't even be deleted until its watching stops.
 pub fn watch_folder_itself(
     path: &Path,
+    may_reach: impl Fn(&Path) -> bool + Send + Sync + 'static,
     on_change: impl Fn(bool) + Send + Sync + 'static,
-) -> Result<FileWatcher, notify::Error> {
-    watch_name(path, is_folder, on_change)
+) -> FileWatcher {
+    watch_name(Subject {
+        path: path.to_path_buf(),
+        is_there: is_folder,
+        may_reach: Arc::new(may_reach),
+        on_change: Arc::new(on_change),
+    })
 }
 
-/// Watches the folders above `path` for changes to it and to the folders on its way, calling `on_change` with
-/// `is_there(path)`, or checks it every [`POLL_EVERY`] where the system can't watch the folder it's in.
-fn watch_name(
-    path: &Path,
-    is_there: fn(&Path) -> bool,
-    on_change: impl Fn(bool) + Send + Sync + 'static,
-) -> Result<FileWatcher, notify::Error> {
-    let target = Target::new(path)?;
-    let on_change: Arc<dyn Fn(bool) + Send + Sync> = Arc::new(on_change);
-    let watching: Box<dyn Send> = match watch_chain(target.clone(), is_there, on_change.clone()) {
+/// Watches the folders above the subject's path for changes to it and to the folders on its way, or checks it every
+/// [`POLL_EVERY`] where the system can't watch the folder it's in, or it's in none.
+fn watch_name(subject: Subject) -> FileWatcher {
+    let watching: Box<dyn Send> = match watch_chain(subject.clone()) {
         Ok(chain) => Box::new(chain),
-        Err(_) => Box::new(poll_name(target.path, is_there, on_change)),
+        Err(_) => Box::new(poll_name(subject)),
     };
-    Ok(FileWatcher { _watching: watching })
+    FileWatcher { _watching: watching }
 }
 
-/// The path being watched, and the folders that are watched for it.
+/// What's watched, and who's told of its changes.
 #[derive(Clone)]
+struct Subject {
+    path: PathBuf,
+    is_there: fn(&Path) -> bool,
+    may_reach: Arc<dyn Fn(&Path) -> bool + Send + Sync>,
+    on_change: Arc<dyn Fn(bool) + Send + Sync>,
+}
+
+impl Subject {
+    /// Whether it's there. One that may not be reached counts as there, unreached.
+    fn is_there(&self) -> bool {
+        !(self.may_reach)(&self.path) || (self.is_there)(&self.path)
+    }
+
+    fn report(&self) {
+        (self.on_change)(self.is_there());
+    }
+
+    /// Whether a folder is there to watch.
+    fn has_folder(&self, folder: &Path) -> bool {
+        (self.may_reach)(folder) && folder.is_dir()
+    }
+}
+
+/// How many links are followed from one path, as many as any system follows.
+const MOST_LINKS: usize = 64;
+
+/// Where the watched path is: its own spot, and, if it's a link, that of each path it leads to.
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct Target {
+    spots: Vec<Spot>,
+}
+
+/// One path, and the folders that are watched for it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Spot {
     path: PathBuf,
     /// The path as the system names it, where that differs, since some systems report changes there: on the Mac,
     /// FSEvents reports `/private/var/…` for a document opened as `/var/…`.
@@ -90,14 +139,11 @@ struct Target {
     folders: Vec<PathBuf>,
 }
 
-impl Target {
-    fn new(path: &Path) -> Result<Target, notify::Error> {
-        let folder = path
-            .parent()
-            .ok_or_else(|| notify::Error::generic("a document's path has a folder"))?;
-        let name = path
-            .file_name()
-            .ok_or_else(|| notify::Error::generic("a document's path has a file name"))?;
+impl Spot {
+    fn new(path: &Path, may_reach: &dyn Fn(&Path) -> bool) -> Result<Spot, notify::Error> {
+        let (Some(folder), Some(name)) = (path.parent(), path.file_name()) else {
+            return Err(notify::Error::generic("a path at the top of a drive has no folder"));
+        };
         let folders: Vec<PathBuf> = if cfg!(target_os = "macos") {
             vec![folder.to_path_buf()]
         } else if cfg!(windows) {
@@ -105,21 +151,42 @@ impl Target {
         } else {
             folder.ancestors().map(Path::to_path_buf).collect()
         };
-        Ok(Target {
+        Ok(Spot {
             path: path.to_path_buf(),
-            real: folder
-                .canonicalize()
-                .ok()
+            real: may_reach(folder)
+                .then(|| folder.canonicalize().ok())
+                .flatten()
                 .map(|real| real.join(name))
                 .filter(|real| real != path),
             folders,
         })
     }
+}
+
+impl Target {
+    fn new(path: &Path, may_reach: &dyn Fn(&Path) -> bool) -> Result<Target, notify::Error> {
+        let mut spots = vec![Spot::new(path, may_reach)?];
+        // Asked for the whole path, so it answers for everywhere its links lead.
+        if may_reach(path) {
+            let mut at = path.to_path_buf();
+            while spots.len() < MOST_LINKS
+                && let Ok(target) = std::fs::read_link(&at)
+            {
+                at = led_to(&at, &target);
+                if spots.iter().any(|spot| spot.path == at) {
+                    break;
+                }
+                spots.push(Spot::new(&at, may_reach)?);
+            }
+        }
+        Ok(Target { spots })
+    }
 
     /// Where a path the system reported is, from the watched path's point of view.
     fn place(&self, changed: &Path) -> Place {
-        [Some(&self.path), self.real.as_ref()]
-            .into_iter()
+        self.spots
+            .iter()
+            .flat_map(|spot| [Some(&spot.path), spot.real.as_ref()])
             .flatten()
             .map(|path| place(changed, path))
             .max()
@@ -127,12 +194,25 @@ impl Target {
     }
 }
 
+/// The path the link at `link` leads to, given what it holds. Windows folds `..` away by the text, and the others go
+/// up from wherever the links before it led.
+fn led_to(link: &Path, target: &Path) -> PathBuf {
+    let path = link.parent().unwrap_or(link).join(target);
+    if !cfg!(windows)
+        && let (Some(folder), Some(name)) = (path.parent(), path.file_name())
+        && let Ok(folder) = folder.canonicalize()
+    {
+        return folder.join(name);
+    }
+    normalize(&path)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Place {
     Elsewhere,
-    /// A folder on the way to the watched path.
+    /// A folder on the way to the watched path, or to one it leads to.
     Above,
-    /// The watched path.
+    /// The watched path, or one it leads to.
     Itself,
 }
 
@@ -178,15 +258,14 @@ struct Chain {
     resting: bool,
     /// Itself, for the check that waits for a folder to watch.
     me: Weak<Mutex<Chain>>,
-    is_there: fn(&Path) -> bool,
-    on_change: Arc<dyn Fn(bool) + Send + Sync>,
+    subject: Subject,
     /// While no folder on the way can be watched, as when the document's drive went away, a check every
     /// [`POLL_EVERY`] for one to come back.
     waiting: Option<Poller>,
 }
 
 impl Chain {
-    /// Watches the folders on the way to the path that are there now, from scratch, since a folder deleted and made
+    /// Watches the folders on the way to the path, and to where it leads, that are there now, from scratch, since a folder deleted and made
     /// again has lost its watching. While the path's own folder isn't there, the nearest folder above it that is gets
     /// watched too, so the folder coming back is seen wherever the system stopped watching. With none to watch, it
     /// checks every [`POLL_EVERY`] for one, and watches again once there is. Says whether it's watching any.
@@ -199,18 +278,23 @@ impl Chain {
         {
             self.resting = false;
         }
-        let folders = self.target.folders.clone();
-        let mut wanted: Vec<&Path> = folders.iter().map(PathBuf::as_path).collect();
-        if let Some(own) = folders.first()
-            && !own.is_dir()
-            && let Some(nearest) = own.ancestors().find(|folder| folder.is_dir())
-            && !wanted.contains(&nearest)
-        {
-            wanted.push(nearest);
+        if let Ok(target) = Target::new(&self.subject.path, &*self.subject.may_reach) {
+            self.target = target;
+        }
+        let subject = self.subject.clone();
+        let mut wanted: Vec<PathBuf> = Vec::new();
+        for spot in &self.target.spots {
+            wanted.extend(spot.folders.iter().cloned());
+            if let Some(own) = spot.folders.first()
+                && !subject.has_folder(own)
+                && let Some(nearest) = own.ancestors().find(|folder| subject.has_folder(folder))
+            {
+                wanted.push(nearest.to_path_buf());
+            }
         }
         for folder in wanted {
-            if folder.is_dir() {
-                let _ = self.watch(folder);
+            if subject.has_folder(&folder) {
+                let _ = self.watch(&folder);
             }
         }
         if !self.watched.is_empty() {
@@ -221,8 +305,11 @@ impl Chain {
         !self.watched.is_empty()
     }
 
-    /// Watches one folder, not what's inside its folders.
+    /// Watches one folder, not what's inside its folders, unless it's watched already.
     fn watch(&mut self, folder: &Path) -> Result<(), notify::Error> {
+        if self.watched.iter().any(|watched| watched == folder) {
+            return Ok(());
+        }
         let Some(debouncer) = self.debouncer.as_mut() else {
             return Err(notify::Error::generic("the chain has its watcher"));
         };
@@ -265,33 +352,33 @@ impl Chain {
     #[cfg(windows)]
     fn rested(me: &Weak<Mutex<Chain>>) {
         let Some(chain) = me.upgrade() else { return };
-        let (path, is_there, on_change) = {
+        let subject = {
             let mut chain = chain.lock().unwrap_or_else(PoisonError::into_inner);
             if !chain.resting {
                 return;
             }
             chain.rearm();
-            (chain.target.path.clone(), chain.is_there, chain.on_change.clone())
+            chain.subject.clone()
         };
-        on_change(is_there(&path));
+        subject.report();
     }
 
     /// Checks every [`POLL_EVERY`] for a folder on the way to be there again, then watches again and reports whether
     /// the path is there.
     fn wait_for_a_folder(&self) -> Poller {
         let me = self.me.clone();
-        let (is_there, on_change) = (self.is_there, self.on_change.clone());
         poll(POLL_EVERY, move |_| {
             let Some(chain) = me.upgrade() else { return };
-            let path = {
+            let subject = {
                 let mut chain = chain.lock().unwrap_or_else(PoisonError::into_inner);
                 // Watching again drops this check, which is let finish.
-                if !chain.target.folders.iter().any(|folder| folder.is_dir()) || !chain.rearm() {
+                let mut folders = chain.target.spots.iter().flat_map(|spot| &spot.folders);
+                if !folders.any(|folder| chain.subject.has_folder(folder)) || !chain.rearm() {
                     return;
                 }
-                chain.target.path.clone()
+                chain.subject.clone()
             };
-            on_change(is_there(&path));
+            subject.report();
         })
     }
 }
@@ -301,11 +388,8 @@ struct ChainWatcher {
     _chain: Arc<Mutex<Chain>>,
 }
 
-fn watch_chain(
-    target: Target,
-    is_there: fn(&Path) -> bool,
-    on_change: Arc<dyn Fn(bool) + Send + Sync>,
-) -> Result<ChainWatcher, notify::Error> {
+fn watch_chain(subject: Subject) -> Result<ChainWatcher, notify::Error> {
+    let target = Target::new(&subject.path, &*subject.may_reach)?;
     let chain = Arc::new_cyclic(|me| {
         Mutex::new(Chain {
             debouncer: None,
@@ -316,37 +400,40 @@ fn watch_chain(
             #[cfg(windows)]
             resting: false,
             me: me.clone(),
-            is_there,
-            on_change: on_change.clone(),
+            subject: subject.clone(),
             waiting: None,
         })
     });
     let weak: Weak<Mutex<Chain>> = Arc::downgrade(&chain);
-    let handler_target = target.clone();
     let debouncer = new_debouncer_opt::<_, RecommendedWatcher, NoCache>(
         Config::default().with_timeout(DEBOUNCE),
         move |result: DebounceEventResult| {
-            let Some(rearm) = what_changed(&handler_target, &result) else {
+            let Some(chain) = weak.upgrade() else { return };
+            let target = chain.lock().unwrap_or_else(PoisonError::into_inner).target.clone();
+            let Some(rearm) = what_changed(&target, &result) else {
                 return;
             };
-            if rearm && let Some(chain) = weak.upgrade() {
+            // A link may lead elsewhere now, and what it leads to is what's watched.
+            let moved = || Target::new(&subject.path, &*subject.may_reach).is_ok_and(|now| now != target);
+            if rearm || moved() {
                 chain.lock().unwrap_or_else(PoisonError::into_inner).rearm();
             }
-            on_change(is_there(&handler_target.path));
+            subject.report();
         },
         NoCache::new(),
     )?;
-    // The document's own folder must be watched. The folders above are watched where they can be.
-    let (own, above) = target
-        .folders
-        .split_first()
-        .ok_or_else(|| notify::Error::generic("a document's path has a folder"))?;
     {
         let mut chain = chain.lock().unwrap_or_else(PoisonError::into_inner);
         chain.debouncer = Some(debouncer);
-        chain.watch(own)?;
-        for folder in above {
-            let _ = chain.watch(folder);
+        // The folder of the document, and of each file it leads to, must be watched. Those above are watched where they
+        // can be.
+        for spot in &target.spots {
+            for (above, folder) in spot.folders.iter().enumerate() {
+                let watched = chain.watch(folder);
+                if above == 0 {
+                    watched?;
+                }
+            }
         }
     }
     Ok(ChainWatcher { _chain: chain })
@@ -413,36 +500,40 @@ pub fn poll(every: Duration, mut check: impl FnMut(&AtomicBool) + Send + 'static
     Poller { stop, _wake: wake }
 }
 
-/// Checks the path every [`POLL_EVERY`], calling `on_change` when it's come, gone, or its size or time changed.
-fn poll_name(path: PathBuf, is_there: fn(&Path) -> bool, on_change: Arc<dyn Fn(bool) + Send + Sync>) -> Poller {
-    let look = |path: &Path| -> Option<(u64, Option<SystemTime>)> {
-        let meta = path.metadata().ok()?;
-        Some((meta.len(), meta.modified().ok()))
+/// Checks the path every [`POLL_EVERY`], reporting when it's come, gone, or its size or time changed.
+fn poll_name(subject: Subject) -> Poller {
+    let look = |subject: &Subject| -> (bool, Option<(u64, Option<SystemTime>)>) {
+        let there = subject.is_there();
+        let meta = (subject.may_reach)(&subject.path).then(|| subject.path.metadata().ok());
+        (there, meta.flatten().map(|meta| (meta.len(), meta.modified().ok())))
     };
-    let mut last = look(&path);
+    let mut last = look(&subject);
     poll(POLL_EVERY, move |stop| {
-        let now = look(&path);
+        let now = look(&subject);
         if now != last && !stop.load(Ordering::Relaxed) {
             last = now;
-            on_change(is_there(&path));
+            (subject.on_change)(now.0);
         }
     })
 }
 
-/// Whether the document is there. One that can't be looked at just now (locked, say) counts as there, so the read
-/// that follows retries it and says why it can't be read (VIEW-7.5), rather than calling it deleted.
+/// Whether the document is there. One that can't be looked at just now (locked, say, or on a drive that went away)
+/// counts as there, so the read that follows retries it and says why it can't be read (VIEW-7.5, HOME-3.2), rather
+/// than calling it deleted.
 fn is_file(path: &Path) -> bool {
     match path.metadata() {
         Ok(meta) => meta.is_file(),
-        Err(error) => error.kind() != std::io::ErrorKind::NotFound,
+        Err(error) => !is_missing(path, &error),
     }
 }
 
-/// Whether the folder is there, by the same rule.
+/// Whether the folder is there. One that can't be looked at just now counts as there, unless its drive or share went
+/// away, which takes it along (FILE-6.5). A drive or share itself is there only if it answers, since Windows has many
+/// ways to say that one doesn't.
 pub fn is_folder(path: &Path) -> bool {
     match path.metadata() {
         Ok(meta) => meta.is_dir(),
-        Err(error) => error.kind() != std::io::ErrorKind::NotFound,
+        Err(error) => path.parent().is_some() && !is_gone(&error),
     }
 }
 
@@ -479,7 +570,7 @@ fn name_key(name: &OsStr) -> String {
 mod tests {
     use super::*;
     use std::fs;
-    use std::sync::mpsc::{Receiver, channel};
+    use std::sync::mpsc::{Receiver, Sender, channel};
     use std::thread;
     use std::time::Instant;
 
@@ -508,15 +599,145 @@ mod tests {
 
     fn watched(path: &Path) -> (FileWatcher, Receiver<bool>) {
         let (sender, receiver) = channel();
-        let watcher = watch_file(path, move |exists| {
-            let _ = sender.send(exists);
-        })
-        .expect("watch");
+        let watcher = watch_file(
+            path,
+            |_| true,
+            move |exists| {
+                let _ = sender.send(exists);
+            },
+        );
         // Some watchers take a moment to start reporting, and FSEvents on the Mac also reports changes made just
         // before the watching began, such as writing the test's file. Those are let through and dropped first.
         thread::sleep(Duration::from_millis(200));
         while receiver.recv_timeout(Duration::from_millis(500)).is_ok() {}
         (watcher, receiver)
+    }
+
+    /// What a watcher of `path` watches, telling `sender`.
+    fn subject(path: &Path, is_there: fn(&Path) -> bool, sender: Sender<bool>) -> Subject {
+        Subject {
+            path: path.to_path_buf(),
+            is_there,
+            may_reach: Arc::new(|_| true),
+            on_change: Arc::new(move |exists| {
+                let _ = sender.send(exists);
+            }),
+        }
+    }
+
+    /// Makes `link` a symbolic link to the file `target`.
+    fn link_file(target: &Path, link: &Path) {
+        #[cfg(windows)]
+        std::os::windows::fs::symlink_file(target, link).expect("link");
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(target, link).expect("link");
+    }
+
+    /// Two folders, `docs` with a link `a.md` in it, and `real` with `one.md` and `two.md`.
+    fn linked(target: &str) -> (tempfile::TempDir, PathBuf) {
+        let dir = tempfile::tempdir().expect("dir");
+        fs::create_dir(dir.path().join("docs")).expect("create");
+        fs::create_dir(dir.path().join("real")).expect("create");
+        fs::write(dir.path().join("real/one.md"), "one").expect("write");
+        fs::write(dir.path().join("real/two.md"), "two").expect("write");
+        let link = dir.path().join("docs").join("a.md");
+        link_file(&Path::new("..").join("real").join(target), &link);
+        (dir, link)
+    }
+
+    #[test]
+    fn file_6_1_a_document_opened_through_a_link_reports_saves_where_it_leads() {
+        let (dir, link) = linked("one.md");
+        let one = dir.path().join("real").join("one.md");
+        // A link to the link, beside the file as `AGENTS.md` often is.
+        let again = dir.path().join("real").join("again.md");
+        link_file(&link, &again);
+        for path in [&link, &again] {
+            let (_watcher, changes) = watched(path);
+            fs::write(&one, "saved").expect("write");
+            assert!(settled(&changes));
+            fs::write(dir.path().join("real/two.md"), "beside").expect("write");
+            assert!(changes.recv_timeout(Duration::from_millis(800)).is_err());
+            fs::remove_file(&one).expect("delete");
+            assert!(!settled(&changes));
+            fs::write(&one, "back").expect("write");
+            assert!(settled(&changes));
+        }
+    }
+
+    #[test]
+    fn file_6_1_a_link_made_to_lead_elsewhere_is_followed_there() {
+        let (dir, link) = linked("one.md");
+        let (_watcher, changes) = watched(&link);
+        fs::remove_file(&link).expect("delete");
+        link_file(&dir.path().join("real").join("two.md"), &link);
+        assert!(settled(&changes));
+        fs::write(dir.path().join("real/two.md"), "saved").expect("write");
+        assert!(settled(&changes));
+        fs::write(dir.path().join("real/one.md"), "no longer").expect("write");
+        assert!(changes.recv_timeout(Duration::from_millis(800)).is_err());
+    }
+
+    /// What may not be reached is never looked at, so a file that's gone there still counts as there, and the read that
+    /// follows is refused with the reason.
+    #[test]
+    fn app_5_2_a_link_that_may_no_longer_be_followed_isnt() {
+        let (dir, link) = linked("one.md");
+        let (sender, _changes) = channel();
+        let real = dir.path().canonicalize().expect("real").join("real");
+        let mut subject = subject(&link, is_file, sender);
+        subject.may_reach = Arc::new(|_| false);
+        fs::remove_dir_all(real).expect("delete");
+        assert!(subject.is_there());
+        let target = Target::new(&link, &*subject.may_reach).expect("a target");
+        assert_eq!(target.spots.len(), 1, "only the link's own folder is watched");
+        assert!(!subject.has_folder(dir.path()));
+    }
+
+    #[test]
+    fn home_3_2_file_6_5_a_document_whose_drive_went_away_isnt_deleted_and_its_folder_is_gone() {
+        let path = crate::paths::tests::unreachable_path();
+        assert!(is_file(&path));
+        assert!(!is_folder(path.parent().expect("a folder")));
+        let dir = tempfile::tempdir().expect("dir");
+        assert!(!is_file(&dir.path().join("gone.md")));
+    }
+
+    #[test]
+    fn file_6_3_file_6_5_what_a_file_took_the_folder_of_is_gone() {
+        let dir = tempfile::tempdir().expect("dir");
+        fs::write(dir.path().join("docs"), "a file").expect("write");
+        assert!(!is_file(&dir.path().join("docs").join("a.md")));
+        assert!(!is_folder(&dir.path().join("docs").join("inner")));
+    }
+
+    /// A drive or share has no folder above it to watch.
+    #[test]
+    fn file_6_5_a_drive_opened_as_the_folder_is_checked() {
+        let dir = tempfile::tempdir().expect("dir");
+        let root = dir.path().ancestors().last().expect("a root");
+        let (sender, _changes) = channel();
+        assert!(watch_chain(subject(root, is_folder, sender)).is_err());
+        assert!(is_folder(root));
+        #[cfg(windows)]
+        {
+            let missing = crate::paths::volume_root(&crate::paths::tests::unreachable_path()).expect("a root");
+            assert!(!is_folder(&missing));
+        }
+    }
+
+    /// Where the system refuses to watch, what's checked is reported all the same.
+    #[test]
+    fn file_6_6_a_document_whose_folder_cant_be_watched_is_checked_instead() {
+        let dir = tempfile::tempdir().expect("dir");
+        let path = dir.path().join("later").join("a.md");
+        let (sender, changes) = channel();
+        // No system watches a folder that isn't there.
+        assert!(watch_chain(subject(&path, is_file, sender.clone())).is_err());
+        let _watcher = watch_name(subject(&path, is_file, sender));
+        fs::create_dir(dir.path().join("later")).expect("create");
+        fs::write(&path, "one").expect("write");
+        assert_eq!(changes.recv_timeout(POLL_EVERY * 3), Ok(true));
     }
 
     /// Waits for the reports to settle and returns the last one.
@@ -568,10 +789,13 @@ mod tests {
         let folder = dir.path().join("docs");
         fs::create_dir(&folder).expect("create");
         let (sender, changes) = channel();
-        let _watcher = watch_folder_itself(&folder, move |exists| {
-            let _ = sender.send(exists);
-        })
-        .expect("watch");
+        let _watcher = watch_folder_itself(
+            &folder,
+            |_| true,
+            move |exists| {
+                let _ = sender.send(exists);
+            },
+        );
         thread::sleep(Duration::from_millis(200));
         while changes.recv_timeout(Duration::from_millis(500)).is_ok() {}
         fs::remove_dir(&folder).expect("delete");
@@ -639,13 +863,7 @@ mod tests {
         let path = dir.path().join("a.md");
         fs::write(&path, "one").expect("write");
         let (sender, changes) = channel();
-        let _poller = poll_name(
-            path.clone(),
-            is_file,
-            Arc::new(move |exists| {
-                let _ = sender.send(exists);
-            }),
-        );
+        let _poller = poll_name(subject(&path, is_file, sender));
         fs::write(&path, "two, longer").expect("write");
         assert!(changes.recv_timeout(POLL_EVERY * 3).expect("a change"));
         fs::remove_file(&path).expect("delete");
@@ -660,14 +878,7 @@ mod tests {
         let path = dir.path().join("a.md");
         fs::write(&path, "one").expect("write");
         let (sender, changes) = channel();
-        let watcher = watch_chain(
-            Target::new(&path).expect("a target"),
-            is_file,
-            Arc::new(move |exists| {
-                let _ = sender.send(exists);
-            }),
-        )
-        .expect("watch");
+        let watcher = watch_chain(subject(&path, is_file, sender)).expect("watch");
         let missing = ('D'..='Z')
             .rev()
             .map(|letter| PathBuf::from(format!("{letter}:\\")))
@@ -677,13 +888,16 @@ mod tests {
         {
             // As if the document's drive went away.
             let mut chain = watcher._chain.lock().expect("the chain");
-            chain.target.path = missing.join("docs").join("a.md");
-            chain.target.folders = vec![missing.join("docs"), missing.clone()];
+            chain.subject.path = missing.join("docs").join("a.md");
             assert!(!chain.rearm(), "nothing to watch");
             assert!(chain.waiting.is_some());
         }
         // And came back.
-        watcher._chain.lock().expect("the chain").target = real;
+        {
+            let mut chain = watcher._chain.lock().expect("the chain");
+            chain.subject.path = path.clone();
+            chain.target = real;
+        }
         fs::write(&path, "back").expect("write");
         assert!(changes.recv_timeout(POLL_EVERY * 3).expect("the document reported"));
         let chain = watcher._chain.lock().expect("the chain");
@@ -695,7 +909,7 @@ mod tests {
     fn a_watcher_that_missed_changes_or_failed_sets_up_again_and_reports() {
         use notify::event::Flag;
         use notify_debouncer_full::DebouncedEvent;
-        let target = Target::new(Path::new("/docs/a.md")).expect("a target");
+        let target = Target::new(Path::new("/docs/a.md"), &|_| true).expect("a target");
         let missed = DebouncedEvent::new(
             notify::Event::new(EventKind::Other).set_flag(Flag::Rescan),
             Instant::now(),

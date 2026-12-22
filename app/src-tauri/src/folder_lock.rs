@@ -310,6 +310,39 @@ mod tests {
     }
 
     #[test]
+    fn file_6_7_several_locks_on_one_folder_all_let_it_go() {
+        let dir = tempfile::tempdir().expect("dir");
+        let folder = dir.path().join("above").join("folder");
+        fs::create_dir_all(&folder).expect("create");
+        // As for several documents in it, and for the open folder.
+        let locks = [locked(&folder), locked(&folder), locked(&folder)];
+        fs::write(folder.join("a.md"), "one").expect("write");
+        rename(&dir.path().join("above"), &dir.path().join("moved"));
+        for (_lock, told) in &locks {
+            assert_eq!(told.recv_timeout(WAIT), Ok("let go"));
+            assert_eq!(told.recv_timeout(WAIT), Ok("again"));
+        }
+    }
+
+    #[test]
+    fn file_6_7_a_lock_the_system_refuses_says_so_and_calls_nothing() {
+        let dir = tempfile::tempdir().expect("dir");
+        let (sender, told) = channel::<&'static str>();
+        let again = sender.clone();
+        let lock = FolderLock::new(
+            &dir.path().join("missing"),
+            move || {
+                let _ = sender.send("let go");
+            },
+            move || {
+                let _ = again.send("again");
+            },
+        );
+        assert!(lock.is_err());
+        assert_eq!(told.recv_timeout(WAIT), Err(mpsc::RecvTimeoutError::Disconnected));
+    }
+
+    #[test]
     fn file_6_7_a_lock_dropped_lets_the_folder_go_and_says_nothing() {
         let dir = tempfile::tempdir().expect("dir");
         let folder = dir.path().join("above").join("folder");

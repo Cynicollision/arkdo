@@ -180,6 +180,8 @@ mod commands {
         generation: u64,
         /// The newest number an opening or closing has carried.
         newest: u64,
+        /// The opening last asked to stop, which can still be waiting on the disk, before it's `open`.
+        stopped: Option<u64>,
         open: Option<Opened>,
     }
 
@@ -201,7 +203,7 @@ mod commands {
         stop: Arc<AtomicBool>,
         /// Set when the folder is closed or replaced, to stop the watcher walking a folder moved in.
         closed: Arc<AtomicBool>,
-        _watchers: Option<(FolderWatcher, Option<FileWatcher>)>,
+        _watchers: Option<(FolderWatcher, FileWatcher)>,
     }
 
     impl Opened {
@@ -270,6 +272,7 @@ mod commands {
                         let mut folders = folder_lock(&app);
                         folders.generation += 1;
                         folders.newest = 0;
+                        folders.stopped = None;
                         folders.open.take()
                     };
                     if let Some(opened) = open {
@@ -325,6 +328,12 @@ mod commands {
         }
     }
 
+    /// Whether a path may be reached now, for a watcher, whose path can come to lead elsewhere (APP-5.2).
+    fn may_reach<R: Runtime>(app: &AppHandle<R>) -> impl Fn(&Path) -> bool + Send + Sync + 'static {
+        let app = app.clone();
+        move |path| reachable(&app, path).is_ok()
+    }
+
     /// Fails if any of the paths is one [`reachable`] refuses, so it isn't stored in the session file, whose paths are
     /// trusted as opened by the user at the next start (APP-5.2). What the file already holds isn't looked at again,
     /// so a disk that's slow to answer rarely holds up a save, which the window's closing waits for only briefly.
@@ -372,7 +381,7 @@ mod commands {
             }
             let emitter = app.clone();
             let key = path.clone();
-            let watcher = watch_file(&PathBuf::from(&path), move |exists| {
+            let watcher = watch_file(&PathBuf::from(&path), may_reach(&app), move |exists| {
                 let _ = emitter.emit_to(
                     crate::MAIN_WINDOW,
                     super::events::DOCUMENT_CHANGED,
@@ -381,8 +390,7 @@ mod commands {
                         exists,
                     },
                 );
-            })
-            .map_err(|error| error.to_string())?;
+            });
             // If another call watched it meanwhile, this watcher isn't needed. It's dropped once the lock is free.
             let unneeded = match lock(&app).entry(path) {
                 Entry::Vacant(slot) => {
@@ -812,13 +820,15 @@ mod commands {
             };
             // A folder that isn't there, or can't be read, says so rather than looking empty.
             std::fs::read_dir(&path).map_err(|error| error.to_string())?;
-            let stop = Arc::new(AtomicBool::new(false));
+            let stop = Arc::new(AtomicBool::default());
             let closed = Arc::new(AtomicBool::new(false));
             let replaced = {
                 let mut folders = folder_lock(&app);
                 if folders.generation != generation || folders.newest != id {
                     return Ok(false);
                 }
+                // Stopped while the folder was answering (FILE-5.2): its walk ends as it starts.
+                stop.store(folders.stopped == Some(id), Ordering::Relaxed);
                 folders.open.replace(Opened {
                     id,
                     stop: stop.clone(),
@@ -861,7 +871,7 @@ mod commands {
                 );
             });
             let emitter = app.clone();
-            let itself = crate::watch::watch_folder_itself(&path, move |exists| {
+            let itself = crate::watch::watch_folder_itself(&path, may_reach(&app), move |exists| {
                 let _ = emitter.emit_to(
                     crate::MAIN_WINDOW,
                     super::events::FOLDER_CHANGED,
@@ -872,8 +882,7 @@ mod commands {
                         rescan: false,
                     },
                 );
-            })
-            .ok();
+            });
             let polling = watcher.polling;
             let mut watchers = Some((watcher, itself));
             {
@@ -927,10 +936,11 @@ mod commands {
     }
 
     /// **Stop**: the walk of the opening numbered `id` ends, keeping what it found (FILE-5.2). The folder is still
-    /// watched. A newer opening's walk goes on.
+    /// watched. An opening still waiting for the folder to answer is stopped once it has. A newer opening's walk goes on.
     #[tauri::command]
     pub fn stop_folder_scan(folder: State<'_, OpenFolder>, id: u64) {
-        let folders = folder.0.lock().expect("the folder's lock isn't poisoned");
+        let mut folders = folder.0.lock().expect("the folder's lock isn't poisoned");
+        folders.stopped = folders.stopped.max(Some(id));
         if let Some(opened) = folders.open.as_ref().filter(|opened| opened.id == id) {
             opened.stop.store(true, Ordering::Relaxed);
         }
