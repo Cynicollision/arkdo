@@ -988,6 +988,10 @@ fn srch_2_6_searches_run_beside_each_other_and_say_how_they_ended() {
     );
     let end = searches.recv_timeout(LIMIT).expect("its end");
     assert_eq!((&end["id"], &end["end"]), (&json!(4), &json!("stopped")));
+    // And none leaves anything behind.
+    core.ok::<()>("stop_search", json!({ "id": 4 }));
+    let searches = tauri::Manager::state::<crate::commands::Searches>(&core._app);
+    assert!(searches.0.lock().expect("the lock").stops.is_empty());
 }
 
 /// What a window is sent on `event`, as each arrives.

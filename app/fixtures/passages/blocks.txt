@@ -1,0 +1,22 @@
+A heading
+A paragraph with bold, code, struck and also struck text, wrapped, and broken. An *escape* & an entity.
+Note
+An alert.
+[!TIP] Not an alert.
+[!WARNING]
+A quote
+[!NOTE] In a quote, it isn't one.
+[!TIP] Nor in a list.
+[!TIP]
+Nor with an empty line.
+Done
+One
+Its second paragraph
+Left
+Right
+a b
+c
+const a = 1; let b;
+Indented code
+A link https://example.com https://example.org
+The end

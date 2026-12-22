@@ -1,0 +1,11 @@
+Centered
+It’s a “title” © &zzz;
+<script> if (a < b && b > c) alert('shown'); </script> <style>.shown > a { color: red }</style>
+Text with bold, a comment and <title>a title</title>.
+Text outside any block goes on past an empty line.
+Summary
+Inside, Markdown.
+Head
+Cell & cell
+Term
+Its definition on two lines

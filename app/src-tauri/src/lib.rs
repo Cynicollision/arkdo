@@ -8,6 +8,7 @@ mod document;
 mod folder;
 #[cfg(windows)]
 mod folder_lock;
+mod front_matter;
 #[cfg(target_os = "macos")]
 mod full_screen;
 mod links;
@@ -965,10 +966,18 @@ mod commands {
             .expect("the folder's lock isn't poisoned")
     }
 
-    /// The searches running, by the number the front end gave each, and what stops each one. One stopped before it
-    /// started is here too, since commands can run out of order.
+    /// The searches running.
     #[derive(Default)]
-    pub struct Searches(pub Mutex<HashMap<u64, Arc<AtomicBool>>>);
+    pub struct Searches(pub Mutex<Running>);
+
+    #[derive(Default)]
+    pub struct Running {
+        /// What stops each one, by the number the front end gave it. One stopped before it started is here too, since
+        /// commands can run out of order.
+        pub stops: HashMap<u64, Arc<AtomicBool>>,
+        /// The highest number of one that's over. The numbers go up, so one no higher that isn't running is over too.
+        over: u64,
+    }
 
     /// What a search found: documents with matches in them, and how many it has searched so far; or, as its last word,
     /// how it ended.
@@ -992,7 +1001,7 @@ mod commands {
         query: search::Query,
         changed: bool,
     ) -> Result<(), String> {
-        let stop = search_lock(&app).entry(id).or_default().clone();
+        let stop = search_lock(&app).stops.entry(id).or_default().clone();
         let handle = app.clone();
         let searched = tauri::async_runtime::spawn_blocking(move || {
             let matcher = Matcher::new(&query)?;
@@ -1023,24 +1032,31 @@ mod commands {
             Ok(())
         })
         .await;
-        search_lock(&app).remove(&id);
+        {
+            let mut searches = search_lock(&app);
+            searches.stops.remove(&id);
+            searches.over = searches.over.max(id);
+        }
         searched.map_err(|error| error.to_string())?
     }
 
-    /// **Stop** (SRCH-2.6), or another search taking this one's place.
+    /// **Stop** (SRCH-2.6), or another search taking this one's place. It does nothing to one that's over.
     #[tauri::command]
     pub fn stop_search<R: Runtime>(app: AppHandle<R>, id: u64) {
-        search_lock(&app).entry(id).or_default().store(true, Ordering::Relaxed);
+        let mut searches = search_lock(&app);
+        if id > searches.over || searches.stops.contains_key(&id) {
+            searches.stops.entry(id).or_default().store(true, Ordering::Relaxed);
+        }
     }
 
     /// Stops every search, as the window is reloaded.
     fn stop_searches<R: Runtime>(app: &AppHandle<R>) {
-        for stop in search_lock(app).values() {
+        for stop in search_lock(app).stops.values() {
             stop.store(true, Ordering::Relaxed);
         }
     }
 
-    fn search_lock<R: Runtime>(app: &AppHandle<R>) -> MutexGuard<'_, HashMap<u64, Arc<AtomicBool>>> {
+    fn search_lock<R: Runtime>(app: &AppHandle<R>) -> MutexGuard<'_, Running> {
         app.state::<Searches>()
             .inner()
             .0

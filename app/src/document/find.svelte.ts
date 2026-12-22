@@ -256,7 +256,14 @@ export class Find {
         const text = selection.toString().trim();
         if (text === '' || text.length > LONGEST_SELECTION || text.includes('\n')) return undefined;
         const at = selection.getRangeAt(0).cloneRange();
-        return article.contains(at.startContainer) ? { text, at } : undefined;
+        if (!article.contains(at.startContainer)) return undefined;
+        // Footnotes' marks aren't searched, so they're left out of what's searched for too.
+        const contents = at.cloneContents();
+        const marks = contents.querySelectorAll('[data-footnote-ref]');
+        if (marks.length === 0) return { text, at };
+        for (const mark of marks) mark.remove();
+        const words = contents.textContent.replace(/\s+/g, ' ').trim();
+        return words === '' ? undefined : { text: words, at };
     }
 
     /** Finds every match and highlights them, with the first from where the reader was as the current one. */

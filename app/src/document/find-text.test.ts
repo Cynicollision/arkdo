@@ -48,6 +48,34 @@ test('SRCH-1.5 doesn’t search diagrams, nor find math twice', async () => {
     expect(await count('$\\text{needle}$', 'needle')).toBe(1);
 });
 
+// The documents `search.rs`'s tests read too, each beside its passages as the page shows them (05-testing.md).
+const documents = import.meta.glob<string>('../../fixtures/passages/*.md', {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+});
+
+test('SRCH-2.3 there are documents both searches read', () => {
+    expect(Object.keys(documents).length).toBeGreaterThan(0);
+});
+
+for (const [path, source] of Object.entries(documents)) {
+    test(`SRCH-2.3 ${path.replace(/^.*\//, '')} reads the same to find and to the folder's search`, async () => {
+        const passages = (await textOf(source)).text
+            .split('\0')
+            .map((passage) => passage.trim().replace(/\s+/g, ' '))
+            .filter((passage) => passage !== '');
+        await expect(passages.join('\n') + '\n').toMatchFileSnapshot(path.replace(/\.md$/, '.txt'));
+    });
+}
+
+test('SRCH-1.5 footnotes’ marks and the arrows back to them are no part of the text', async () => {
+    const text = await textOf('A word[^1], twice[^1].\n\n[^1]: The note.');
+    expect(text.matches('word, twice.', plain)).toHaveLength(1);
+    expect(text.matches('1', plain)).toHaveLength(0);
+    expect(text.matches('↩', plain)).toHaveLength(0);
+});
+
 test('SRCH-1.4 Match Case and Whole Word', async () => {
     const markdown = 'Cat cat concatenate café_cat CAT';
     expect(await count(markdown, 'cat')).toBe(5);

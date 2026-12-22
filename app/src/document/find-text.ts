@@ -14,8 +14,12 @@ export interface Match {
     end: number;
 }
 
-/** What isn't the document's words: diagrams (SRCH-1.5), the app's own button, and what only a screen reader reads. */
-const SKIPPED = '.arkdo-mermaid, .arkdo-copy, .katex-mathml, .sr-only, style, script';
+/**
+ * What isn't the document's words: diagrams (SRCH-1.5), the app's own button, footnotes' marks and the arrows back to
+ * them, and what only a screen reader reads.
+ */
+const SKIPPED =
+    '.arkdo-mermaid, .arkdo-copy, [data-footnote-ref], [data-footnote-backref], .katex-mathml, .sr-only, style, script';
 
 /** The elements whose text is a block of its own. */
 const BLOCKS =

@@ -36,6 +36,15 @@ const TYPING = 150;
 /** The most results kept, as `MATCH_LIMIT` in the core, where each search counts only its own. */
 const RESULT_LIMIT = 10_000;
 
+/** What's searched for, and how. */
+type Query = Pick<SearchTarget, 'query' | 'matchCase' | 'wholeWord'>;
+
+/** What was found in a document, and what it was found by: the text in the box may be another by now. */
+interface Results {
+    matches: readonly SearchMatch[];
+    by: Query;
+}
+
 /** A search the core is running, of all the documents or of those that changed. */
 interface Running {
     /** The documents whose results it replaces. */
@@ -43,6 +52,7 @@ interface Running {
     /** How many it searches, and how many it has. */
     total: number;
     searched: number;
+    query: Query;
     /** It has found something, or ended, so what its documents had before has been taken away. */
     started: boolean;
 }
@@ -53,7 +63,7 @@ interface Running {
  */
 let next = Date.now();
 
-const nothing: ReadonlyMap<string, SearchMatch[]> = new Map();
+const nothing: ReadonlyMap<string, Results> = new Map();
 const nowhere: SearchTargets = { source: undefined, documents: new Map(), settled: false };
 
 export class Search {
@@ -68,8 +78,16 @@ export class Search {
     asked = $state(0);
     /** The documents whose results are collapsed, by path (SRCH-2.4). */
     readonly collapsed = new SvelteSet<string>();
-    /** The result last opened, by its document and its place among the document's. */
-    opened = $state.raw<{ path: string; index: number }>();
+    /** The result last opened, by its document and its place among `matches`, the document's when it was opened. */
+    #opened = $state.raw<{ path: string; index: number; matches: readonly SearchMatch[] }>();
+    /** The result last opened, by its document and its place among the document's now, if it's still there (SRCH-2.7). */
+    opened = $derived.by(() => {
+        const opened = this.#opened;
+        const now = opened && this.#found.get(opened.path)?.matches;
+        if (!now) return undefined;
+        const index = placeNow(opened.matches, opened.index, now);
+        return index === undefined ? undefined : { path: opened.path, index };
+    });
 
     #targets = $state.raw(nowhere);
     /** The matches in each document that has any. */
@@ -82,8 +100,8 @@ export class Search {
     /** The documents with results, in the targets' order, and each one's matches. */
     results = $derived(
         [...this.#targets.documents.keys()].flatMap((path) => {
-            const matches = this.#found.get(path);
-            return matches ? [{ path, matches }] : [];
+            const found = this.#found.get(path);
+            return found ? [{ path, matches: found.matches }] : [];
         }),
     );
     /** How many results there are. */
@@ -136,7 +154,7 @@ export class Search {
         this.#running.clear();
         this.#targets = nowhere;
         this.#found = nothing;
-        this.opened = undefined;
+        this.#opened = undefined;
         this.ended = undefined;
         this.#measure();
     }
@@ -157,7 +175,7 @@ export class Search {
         this.#targets = { ...targets, documents };
         if (this.query.trim() === '') return;
         const gone = [...this.#found.keys()].filter((path) => !documents.has(path));
-        if (gone.length > 0) this.#put(gone, []);
+        if (gone.length > 0) this.#put(gone, [], this.#query);
         // After a search that stopped short, only the documents it has results for are kept up to date.
         const again = this.ended === 'complete' ? changed : changed.filter((path) => this.#found.has(path));
         // A walk finds documents that didn't just change, so none of them is caught mid-save.
@@ -175,10 +193,12 @@ export class Search {
         if (!search) return;
         const latest = (path: string) => this.#latest.get(path) === id;
         const fresh = found.filter(({ path }) => latest(path) && this.#targets.documents.has(path));
-        const replaced = search.started ? [] : search.paths.filter(latest);
-        search.started = true;
         search.searched = searched;
-        if ((replaced.length > 0 || fresh.length > 0) && this.#put(replaced, fresh)) {
+        // It says how far it is even with nothing found yet, and what was there before stays for that.
+        const starts = !search.started && (fresh.length > 0 || end !== null);
+        const replaced = starts ? search.paths.filter(latest) : [];
+        search.started ||= starts;
+        if ((replaced.length > 0 || fresh.length > 0) && this.#put(replaced, fresh, search.query)) {
             this.ended = 'limit';
             this.stop();
         }
@@ -191,33 +211,38 @@ export class Search {
 
     /** What opening a result hands to the find bar (SRCH-2.5), or nothing if it's gone. */
     target(path: string, index: number): SearchTarget | undefined {
-        const matches = this.#found.get(path);
-        const match = matches?.[index];
-        if (!matches || !match) return undefined;
+        const found = this.#found.get(path);
+        const match = found?.matches[index];
+        if (!found || !match) return undefined;
+        const { matches, by } = found;
         const shown = (some: readonly SearchMatch[]) => some.filter((one) => one.shown).map((one) => one.line);
         return {
             path,
-            query: this.query,
-            matchCase: this.matchCase,
-            wholeWord: this.wholeWord,
+            ...by,
             line: match.line,
             shownLines: shown(matches),
             nth: match.shown ? shown(matches.slice(0, index)).length : undefined,
         };
     }
 
+    /** Marks a result as the one last opened. */
+    mark(path: string, index: number): void {
+        const found = this.#found.get(path);
+        if (found) this.#opened = { path, index, matches: found.matches };
+    }
+
     /**
-     * Takes away what was found in some documents, then puts in what was found in others, up to the limit. Says whether
-     * that left any out.
+     * Takes away what was found in some documents, then puts in what was found in others by `by`, up to the limit.
+     * Says whether that left any out.
      */
-    #put(gone: readonly string[], fresh: SearchFound['found']): boolean {
+    #put(gone: readonly string[], fresh: SearchFound['found'], by: Query): boolean {
         const found = new Map(this.#found);
         for (const path of gone) found.delete(path);
-        let room = RESULT_LIMIT - [...found.values()].reduce((count, matches) => count + matches.length, 0);
+        let room = RESULT_LIMIT - [...found.values()].reduce((count, { matches }) => count + matches.length, 0);
         let over = false;
         for (const { path, matches } of fresh) {
             if (matches.length > room) over = true;
-            if (room > 0) found.set(path, matches.slice(0, room));
+            if (room > 0) found.set(path, { matches: matches.slice(0, room), by });
             room = Math.max(0, room - matches.length);
         }
         this.#found = found;
@@ -230,7 +255,7 @@ export class Search {
         this.stop();
         this.#running.clear();
         this.#latest = new Map();
-        this.opened = undefined;
+        this.#opened = undefined;
         this.ended = undefined;
         if (this.query.trim() === '') {
             this.#found = nothing;
@@ -246,16 +271,21 @@ export class Search {
     /** Searches `paths`, taking away what `replaced` had: from scratch, documents no longer searched as well. */
     async #search(paths: string[], changed: boolean, replaced = paths): Promise<void> {
         const id = next++;
+        const query = this.#query;
         for (const path of replaced) this.#latest.set(path, id);
-        this.#running.set(id, { paths: replaced, total: paths.length, searched: 0, started: false });
+        this.#running.set(id, { paths: replaced, total: paths.length, searched: 0, query, started: false });
         this.#measure();
-        const { query: text, matchCase, wholeWord } = this;
+        const { query: text, matchCase, wholeWord } = query;
         try {
             await searchDocuments(id, paths, { text, matchCase, wholeWord }, changed);
         } catch {
             // Text too long to search for is found nowhere.
             this.take({ id, found: [], searched: paths.length, end: 'complete' });
         }
+    }
+
+    get #query(): Query {
+        return { query: this.query, matchCase: this.matchCase, wholeWord: this.wholeWord };
     }
 
     #measure(): void {
@@ -266,4 +296,31 @@ export class Search {
         }
         this.progress = this.#running.size === 0 ? undefined : { searched, total };
     }
+}
+
+/**
+ * Where one of a document's matches is among those found there since: as far from the start if nothing up to it
+ * changed, or as far from the end if nothing after it did but its line. Nothing if it's gone.
+ */
+function placeNow(before: readonly SearchMatch[], index: number, now: readonly SearchMatch[]): number | undefined {
+    if (before === now) return index;
+    const same = (a: SearchMatch | undefined, b: SearchMatch | undefined) =>
+        a !== undefined &&
+        b !== undefined &&
+        a.text === b.text &&
+        a.before === b.before &&
+        a.after === b.after &&
+        a.shown === b.shown;
+    const upTo = before.slice(0, index + 1);
+    if (upTo.every((match, at) => same(match, now[at]) && match.line === now[at]?.line)) return index;
+    const moved = now.length - before.length;
+    if (before.slice(index).every((match, at) => same(match, now[index + moved + at]))) return index + moved;
+    if (upTo.every((match, at) => same(match, now[at]))) return index;
+    // Something changed on both sides of it, so it's the nearest that reads the same.
+    let nearest: number | undefined;
+    now.forEach((match, at) => {
+        if (!same(before[index], match)) return;
+        if (nearest === undefined || Math.abs(at - index) < Math.abs(nearest - index)) nearest = at;
+    });
+    return nearest;
 }

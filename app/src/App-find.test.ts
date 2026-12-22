@@ -177,6 +177,17 @@ test('SRCH-1.4 the keyboard stays in the box after clicking the bar’s buttons'
     await expect.poll(() => document.activeElement).toBe(box());
 });
 
+test('SRCH-1.1 a footnote’s mark in the selected text is left out of the box', async () => {
+    await start({ [path]: 'A word[^1] here.\n\n[^1]: The note.' });
+    const range = document.createRange();
+    range.selectNodeContents(document.querySelector('article p')!);
+    getSelection()?.removeAllRanges();
+    getSelection()?.addRange(range);
+    press('f', command());
+    await expect.poll(() => box()?.value).toBe('A word here.');
+    await expect.poll(count).toBe('1 of 1');
+});
+
 test('SRCH-1.1 the box has room for what’s typed, beside its count and toggles', async () => {
     await start({ [path]: 'A needle in some hay.' });
     await find('needle in some hay');

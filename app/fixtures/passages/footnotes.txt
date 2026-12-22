@@ -1,0 +1,6 @@
+A word with a mark, and a link with one after it.
+In a list, too
+The first note, with a mark of its own.
+The second note.
+Its second paragraph.
+A note that only a note leads to.
