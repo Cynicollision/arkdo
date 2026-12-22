@@ -151,17 +151,24 @@ export function keepFocus(): () => void {
     let pressed = false;
     /** Which way Tab is going, while it's what was pressed last. */
     let tabbing: 1 | -1 | undefined;
+    /**
+     * The keyboard is on its way from one control to another. It's nowhere in between, and what's told of its leaving
+     * can change the page then, as the status bar does for a link, which mustn't bring it back.
+     */
+    let moving = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const later = () => {
         clearTimeout(timer);
         const by = tabbing;
         timer = setTimeout(() => {
+            moving = false;
             if (pressed) return;
             if (by) wrap(by);
             else settle();
         });
     };
     const focusin = (event: FocusEvent) => {
+        moving = false;
         standIn = tabbing = undefined;
         note(event.target as Element | null);
     };
@@ -172,7 +179,9 @@ export function keepFocus(): () => void {
     };
     // A press beside every control leaves it nowhere. It's put back once the button is let go, so selecting text goes on.
     const focusout = (event: FocusEvent) => {
-        if (!event.relatedTarget) later();
+        // What had it going away moves it nowhere, so then it's put back at once.
+        moving = event.relatedTarget !== null || tabbing !== undefined;
+        later();
     };
     const down = (event: PointerEvent) => {
         // A right-click's menu takes the release.
@@ -190,6 +199,7 @@ export function keepFocus(): () => void {
         later();
     };
     const observer = new MutationObserver((records) => {
+        if (moving) return;
         const element = document.activeElement;
         // Asking whether it can be seen lays the page out, so only what can hide it or turn it off does.
         if (
@@ -206,8 +216,9 @@ export function keepFocus(): () => void {
         attributes: true,
         attributeFilter: ['hidden', 'disabled'],
     });
-    document.addEventListener('focusin', focusin);
-    document.addEventListener('focusout', focusout);
+    // As they're captured, before anything told of them can change the page.
+    window.addEventListener('focusin', focusin, true);
+    window.addEventListener('focusout', focusout, true);
     window.addEventListener('keydown', keydown, true);
     window.addEventListener('pointerdown', down, true);
     window.addEventListener('pointerup', up, true);
@@ -220,8 +231,8 @@ export function keepFocus(): () => void {
         opening = standIn = undefined;
         clearTimeout(timer);
         observer.disconnect();
-        document.removeEventListener('focusin', focusin);
-        document.removeEventListener('focusout', focusout);
+        window.removeEventListener('focusin', focusin, true);
+        window.removeEventListener('focusout', focusout, true);
         window.removeEventListener('keydown', keydown, true);
         window.removeEventListener('pointerdown', down, true);
         window.removeEventListener('pointerup', up, true);

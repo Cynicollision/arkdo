@@ -383,3 +383,17 @@ test('APP-2.4 a reload that takes away the link the keyboard is on clears its ad
     await expect.poll(() => document.querySelector('.status-bar .link')).toBeNull();
     await expect.poll(part).toBe('document');
 });
+
+test('APP-3.2 Tab goes on from a link in the document, and Shift+Tab back', async () => {
+    await reading();
+    const link = document.querySelector<HTMLElement>('article a')!;
+    // On the Mac, WebKit goes to a link only with ⌥ held too, and from one without it.
+    for (const tab of ['{Tab}', '{Shift>}{Tab}{/Shift}']) {
+        link.focus();
+        await expect.poll(() => document.querySelector('.status-bar .link')?.textContent).toBe(b);
+        await keys(tab);
+        await expect.poll(() => document.querySelector('.status-bar .link')).toBeNull();
+        expect(focused()).not.toBe(link);
+        expect(focused()).not.toBe(document.body);
+    }
+});
