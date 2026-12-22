@@ -97,6 +97,29 @@ test('VIEW-3.6 a picture whose image has no address of its own still shows its s
     expect(article.querySelector('.arkdo-image-placeholder')).toBeNull();
 });
 
+test('VIEW-3.6 a picture’s source whose name has a comma loads', async () => {
+    const html = '<picture><source srcset="a,b.png 1x, big,b.png 2x"><img src="light.png" alt="Logo"></picture>';
+    const article = await settle(html, options({ 'C:\\docs\\a,b.png': 'allowed', 'C:\\docs\\big,b.png': 'allowed' }));
+    expect(article.querySelector('source')?.getAttribute('srcset')).toBe(
+        'asset://C:\\docs\\a,b.png 1x, asset://C:\\docs\\big,b.png 2x',
+    );
+});
+
+test('APP-4.1 thousands of images in one paragraph are settled quickly', async () => {
+    const many = 20_000;
+    for (const [why, image] of [
+        ['held', '<img data-src="https://example.com/a.png">'],
+        ['missing', '<img src="gone.png">'],
+    ] as const) {
+        const start = performance.now();
+        const { html } = await prepareImages(`<p>${image.repeat(many)}</p>`, options({}));
+        // Going through the whole paragraph for each takes 9 s or more, and once takes a quarter of a second.
+        expect(performance.now() - start, why).toBeLessThan(4_000);
+        expect(html.split(`data-image="${why}"`)).toHaveLength(many + 1);
+        expect(html).not.toContain('data-block');
+    }
+});
+
 test('VIEW-5.3 settling the same HTML twice gives the same HTML', async () => {
     const markdown = '![A](a.png) ![B](gone.png) ![C](https://example.com/c.png)';
     const settings = options({ 'C:\\docs\\a.png': 'allowed' });

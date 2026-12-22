@@ -17,6 +17,8 @@ An item is one bullet: a bold title, what's wrong or wanted, and where (file and
 
 ## Inbox
 
+- **Thousands of images in one `<picture>` still freeze the window.** The browser goes through all of a picture's images for each one it parses, adds or takes out, so 10,000 (350 KB) take about 4 s in Chromium and 1 s in WebKit, and 20,000 about 20 s in Chromium. HTML allows one image in a picture, so only a document made to do it has more. The renderer could take apart a picture with more than a few (APP-4.1, APP-4.2; `images.ts` in `packages/render/`). (noticed in T11f)
+
 ---
 
 ## M05 Version one

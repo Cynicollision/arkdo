@@ -20,7 +20,7 @@ export interface Found {
     code?: string;
 }
 
-/** What's known by hand of an item whose package doesn't say it. */
+/** What's known by hand of an item whose package doesn't say it. Once its package says otherwise, the build fails. */
 export interface Settled {
     license?: string;
     source?: string;
@@ -59,6 +59,13 @@ export function settle(found: Found, settled?: Settled): Item | { problem: strin
     const license = settled?.license ?? found.license;
     const source = settled?.source ?? found.source;
     const files = settled?.texts?.map((text) => ({ name: 'NOTICE', text })) ?? found.files;
+    // What's settled by hand was true of the version it was settled for, so a later one that differs is looked at again.
+    if (settled?.license && found.license && settled.license !== found.license) {
+        return { problem: `${name} says it's under ${found.license}, and settled.ts says ${settled.license}` };
+    }
+    if (settled?.texts && found.files.some(({ text }) => licensesIn(text).length > 0)) {
+        return { problem: `${name} now carries its license's text, which settled.ts would replace` };
+    }
     if (!license) return { problem: `${name} doesn't say what its license is` };
     if (!source) return { problem: `${name} doesn't say where it comes from` };
 

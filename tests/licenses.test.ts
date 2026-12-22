@@ -5,10 +5,10 @@ import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 import { LEFT_OUT_GRAMMARS } from '../packages/render/src/grammars.ts';
 import { leaveOutGrammars } from '../packages/render/vite.ts';
-import { grammarNotices, grammars, npmPackages, webAddress } from '../tools/licenses/gather.ts';
+import { buildHelpers, grammarNotices, grammars, npmPackages, webAddress } from '../tools/licenses/gather.ts';
 import { allowedWays, licensesIn, waysToComply } from '../tools/licenses/kinds.ts';
 import { licensesFile, settle, uncredited, type Found, type Item } from '../tools/licenses/licenses.ts';
-import { GRAMMARS } from '../tools/licenses/settled.ts';
+import { GRAMMARS, WINDOWS } from '../tools/licenses/settled.ts';
 
 const MIT = readFileSync('tools/licenses/texts/octicons.txt', 'utf8');
 const APACHE = readFileSync('tools/licenses/texts/Apache-2.0.txt', 'utf8');
@@ -118,6 +118,17 @@ describe('APP-6.2 the license used', () => {
         expect(item.texts).toEqual(['By me', MIT.trim()]);
     });
 
+    test('what’s settled by hand fails the build once the package says otherwise', () => {
+        const byHand = { license: 'MIT', texts: [MIT] };
+        expect(settle(found({ license: 'GPL-3.0', files: [] }), byHand)).toEqual({
+            problem: "thing 1.2.3 says it's under GPL-3.0, and settled.ts says MIT",
+        });
+        expect(settle(found({ license: undefined, files: [{ name: 'LICENSE', text: APACHE }] }), byHand)).toEqual({
+            problem: "thing 1.2.3 now carries its license's text, which settled.ts would replace",
+        });
+        expect(settled(found({ files: [] }), byHand).uses).toEqual(['MIT']);
+    });
+
     test('a BSD license with a third condition isn’t taken for the one with two', () => {
         const three = readFileSync('tools/licenses/texts/rust-alloc-no-stdlib.txt', 'utf8');
         const two = readFileSync('tools/licenses/texts/matlab-language-grammar.txt', 'utf8');
@@ -193,6 +204,14 @@ describe('APP-6.2 what ships', () => {
         expect(direct.map(({ name, version }) => `${name} ${version}`).sort()).toEqual(['a 1.0.0', 'b 2.0.0']);
         const a = found.find(({ name }) => name === 'a');
         expect(a).toMatchObject({ source: 'https://github.com/me/a', files: [{ name: 'LICENSE.md', text: MIT }] });
+    });
+
+    test('what a build adds that no list has: Microsoft’s loader on Windows, and the build tools’ helpers', () => {
+        expect(WINDOWS.map((one) => settled(one).uses)).toEqual([['BSD-3-Clause']]);
+        const helpers = buildHelpers('.').map((one) => settled(one));
+        expect(helpers.map(({ uses }) => uses)).toEqual([['MIT'], ['MIT']]);
+        expect(helpers[0]?.texts.join()).toContain('Vite contributors');
+        expect(helpers[0]?.texts.join()).not.toContain('jridgewell');
     });
 
     test('repositories are written as web addresses', () => {

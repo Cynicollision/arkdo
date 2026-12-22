@@ -12,6 +12,7 @@
  * A drive or share that doesn't answer never keeps the document off the screen (APP-4.2): its images on disk are
  * placeholders until the core has said what they are.
  */
+import { parseSrcset, writeSrcset } from '@arkdo/render/srcset';
 import type { ImageAccess } from '../lib/core.ts';
 import { icons } from '../lib/icons.ts';
 import { imagePath, webImageAddress, webImageSrcset } from './addresses.ts';
@@ -87,7 +88,7 @@ function settle(
         return src === null ? undefined : local(src);
     });
     const sourceSets = sources.map((source) =>
-        candidates(source.getAttribute('srcset') ?? '').map(([address, size]) => ({ path: local(address), size })),
+        parseSrcset(source.getAttribute('srcset') ?? '').map(({ address, size }) => ({ path: local(address), size })),
     );
     const allowed = (path: string | undefined): path is string => path !== undefined && known.get(path) === 'allowed';
     const waits = (path: string | undefined): boolean => path !== undefined && !known.has(path);
@@ -109,54 +110,44 @@ function settle(
         else
             source.setAttribute(
                 'srcset',
-                kept.map(({ path, size }) => `${options.assetUrl(path ?? '')}${size}`).join(', '),
+                writeSrcset(kept.map(({ path, size }) => ({ address: options.assetUrl(path ?? ''), size }))),
             );
     });
 
+    const isAlone = aloneness();
+    const hasSource = once((picture) => picture.querySelector('source') !== null);
     images.forEach((image, index) => {
         const held = image.getAttribute('data-src');
         if (held !== null) {
             image.removeAttribute('data-src');
             if (options.loadWebImages) image.setAttribute('src', webImageAddress(held));
-            else replace(image, 'held', held);
+            else replace(image, 'held', held, isAlone(image));
             return;
         }
         const src = image.getAttribute('src');
         const path = imagePaths[index];
+        const picture = image.closest('picture');
         if (allowed(path)) image.setAttribute('src', options.assetUrl(path));
         // A picture with a source left shows that source, so its image stays, without an address of its own.
-        else if (image.closest('picture')?.querySelector('source')) image.removeAttribute('src');
+        else if (picture && hasSource(picture)) image.removeAttribute('src');
         else {
-            const picture = image.closest('picture');
             const wait = waits(path) || (picture !== null && waiting.has(picture));
-            replace(image, wait ? 'waiting' : 'missing', path ?? src ?? '');
+            replace(image, wait ? 'waiting' : 'missing', path ?? src ?? '', isAlone(image));
         }
     });
 
     return { html: template.innerHTML, asked };
 }
 
-/** The addresses in a `srcset`, each with what follows it (its size, with the space before it). */
-function candidates(srcset: string): [string, string][] {
-    return srcset
-        .split(',')
-        .map((candidate) => candidate.trim())
-        .filter((candidate) => candidate !== '')
-        .map((candidate) => {
-            const [address = '', ...size] = candidate.split(/\s+/);
-            return [address, size.map((part) => ` ${part}`).join('')];
-        });
-}
-
 /**
  * Puts a placeholder in an image's place: its alt text after an icon, and where the
  * image is from when hovered. An image alone in its paragraph (or in a link alone in one) gets a block placeholder.
  */
-function replace(image: HTMLImageElement, why: 'held' | 'missing' | 'waiting', address: string): void {
+function replace(image: HTMLImageElement, why: 'held' | 'missing' | 'waiting', address: string, alone: boolean): void {
     const placeholder = document.createElement('span');
     placeholder.className = PLACEHOLDER;
     placeholder.dataset.image = why;
-    if (isAlone(image)) placeholder.dataset.block = '';
+    if (alone) placeholder.dataset.block = '';
     const alt = image.getAttribute('alt') ?? '';
     // Kept for the outline, which names a heading by its images' alt text (VIEW-8.1).
     placeholder.dataset.alt = alt;
@@ -175,23 +166,41 @@ function replace(image: HTMLImageElement, why: 'held' | 'missing' | 'waiting', a
     image.replaceWith(placeholder);
 }
 
-function isAlone(element: Element): boolean {
-    let child = element;
-    let parent = element.parentElement;
-    while (parent && (parent.tagName === 'A' || parent.tagName === 'PICTURE') && onlyChild(parent, child)) {
-        child = parent;
-        parent = parent.parentElement;
-    }
-    return parent?.tagName === 'P' && onlyChild(parent, child);
+/** Works something out once for each element, for what thousands of images in one paragraph would all ask of it. */
+function once<T>(work: (element: Element) => T): (element: Element) => T {
+    const known = new Map<Element, T>();
+    return (element) => {
+        const before = known.get(element);
+        if (before !== undefined) return before;
+        const result = work(element);
+        known.set(element, result);
+        return result;
+    };
 }
 
-function onlyChild(parent: Element, child: Element): boolean {
-    return [...parent.childNodes].every(
-        (node) =>
-            node === child ||
-            (node.nodeType === Node.TEXT_NODE && (node.textContent ?? '').trim() === '') ||
-            (node instanceof Element && node.tagName === 'SOURCE'),
-    );
+/**
+ * Tells whether an image is alone in its paragraph. What an element holds is looked at once, which stays right while
+ * its images are replaced, since a placeholder counts as its image did.
+ */
+function aloneness(): (image: Element) => boolean {
+    const holdsOne = once((parent) => {
+        let held = 0;
+        for (let node = parent.firstChild; node && held < 2; node = node.nextSibling) {
+            const counts =
+                node.nodeType === Node.TEXT_NODE
+                    ? (node.textContent ?? '').trim() !== ''
+                    : !(node instanceof Element && node.tagName === 'SOURCE');
+            if (counts) held++;
+        }
+        return held === 1;
+    });
+    return (image) => {
+        let parent = image.parentElement;
+        while (parent && (parent.tagName === 'A' || parent.tagName === 'PICTURE') && holdsOne(parent)) {
+            parent = parent.parentElement;
+        }
+        return parent?.tagName === 'P' && holdsOne(parent);
+    };
 }
 
 function icon(path: string): string {

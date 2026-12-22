@@ -11,8 +11,33 @@ concurrency:
     group: release-${{ github.ref }}
 
 jobs:
+    # The front end's checks and Windows' have to have passed on the tagged commit. CI's Mac job isn't asked for, since
+    # GitHub often has no Mac to run it on: the job below runs its Rust checks before building.
+    checked:
+        name: CI passed on this commit
+        runs-on: ubuntu-latest
+        permissions:
+            checks: read
+        steps:
+            - name: Check that CI passed on this commit
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  runs="$(gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?per_page=100" \
+                      --jq '.check_runs[] | select(.app.slug == "github-actions") | {name, started_at, conclusion}')"
+                  for name in 'Front end and renderer' 'Rust core and app build (windows-latest)'; do
+                      last="$(jq -rs --arg name "$name" \
+                          'map(select(.name == $name)) | sort_by(.started_at) | last | .conclusion // "not finished"' <<< "$runs")"
+                      if [ "$last" != success ]; then
+                          echo "::error::CI's \"$name\" hasn't passed on this commit ($last). Once it has, run this again."
+                          failed=1
+                      fi
+                  done
+                  exit "${failed:-0}"
+
     mac:
         name: Mac app (Apple silicon)
+        needs: checked
         runs-on: macos-latest
         permissions:
             contents: read
@@ -29,7 +54,8 @@ jobs:
                       echo "::error::The tag is $GITHUB_REF_NAME, but app/package.json has $app and Cargo.toml $core."
                       exit 1
                   fi
-            # No caches here: what's released is built only from the tagged commit and its locked dependencies.
+            # No caches here: what's released is built only from the tagged commit and its locked dependencies, with the
+            # stable Rust of the day, which the Rust checks below try first.
             - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
               with:
                   node-version-file: .nvmrc
@@ -37,8 +63,12 @@ jobs:
             - name: Install the Rust toolchain in rust-toolchain.toml
               run: rustup toolchain install
             - run: npm ci
+            - run: npm run rust:lint
+            - run: npm run rust:test
             - name: Build the app
               run: npm run build -w app -- --target aarch64-apple-darwin -- --locked
+            - name: Check that the app carries the licenses' file
+              run: test -s target/aarch64-apple-darwin/release/bundle/macos/Arkdo.app/Contents/Resources/THIRD-PARTY-LICENSES.txt
             - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
                   name: mac

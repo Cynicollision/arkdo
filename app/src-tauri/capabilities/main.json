@@ -4,7 +4,6 @@
     "description": "What the main window's front end may call in the core.",
     "windows": ["main"],
     "permissions": [
-        "allow-app-info",
         "allow-startup",
         "allow-inspect-paths",
         "allow-read-document",

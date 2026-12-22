@@ -23,8 +23,8 @@ pub fn write(path: &Path, stored: &Map<String, Value>) -> std::io::Result<()> {
     file.sync_all()?;
     drop(file);
     fs::rename(&partial, path)?;
-    // On the Mac the rename itself is only on the disk once its folder is. Windows can't open a folder this way, and
-    // its rename is written through with the file's.
+    // The rename itself is only on the disk once its folder is. Windows can't open a folder this way, so there a power
+    // cut just after can bring the old file back, whole.
     #[cfg(unix)]
     if let Some(folder) = path.parent() {
         File::open(folder)?.sync_all()?;
