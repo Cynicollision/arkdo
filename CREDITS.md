@@ -1,6 +1,6 @@
 # Credits
 
-Arkdo is built on the work of others. This file lists every third-party library, font and image that ships in the app, and it gains a row in the PR that brings one in. Tools that only build or test the app (Vite, TypeScript, Vitest and so on) don't ship, so they aren't listed.
+Arkdo is built on the work of others. This file lists every third-party library, font and image that ships in the app, and it gains a row in the PR that brings one in. Tools that only build or test the app (Vite, TypeScript, Vitest and so on) don't ship, so they aren't listed. The few lines of its own that Vite leaves in what it builds are credited in the app's text file, below.
 
 The libraries below are the ones Arkdo uses directly. Each brings in libraries of its own. The app carries a text file with all of them and their licenses, `THIRD-PARTY-LICENSES.txt`, written from the dependencies when it's built, and its **Credits and Licenses** opens this page. The file is in `Arkdo.app/Contents/Resources` on the Mac, and beside `arkdo.exe` on Windows.
 
@@ -52,7 +52,8 @@ The libraries below are the ones Arkdo uses directly. Each brings in libraries o
 | `tauri-plugin-single-instance` | 2.5.5 | Apache-2.0 or MIT, used under MIT | https://github.com/tauri-apps/plugins-workspace | Keeps Arkdo to one running copy, which opens what a second launch was given |
 | open | 5.4.5 | MIT | https://github.com/Byron/open-rs | The opener plugin's way of handing a link to the system |
 | objc2, objc2-app-kit, objc2-core-graphics, objc2-foundation and block2 | 0.6.5, 0.3.2, 0.3.2, 0.3.2 and 0.6.2 | MIT (objc2-app-kit and objc2-core-graphics are Zlib, Apache-2.0 or MIT, used under MIT) | https://github.com/madsmtm/objc2 | The Mac's app only: hearing when the window has left full screen, and of swipes on the trackpad, easing the mouse wheel, and comparing accented file names |
-| windows-sys | 0.61.2 | MIT or Apache-2.0, used under MIT | https://github.com/microsoft/windows-rs | Calls Windows for the locks that let the folders above a watched one be renamed |
+| windows-sys | 0.61.2 | MIT or Apache-2.0, used under MIT | https://github.com/microsoft/windows-rs | Calls Windows for the locks that let the folders above a watched one be renamed, and to read the text size set there |
+| Microsoft's WebView2 loader | Not given | BSD-3-Clause | https://www.nuget.org/packages/Microsoft.Web.WebView2 | Windows' app only: finds the system's WebView2. It comes with `webview2-com-sys`, which wry uses |
 | serde_json | 1.0.154 | MIT or Apache-2.0, used under MIT | https://github.com/serde-rs/json | Reads and writes the settings and session files |
 
 The app's icon was drawn for Arkdo, and is under Arkdo's MIT license.
@@ -109,6 +110,40 @@ SOFTWARE.
 ### Apache-2.0
 
 tao is used under the Apache License, Version 2.0, whose full text is at https://www.apache.org/licenses/LICENSE-2.0. It has no NOTICE file. The text file in the app has the license's full text.
+
+### BSD-3-Clause
+
+Microsoft's WebView2 loader is used under this license:
+
+```
+Copyright (C) Microsoft Corporation. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+   * The name of Microsoft Corporation, or the names of its contributors
+may not be used to endorse or promote products derived from this
+software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
 
 ### ISC
 

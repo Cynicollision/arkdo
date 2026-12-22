@@ -103,6 +103,19 @@ export const GRAMMARS: Readonly<Record<string, Settled>> = {
     yaml: textmate,
 };
 
+/**
+ * What Windows' exe has beside its crates: `webview2-com-sys` links in Microsoft's own loader, and names only its own
+ * license. The text is from Microsoft's package. Its version is left out, since the crate doesn't say it.
+ */
+export const WINDOWS: readonly Found[] = [
+    {
+        name: "Microsoft's WebView2 loader",
+        source: 'https://www.nuget.org/packages/Microsoft.Web.WebView2',
+        license: 'BSD-3-Clause',
+        files: [{ name: 'LICENSE', text: text('webview2-loader') }],
+    },
+];
+
 /** What's copied into Arkdo, or into a package, so that no list has it. */
 export const OTHERS: readonly Found[] = [
     {

@@ -151,6 +151,28 @@ export function crates(root: string, target: string): { found: Found[]; direct: 
     return { found, direct };
 }
 
+/**
+ * The tools that build the interface and leave a few lines of their own in it: Vite's, which load a part of the app
+ * ahead of its use, and Rolldown's, which join modules of different kinds. Neither is among the app's dependencies.
+ */
+export function buildHelpers(root: string): Found[] {
+    return ['vite', 'rolldown'].map((name) => {
+        const folder = join(root, 'node_modules', name);
+        const about = json(join(folder, 'package.json')) as PackageJson;
+        return {
+            name: `${name} (its helpers)`,
+            version: about.version,
+            source: webAddress(about.repository) ?? about.homepage,
+            license: typeof about.license === 'object' ? about.license.type : about.license,
+            files: licenseFiles(folder).map((file) => ({
+                ...file,
+                // Vite's goes on with the licenses of what only the tool itself has.
+                text: file.text.split(/^# Licenses of bundled dependencies/m)[0] ?? '',
+            })),
+        };
+    });
+}
+
 /** The system Rust builds for here, when the build doesn't name one. */
 export function hostTarget(): string {
     const host = /^host: (.*)$/m.exec(run('rustc', ['-vV'], '.'))?.[1];

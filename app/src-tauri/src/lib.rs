@@ -580,9 +580,8 @@ mod commands {
                 .chain(folder.as_ref())
                 .flat_map(|session| session.folder.iter().chain(session.tabs.iter().map(|tab| &tab.path)));
             storable(&app, paths.map(PathBuf::as_path))?;
-            session_lock(&app)
-                .save(window, folder)
-                .map_err(|error| error.to_string())
+            let saved = session_lock(&app).save(window, folder);
+            saved.and_then(|()| keep_links(&app)).map_err(|error| error.to_string())
         })
         .await
         .map_err(|error| error.to_string())?
@@ -674,6 +673,7 @@ mod commands {
             // The list changes in memory even when it can't be written, so Open Recent is made again unless nothing
             // changed: its items are found by their place in the list.
             let noted = session_lock(&app).note_files(&refs);
+            keep_new_links(&app);
             if !matches!(noted, Ok(false)) {
                 recents_changed(&app);
             }
@@ -690,6 +690,7 @@ mod commands {
             let removed = session_lock(&app)
                 .remove_recent(list, &path)
                 .map_err(|error| error.to_string());
+            let _ = keep_links(&app);
             recents_changed(&app);
             removed
         })
@@ -700,7 +701,25 @@ mod commands {
     /// **Clear Recently Opened** (HOME-2.3).
     pub fn clear_recents<R: Runtime>(app: &AppHandle<R>) {
         let _ = session_lock(app).clear_recents();
+        let _ = keep_links(app);
         recents_changed(app);
+    }
+
+    /// Has the session file keep where the links among what it holds led when they were opened, for the next start
+    /// (APP-5.2). Called after each change to what it holds. One that can't be written is again with the next change.
+    fn keep_links<R: Runtime>(app: &AppHandle<R>) -> std::io::Result<()> {
+        let links = app.state::<Shares>().links();
+        session_lock(app).keep_links(&links)
+    }
+
+    /// [`keep_links`] for something just opened, whose links may still be being read. It waits for them on a thread of its
+    /// own, so a slow disk holds up neither the opening nor a save, which the window's closing waits for only briefly.
+    fn keep_new_links<R: Runtime>(app: &AppHandle<R>) {
+        let app = app.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            app.state::<Shares>().wait_for_links();
+            let _ = keep_links(&app);
+        });
     }
 
     /// The recents changed: **Open Recent** lists them again, and the front end hears of it. One change at a time
@@ -860,6 +879,7 @@ mod commands {
             // The list changes in memory even when it can't be written, so Open Recent is made again unless nothing
             // changed.
             let noted = session_lock(&app).note_folder(&path);
+            keep_new_links(&app);
             if !matches!(noted, Ok(false)) {
                 recents_changed(&app);
             }
@@ -1431,9 +1451,10 @@ fn manage_stores<R: tauri::Runtime>(app: &tauri::AppHandle<R>, config_dir: &std:
     let settings = store.settings();
     app.manage(commands::SettingsStore(Mutex::new(store)));
     let session = session::Store::load(config_dir.join("session.json"));
-    // What the session holds was opened by the user, so its computers may be reached (APP-5.2).
+    // What the session holds was opened by the user, so its computers may be reached, and those its links led to then
+    // (APP-5.2).
     app.state::<shares::Shares>()
-        .note(session.paths().iter().map(PathBuf::as_path));
+        .note_held(session.paths().iter().map(PathBuf::as_path), session.links());
     app.manage(commands::SessionStore(Mutex::new(session)));
     settings
 }
@@ -1722,32 +1743,27 @@ mod tests {
         let config: serde_json::Value =
             serde_json::from_str(include_str!("../tauri.conf.json")).expect("tauri.conf.json is JSON");
         let security = &config["app"]["security"];
-        for key in ["csp", "devCsp"] {
-            let policy = &security[key];
-            let sources = |name: &str| -> Vec<&str> {
-                policy[name]
-                    .as_str()
-                    .unwrap_or_else(|| panic!("{key} has {name}"))
-                    .split_whitespace()
-                    .collect()
-            };
-            assert_eq!(sources("default-src"), ["'self'"], "{key}");
-            assert_eq!(
-                sources("script-src"),
-                ["'self'"],
-                "{key}: no inline or evaluated scripts"
-            );
-            assert_eq!(sources("object-src"), ["'none'"], "{key}");
-            // Diagrams are drawn in a window of their own, so no page of the app needs a frame (DIAG-1.8).
-            assert_eq!(sources("frame-src"), ["'none'"], "{key}");
-            assert_eq!(sources("base-uri"), ["'none'"], "{key}");
-            assert_eq!(sources("form-action"), ["'none'"], "{key}");
-            let images = sources("img-src");
-            assert!(
-                !images.contains(&"http:") && !images.contains(&"*"),
-                "{key}: web images only over https"
-            );
-        }
+        // No inline or evaluated scripts, web images only over https, and nothing else from the web. Diagrams are drawn
+        // in a window of their own, so no page of the app needs a frame (DIAG-1.8).
+        let mut policy = serde_json::json!({
+            "default-src": "'self'",
+            "script-src": "'self'",
+            "style-src": "'self'",
+            "style-src-elem": "'self' 'unsafe-inline'",
+            "style-src-attr": "'unsafe-inline'",
+            "img-src": "'self' data: asset: http://asset.localhost https:",
+            "font-src": "'self'",
+            "connect-src": "ipc: http://ipc.localhost",
+            "object-src": "'none'",
+            "frame-src": "'none'",
+            "base-uri": "'none'",
+            "form-action": "'none'",
+        });
+        assert_eq!(security["csp"], policy);
+        // The dev server adds its styles to the page, and reloads it over a socket.
+        policy["style-src"] = "'self' 'unsafe-inline'".into();
+        policy["connect-src"] = "'self' ipc: http://ipc.localhost ws://localhost:5173".into();
+        assert_eq!(security["devCsp"], policy);
         assert_eq!(
             security["assetProtocol"]["scope"],
             serde_json::json!([]),
@@ -1755,18 +1771,49 @@ mod tests {
         );
         let capabilities: serde_json::Value =
             serde_json::from_str(include_str!("../capabilities/main.json")).expect("main.json is JSON");
-        let granted = [
-            "core:event:allow-listen",
-            "core:event:allow-unlisten",
-            "core:window:allow-set-title",
-        ];
-        for permission in capabilities["permissions"].as_array().expect("a list") {
-            let permission = permission.as_str().expect("a name");
-            assert!(
-                granted.contains(&permission) || !permission.contains(':'),
-                "{permission}: the window calls only the core's own commands"
-            );
-        }
+        assert_eq!(capabilities["windows"], serde_json::json!([MAIN_WINDOW]));
+        assert_eq!(
+            capabilities["permissions"],
+            serde_json::json!([
+                "allow-startup",
+                "allow-inspect-paths",
+                "allow-read-document",
+                "allow-watch-document",
+                "allow-unwatch-document",
+                "allow-pick-documents",
+                "allow-get-settings",
+                "allow-update-settings",
+                "allow-open-preferences",
+                "allow-get-session",
+                "allow-save-session",
+                "allow-folder-session",
+                "allow-close-window",
+                "allow-finish-closing",
+                "allow-get-recents",
+                "allow-note-recent-files",
+                "allow-remove-recent",
+                "allow-open-link",
+                "allow-reveal-path",
+                "allow-allow-images",
+                "allow-set-menu-state",
+                "allow-show-context-menu",
+                "allow-open-folder",
+                "allow-stop-folder-scan",
+                "allow-close-folder",
+                "allow-pick-folder",
+                "allow-confirm-open-folder",
+                "allow-search-documents",
+                "allow-stop-search",
+                "allow-open-diagrams",
+                "allow-draw-diagram",
+                "allow-close-diagrams",
+                "core:event:allow-listen",
+                "core:event:allow-unlisten",
+                "core:window:allow-set-title"
+            ]),
+            "the main window calls the core's own commands, none that only another window needs, and of Tauri's hears \
+             events and sets its title"
+        );
         let capabilities: serde_json::Value =
             serde_json::from_str(include_str!("../capabilities/diagrams.json")).expect("diagrams.json is JSON");
         assert_eq!(capabilities["windows"], serde_json::json!(["diagrams-*"]));

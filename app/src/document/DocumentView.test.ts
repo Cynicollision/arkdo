@@ -864,6 +864,37 @@ test('DIAG-1.7 nothing in a diagram loads from the web, neither while it’s dra
     await expect.poll(() => loaded('example.com')).toEqual([]);
 });
 
+test('DIAG-1.4 DIAG-1.7 APP-5.3 hostile diagrams ask nothing of the web and run nothing', async () => {
+    await heedRefusals();
+    const web = 'https://hostile.example';
+    const run = 'parent.arkdoRan=1;top.arkdoRan=1';
+    const sources = [
+        // The document's own settings can't loosen Mermaid's.
+        `%%{init: {"securityLevel": "loose", "htmlLabels": true}}%%\nflowchart LR\n    A["<img src='${web}/1.png' onerror='${run}'>"] --> B`,
+        `flowchart LR\n    A["<script>${run}</script><iframe src='${web}/2'></iframe><object data='${web}/3'></object>"] --> B`,
+        `flowchart LR\n    A["<svg onload='${run}'><image href='${web}/4.png'/><use href='${web}/5.svg#a'/></svg>"] --> B`,
+        `flowchart LR\n    A["<style>@import '${web}/6.css'; * { background: url(${web}/7.png) }</style><link rel='stylesheet' href='${web}/8.css'>"] --> B`,
+        `flowchart LR\n    A["<video src='${web}/9.mp4' poster='${web}/10.png'></video><input type='image' src='${web}/11.png'>"] --> B`,
+        `flowchart LR\n    A --> B\n    style A fill:url(${web}/12.svg)\n    classDef x background:url(${web}/13.png)\n    class B x`,
+        `%%{init: {"fontFamily": "a; } @import '${web}/14.css'; b {", "themeVariables": {"primaryColor": "url(${web}/15.png)"}}}%%\nflowchart LR\n    A --> B`,
+        `flowchart LR\n    A --> B\n    click A "javascript:${run}"\n    click B call ${run}()`,
+        `sequenceDiagram\n    participant A as <img src='${web}/16.png' onerror='${run}'>\n    A->>A: <img src='${web}/17.png'>`,
+        `classDiagram\n    class A["<img src='${web}/18.png'>"]\n    A : <img src='${web}/19.png'>`,
+    ];
+    const { scroller } = await show(sources.map((source) => `\`\`\`mermaid\n${source}\n\`\`\``).join('\n\n'));
+    await drawn(scroller, sources.length);
+    // Most of them draw, so it's the drawing that's tested, not only Mermaid turning them down.
+    expect(scroller.querySelectorAll('.arkdo-diagram > svg').length).toBeGreaterThan(sources.length / 2);
+    for (const drawing of scroller.querySelectorAll('.arkdo-diagram')) {
+        expect(drawing.innerHTML).not.toContain('hostile.example');
+        expect(drawing.querySelector('script, iframe, object, link, video, input, [onerror], [onload]')).toBeNull();
+        expect(drawing.innerHTML).not.toMatch(/=["']?javascript:/i);
+    }
+    // A refusal is reported a moment after it's made.
+    await expect.poll(() => loaded('hostile.example')).toEqual([]);
+    expect(pages().filter((page) => page && 'arkdoRan' in page)).toEqual([]);
+});
+
 test('DIAG-2.1 DIAG-2.2 a diagram that doesn’t parse shows the error above its source, and the others still draw', async () => {
     const broken = '```mermaid\ngraph TD\n    A --> B -->\n```';
     const { scroller } = await show(`${flowchart('One')}\n\n${broken}\n\n${flowchart('Two')}\n\nThe end.`);

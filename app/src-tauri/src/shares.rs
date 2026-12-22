@@ -8,12 +8,17 @@
 //! `\\server\share\a.png`), and looking at it goes there. So before a path is touched, its links are read one by one,
 //! which reaches nothing, and each has to lead somewhere allowed too ([`Following`]).
 //!
+//! What the user opened can itself be such a link, or be in a folder that is, and then the computer it leads to may be
+//! reached. Those links are read as soon as it's opened, and where they led is kept, in the session file too, rather
+//! than read again: a file opened from this computer that is later replaced by a link (by a `git pull`, say) doesn't
+//! count as opened from where the link leads.
+//!
 //! A drive letter mapped to a share looks like any other drive, and is let through: it's already connected.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf, Prefix};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 /// Where a path is.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -213,29 +218,69 @@ fn is_volume(path: &Path) -> bool {
 
 /// The other computers the user opened something from.
 #[derive(Debug, Default)]
-pub struct Shares {
+pub struct Shares(Arc<Known>);
+
+#[derive(Debug, Default)]
+struct Known {
     computers: Mutex<HashSet<String>>,
-    /// What the user opened on this computer, until its links are read, which waits for a link to lead to another:
-    /// a folder they opened can be a link to a share, whose computer may then be reached.
+    /// What the user opened on this computer, until its links are read, a moment later.
     opened: Mutex<HashSet<PathBuf>>,
-    /// Held while those links are read, so another path that needs them waits.
+    /// The computer that each opened path led to by a link when it was opened, for those that led to one.
+    links: Mutex<HashMap<PathBuf, String>>,
+    /// Held while links are read, so another path that needs them waits.
     reading: Mutex<()>,
 }
 
 impl Shares {
-    /// Remembers the computers of paths the user opened. It looks at nothing, so it's quick on the main thread.
+    /// Remembers the computers of paths the user opened. It looks at nothing itself, so it's quick on the main thread:
+    /// the links of those on this computer are read on a thread of their own.
     pub fn note<'a>(&self, paths: impl IntoIterator<Item = &'a Path>) {
+        let mut local = false;
         for path in paths {
             match place(path) {
                 Place::Computer(name) => {
-                    lock(&self.computers).insert(name);
+                    lock(&self.0.computers).insert(name);
                 }
                 Place::Local => {
-                    lock(&self.opened).insert(path.to_path_buf());
+                    lock(&self.0.opened).insert(path.to_path_buf());
+                    local = true;
                 }
                 Place::Device => {}
             }
         }
+        if local {
+            let known = self.0.clone();
+            std::thread::spawn(move || known.follow_opened());
+        }
+    }
+
+    /// Remembers the computers of what the session file holds, opened before: those its paths are on, and those its
+    /// links led to when they were opened ([`Shares::links`]). The links themselves aren't read again.
+    pub fn note_held<'a>(
+        &self,
+        paths: impl IntoIterator<Item = &'a Path>,
+        links: impl IntoIterator<Item = (PathBuf, String)>,
+    ) {
+        let on_others = paths.into_iter().filter_map(|path| match place(path) {
+            Place::Computer(name) => Some(name),
+            _ => None,
+        });
+        lock(&self.0.computers).extend(on_others);
+        for (path, computer) in links {
+            lock(&self.0.computers).insert(computer.clone());
+            lock(&self.0.links).insert(path, computer);
+        }
+    }
+
+    /// Waits until the links of everything opened so far are read, which can take as long as a slow disk does.
+    pub fn wait_for_links(&self) {
+        self.0.follow_opened();
+    }
+
+    /// The computers that opened paths led to by a link, for the session file to keep. Those still being read aren't
+    /// waited for ([`Shares::wait_for_links`]).
+    pub fn links(&self) -> HashMap<PathBuf, String> {
+        lock(&self.0.links).clone()
     }
 
     /// Whether `path` is on this computer by its text, or on one the user opened something from.
@@ -243,7 +288,7 @@ impl Shares {
     pub fn allows(&self, path: &Path) -> bool {
         match place(path) {
             Place::Local => true,
-            Place::Computer(name) => self.knows(&name),
+            Place::Computer(name) => self.0.knows(&name),
             Place::Device => false,
         }
     }
@@ -251,22 +296,28 @@ impl Shares {
     /// Tells which paths the core may touch, their links followed. It looks at the disk, so never on the main thread.
     pub fn following(&self) -> Following<'_> {
         Following {
-            shares: self,
+            known: &self.0,
             plain: HashSet::new(),
         }
     }
+}
 
+impl Known {
     fn knows(&self, computer: &str) -> bool {
         lock(&self.computers).contains(computer)
     }
 
-    /// Remembers the computers that what the user opened on this one leads to.
+    /// Reads the links of what the user opened on this computer, once for each opening, and remembers the computers
+    /// they lead to. It stops at the first one a path leads to, without reaching it.
     fn follow_opened(&self) {
         let _reading = lock(&self.reading);
         let opened = std::mem::take(&mut *lock(&self.opened));
         for path in opened {
-            if let Some(Place::Computer(name)) = led_astray(&path, &|name| self.knows(name), &mut HashSet::new()) {
-                lock(&self.computers).insert(name);
+            if let Some(Place::Computer(name)) = led_astray(&path, &|_| false, &mut HashSet::new()) {
+                lock(&self.computers).insert(name.clone());
+                lock(&self.links).insert(path, name);
+            } else {
+                lock(&self.links).remove(&path);
             }
         }
     }
@@ -278,7 +329,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 /// Tells which paths the core may touch, one after another ([`Shares::following`]).
 pub struct Following<'a> {
-    shares: &'a Shares,
+    known: &'a Known,
     plain: HashSet<PathBuf>,
 }
 
@@ -286,13 +337,14 @@ impl Following<'_> {
     /// Whether the core may touch `path`: it's on this computer, or on one the user opened something from, and so is
     /// everywhere its links lead.
     pub fn allows(&mut self, path: &Path) -> bool {
-        let shares = self.shares;
-        let mut led = || led_astray(path, &|name| shares.knows(name), &mut self.plain);
+        let known = self.known;
+        let mut led = || led_astray(path, &|name| known.knows(name), &mut self.plain);
         match led() {
             None => true,
             Some(Place::Computer(name)) => {
-                shares.follow_opened();
-                shares.knows(&name) && led().is_none()
+                // What was just opened may lead there, and not have been read yet.
+                known.follow_opened();
+                known.knows(&name) && led().is_none()
             }
             Some(_) => false,
         }
@@ -490,13 +542,66 @@ mod tests {
         link(far("elsewhere", "a.png"), &dir.path().join("a.png"), false);
         let shares = Shares::default();
         shares.note([mine.join("a.md").as_path()]);
-        // Where it leads isn't looked at until a link leads to another computer.
-        assert!(!shares.allows(&far("server", "b.png")));
         assert!(
             !shares.following().allows(&dir.path().join("a.png")),
             "nothing opened leads there"
         );
+        // Asking that waited for the links of what was opened.
         assert!(shares.allows(&far("server", "b.png")));
+        assert_eq!(
+            shares.links(),
+            HashMap::from([(mine.join("a.md"), "server.invalid".into())])
+        );
+    }
+
+    #[test]
+    fn app_5_2_a_file_replaced_by_a_link_after_it_was_opened_is_not_followed() {
+        let dir = tempfile::tempdir().expect("dir");
+        let document = dir.path().join("a.md");
+        std::fs::write(&document, "").expect("file");
+        let shares = Shares::default();
+        shares.note([document.as_path()]);
+        shares.0.follow_opened();
+        std::fs::remove_file(&document).expect("remove");
+        link(far("elsewhere", "a.md"), &document, false);
+        assert!(!shares.following().allows(&document));
+        assert!(!shares.allows(&far("elsewhere", "a.md")));
+        // Nor at the next start, whose session holds it.
+        let next = Shares::default();
+        next.note_held([document.as_path()], shares.links());
+        assert!(!next.following().allows(&document));
+        // Opening it again as it is now is the user's own choice.
+        next.note([document.as_path()]);
+        next.0.follow_opened();
+        assert!(next.allows(&far("elsewhere", "a.md")));
+    }
+
+    #[test]
+    fn app_5_2_where_a_link_led_when_it_was_opened_is_known_at_the_next_start() {
+        let shares = Shares::default();
+        let mine = PathBuf::from(if cfg!(windows) { r"C:\mine" } else { "/mine" });
+        shares.note_held(
+            [mine.as_path(), far("other", "a.md").as_path()],
+            [(mine.clone(), "server.invalid".to_string())],
+        );
+        assert!(shares.allows(&far("server", "b.png")));
+        assert!(shares.allows(&far("other", "b.png")));
+        assert!(!shares.allows(&far("elsewhere", "b.png")));
+        assert_eq!(shares.links().len(), 1, "kept for the session file to hold again");
+    }
+
+    #[test]
+    fn app_5_2_the_links_of_what_is_opened_are_read_without_being_asked() {
+        let dir = tempfile::tempdir().expect("dir");
+        let mine = dir.path().join("mine");
+        link(far("server", "docs"), &mine, true);
+        let shares = Shares::default();
+        shares.note([mine.as_path()]);
+        let started = std::time::Instant::now();
+        while !shares.allows(&far("server", "b.png")) {
+            assert!(started.elapsed().as_secs() < 20, "the links were never read");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
     }
 
     #[cfg(windows)]

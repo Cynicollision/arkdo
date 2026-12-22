@@ -39,7 +39,7 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 
 | ID | Requirement | Status |
 |---|---|---|
-| APP-4.1 | No file work (reading, scanning a folder, watching, searching) shall block the window, nor shall drawing diagrams (DIAG-1.8). While it runs, the user can still scroll, switch tabs, use the menus and close the window. | Partial |
+| APP-4.1 | No file work (reading, scanning a folder, watching, searching) shall block the window, nor shall drawing diagrams (DIAG-1.8). While it runs, the user can still scroll, switch tabs, use the menus and close the window. | Implemented |
 | APP-4.2 | A document that fails to render, or takes longer than 10 seconds to (2 minutes for **Render Anyway**, VIEW-7.4), shall show its source as plain text, with the error above it, never an empty page (owner, 2026-12-06). Images on a drive that's slow to answer never hold up its text: they're placeholders until it does. | Implemented |
 | APP-4.3 | A 1 MB document shall be on screen and scrollable within 1 second of opening it. | Implemented |
 | APP-4.4 | If the window's interface hits an unexpected error, it shall say so and offer **Reload Window**, which brings back the session as it was (HOME-3). | Implemented |
@@ -60,7 +60,7 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 | ID | Requirement | Status |
 |---|---|---|
 | APP-6.1 | **About Arkdo** shall show the icon, the name, the version, one line on what Arkdo is, that it's open source under the MIT license, and links to its repository on GitHub and to **Credits and Licenses** (APP-6.2). It names no one. Opening it again shall bring it to the front. Esc, and Ctrl+W or ⌘W, close it, and on Windows it closes with the main window. | Implemented |
-| APP-6.2 | The app shall carry a text file with the name, version, source and license of every third-party library, font, image and code-highlighting grammar that ships in it, and the text of each one's license. It's written from the project's dependencies when the app is built, and the build fails, naming it, if one has no license text or is under a license Arkdo can't ship, such as the GPL. What has no license that can be carried is left out (VIEW-1.4; owner, 2026-12-20). **Credits and Licenses** shall open the project's `CREDITS.md` on GitHub, in the browser (owner, 2026-12-20, was a window listing them all). | Partial |
+| APP-6.2 | The app shall carry a text file with the name, version, source and license of every third-party library, font, image and code-highlighting grammar that ships in it, and the text of each one's license. It's written from the project's dependencies when the app is built, and the build fails, naming it, if one has no license text or is under a license Arkdo can't ship, such as the GPL. What has no license that can be carried is left out (VIEW-1.4; owner, 2026-12-20). **Credits and Licenses** shall open the project's `CREDITS.md` on GitHub, in the browser (owner, 2026-12-20, was a window listing them all). | Implemented |
 
 ## APP-7 It installs and keeps itself up to date
 
@@ -93,8 +93,6 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 
 - **The menus aren't complete** (APP-3.1). They have **Open File…**, **Open Folder…**, **Open Recent**, **Close Tab**, **Close Folder**, **Reveal in File Explorer** and **Exit**; the zoom, **Width**, **Theme**, **Show Sidebar**, **Expand All** and **Collapse All** and **Show Outline**; **Back**, **Forward**, **Next Tab**, **Previous Tab** and **Reopen Closed Tab**; and **Find…**, **Find Next**, **Find Previous**, **Search Folder…** and **Quick Open…**; and **Preferences…** (the Mac's **Settings…**), **About Arkdo**, **Credits and Licenses** and **Arkdo on GitHub**. **Check for Updates…** arrives with M05.
 - **Installing is the Mac's alone so far.** The Windows installer, its file association and its place on the release come with M05 (APP-7.2, APP-7.5), and the time to open a document has been measured only on the Mac: about half a second with Arkdo closed and 150 ms with it running, on an Apple silicon laptop (APP-1.1).
-- **A paragraph of thousands of images freezes the window** while they're settled (APP-4.1). M04's T11 fixes this and the next.
-- **Windows' licenses' file lacks Microsoft's WebView2 loader** (APP-6.2), which the exe carries. The Mac's has all but a few lines of Vite's.
 
 ## Notes
 

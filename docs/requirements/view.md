@@ -42,7 +42,7 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 |---|---|---|
 | VIEW-4.1 | The **Web images** setting shall be **Ask** (the default), **Always load** or **Never load** (PREF-2.5). | Implemented |
 | VIEW-4.2 | With **Ask**, a document's web images shall be held back and shown as placeholders with their alt text. A bar above the document says **This document has images from the web.** with **Load Images**, **Always Load** and **Don't Ask Again**. | Implemented |
-| VIEW-4.3 | **Load Images** shall load that document's web images for as long as its tab is open, reloads included. | Partial |
+| VIEW-4.3 | **Load Images** shall load that document's web images for as long as its tab is open, reloads included. | Implemented |
 | VIEW-4.4 | **Always Load** shall set the setting to **Always load**, and **Don't Ask Again** shall set it to **Never load**. Both can be changed back in Preferences. | Implemented |
 | VIEW-4.5 | With **Never load**, web images shall show as placeholders and no bar shall appear. | Implemented |
 | VIEW-4.6 | No other content shall come from the web, whatever the setting: no fonts, styles, scripts or frames. | Implemented |
@@ -94,7 +94,6 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 - **A drive letter mapped to a share** counts as this computer, so a document's link or image there is followed like any other. The share is already connected, so no other computer is reached for it (APP-5.2).
 - **A save that pauses partway**, with nothing written for as long as the file takes to read, is shown half-written until the next change. A file that changes while it's read is read again (VIEW-5.5), but a pause can't be told from a finished save.
 - **Other encodings are guessed only so far** (VIEW-7.2). UTF-32 with a byte-order mark, and UTF-16 without one whose text is mostly ASCII, are decoded as such; anything else not UTF-8, such as Windows-1252, is decoded as UTF-8 with what isn't valid replaced. Each shows the bar.
-- **A web image in a `<source>` whose address has a comma in it** doesn't load once allowed (VIEW-4.3).
 - **Differences from GitHub, kept on purpose** (VIEW-1.9):
   - A heading has no link icon beside it on hover. GitHub's is for copying a link to the heading, which a viewer of local files has less use for.
   - An image isn't a link to itself. On GitHub, clicking one opens it in a new tab.

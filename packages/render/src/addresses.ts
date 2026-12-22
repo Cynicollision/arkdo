@@ -9,6 +9,7 @@
 import type { Element, Properties, Root } from 'hast';
 import type { VFile } from 'vfile';
 import { visit } from 'unist-util-visit';
+import { parseSrcset, writeSrcset } from './srcset.ts';
 
 // micromark encodes a backslash in a link's destination as %5C.
 const DRIVE_PATH = /^[a-z]:(?:[\\/]|%5c)/i;
@@ -27,16 +28,11 @@ export function rehypeLocalPaths() {
                 const value = node.properties[key];
                 if (typeof value === 'string') node.properties[key] = fileUrl(value) ?? value;
             }
-            // A `srcset` is a list of addresses, each followed by its size.
-            const srcset: unknown = node.properties.srcSet;
-            if (typeof srcset === 'string' || Array.isArray(srcset)) {
-                const list = Array.isArray(srcset) ? srcset.map(String) : srcset.split(',');
-                node.properties.srcSet = list
-                    .map((candidate) => {
-                        const [address = '', ...size] = candidate.trim().split(/(\s+)/);
-                        return (fileUrl(address) ?? address) + size.join('');
-                    })
-                    .join(', ');
+            const { srcSet } = node.properties;
+            if (typeof srcSet === 'string') {
+                node.properties.srcSet = writeSrcset(
+                    parseSrcset(srcSet).map(({ address, size }) => ({ address: fileUrl(address) ?? address, size })),
+                );
             }
         });
     };
@@ -54,9 +50,9 @@ export function rehypeWebImages() {
             const { properties } = node;
             if (node.tagName !== 'img' && node.tagName !== 'source') return;
             const [from, to] = node.tagName === 'img' ? ['src', 'dataSrc'] : ['srcSet', 'dataSrcset'];
-            // An `src` is one address, and a `srcset` a list of them, each followed by its size.
             const value = properties[from];
-            const addresses = node.tagName === 'img' ? [typeof value === 'string' ? value : ''] : candidates(value);
+            if (typeof value !== 'string') return;
+            const addresses = node.tagName === 'img' ? [value] : parseSrcset(value).map(({ address }) => address);
             const urls = addresses.map((url) => url.replace(/[\t\n\r]/g, ''));
             if (urls.some((url) => FILE_WITH_HOST.test(url))) {
                 delete properties[from];
@@ -70,15 +66,8 @@ export function rehypeWebImages() {
 }
 
 function hold(properties: Properties, from: string, to: string): void {
-    const value = properties[from];
-    properties[to] = Array.isArray(value) ? value.join(', ') : value;
+    properties[to] = properties[from];
     delete properties[from];
-}
-
-/** The addresses in an `src` or a `srcset`. */
-function candidates(value: unknown): string[] {
-    const list = Array.isArray(value) ? value.map(String) : typeof value === 'string' ? value.split(',') : [];
-    return list.map((candidate) => candidate.trim().split(/\s+/)[0] ?? '');
 }
 
 declare module 'vfile' {

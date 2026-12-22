@@ -8,6 +8,7 @@
     "exports": {
         ".": "./src/index.ts",
         "./document.css": "./src/document.css",
+        "./srcset": "./src/srcset.ts",
         "./vite": "./vite.ts"
     },
     "scripts": {

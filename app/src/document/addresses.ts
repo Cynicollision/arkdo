@@ -3,6 +3,7 @@
  * Windows paths, which it makes `file:` URLs. Here they're resolved against the document's own path, as a browser
  * resolves a page's links against its address, so `../a.md`, `/docs/a.md` and `file:///C:/a.md` all work.
  */
+import { parseSrcset, writeSrcset } from '@arkdo/render/srcset';
 
 export type Target =
     /** A heading in this document, by the id the renderer gave it (`user-content-…`), or its top. */
@@ -58,21 +59,24 @@ export function imagePath(src: string, documentPath: string): string | undefined
 
 /**
  * A held-back web image's address as it's loaded (VIEW-4): one without a scheme (`//host/a.png`) is read as
- * `https:`, as is a plain `http:` one, since the Content Security Policy lets only `https:` images in.
+ * `https:`, as is a plain `http:` one, since the Content Security Policy lets only `https:` images in. It's read as
+ * the renderer read it when holding it back (`WEB` in its `addresses.ts`): tabs, line breaks and what's in front are
+ * ignored, and a scheme needs no slashes after it (`http:host/a.png`).
  */
 export function webImageAddress(address: string): string {
-    return address.trim().replace(/^(?:https?:)?[\\/]{2}/i, 'https://');
+    return (
+        address
+            .replace(/[\t\n\r]/g, '')
+            // eslint-disable-next-line no-control-regex
+            .replace(/^[\x00-\x20]+/, '')
+            .trimEnd()
+            .replace(/^(?:https?:[\\/]*|[\\/]{2,})/i, 'https://')
+    );
 }
 
 /** The same for each address in a `srcset`, keeping their sizes. */
 export function webImageSrcset(srcset: string): string {
-    return srcset
-        .split(',')
-        .map((candidate) => {
-            const [address = '', ...size] = candidate.trim().split(/\s+/);
-            return [webImageAddress(address), ...size].join(' ');
-        })
-        .join(', ');
+    return writeSrcset(parseSrcset(srcset).map(({ address, size }) => ({ address: webImageAddress(address), size })));
 }
 
 function headingId(fragment: string): string | undefined {

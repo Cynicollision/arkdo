@@ -743,6 +743,15 @@ pub fn same_path(a: &Path, b: &Path) -> bool {
     a.len() == b.len() && a.iter().zip(&b).all(|(a, b)| same_name(a.as_os_str(), b.as_os_str()))
 }
 
+/// Whether a path is a folder or something in it, by its names alone, compared as [`same_path`] does.
+pub fn is_within(path: &Path, folder: &Path) -> bool {
+    let mut path = path.components();
+    folder.components().all(|name| {
+        path.next()
+            .is_some_and(|own| same_name(own.as_os_str(), name.as_os_str()))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

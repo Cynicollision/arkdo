@@ -9,6 +9,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use std::collections::HashMap;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -23,6 +24,9 @@ pub const SET_ASIDE: &str = "session.unreadable.json";
 /// How many recent folders are kept, each with its session, and how many recent files (HOME-2.2, HOME-3.4).
 pub const RECENT_FOLDERS: usize = 10;
 pub const RECENT_FILES: usize = 10;
+
+/// The field that keeps where the links among the opened paths led ([`Store::links`]).
+const LINKS: &str = "links";
 
 /// The recent folders' list, or the recent files'.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -296,6 +300,43 @@ impl Store {
         paths
     }
 
+    /// The computers that paths the file holds led to by a link when they were opened (`shares`). One is left out once
+    /// neither its path nor anything in it is held: a tab opened from a folder's tree is reached by the folder's link.
+    pub fn links(&self) -> Vec<(PathBuf, String)> {
+        let paths = self.paths();
+        let Some(Value::Object(links)) = self.stored.get(LINKS) else {
+            return Vec::new();
+        };
+        links
+            .iter()
+            .filter_map(|(path, computer)| Some((PathBuf::from(path), computer.as_str()?.to_string())))
+            .filter(|(link, _)| paths.iter().any(|path| crate::folder::is_within(path, link)))
+            .collect()
+    }
+
+    /// Keeps the links whose paths the file holds, in place of those it had. It's written only if that changed it.
+    pub fn keep_links(&mut self, links: &HashMap<PathBuf, String>) -> std::io::Result<()> {
+        if links.is_empty() && !self.stored.contains_key(LINKS) {
+            return Ok(());
+        }
+        let paths = self.paths();
+        let kept: Map<String, Value> = links
+            .iter()
+            .filter(|(link, _)| paths.iter().any(|path| crate::folder::is_within(path, link)))
+            .filter_map(|(link, computer)| Some((link.to_str()?.to_string(), computer.as_str().into())))
+            .collect();
+        let before = self.stored.get(LINKS).cloned();
+        if kept.is_empty() {
+            self.stored.remove(LINKS);
+        } else {
+            self.stored.insert(LINKS.into(), Value::Object(kept));
+        }
+        if self.stored.get(LINKS) == before.as_ref() {
+            return Ok(());
+        }
+        self.write()
+    }
+
     /// A list of recents as stored, leaving out any entry without a path.
     fn recents(&self, list: RecentList) -> Vec<Value> {
         match self.stored.get(list.key()) {
@@ -454,6 +495,30 @@ mod tests {
             Some(own),
             "moving down the list keeps it"
         );
+    }
+
+    #[test]
+    fn app_5_2_where_links_led_is_kept_while_their_paths_are() {
+        let dir = tempfile::tempdir().expect("dir");
+        let (held, gone) = (PathBuf::from("/docs/mine"), PathBuf::from("/docs/gone"));
+        let links = HashMap::from([(held.clone(), "server".to_string()), (gone, "other".to_string())]);
+        let mut store = Store::load(file(&dir));
+        store.keep_links(&HashMap::new()).expect("nothing to keep");
+        assert!(!file(&dir).exists(), "nothing changed, so nothing is written");
+        store.note_folder(&held).expect("noted");
+        store.keep_links(&links).expect("kept");
+        assert_eq!(Store::load(file(&dir)).links(), [(held.clone(), "server".to_string())]);
+        // A document opened from it is still reached through it.
+        let (document, beside) = (held.join("guide/a.md"), PathBuf::from("/docs/mine too/a.md"));
+        store.note_files(&[&document, &beside]).expect("noted");
+        store.remove_recent(RecentList::Folders, &held).expect("removed");
+        store.keep_links(&links).expect("kept");
+        assert_eq!(Store::load(file(&dir)).links().len(), 1);
+        // Forgotten with the last of them, in the file too.
+        store.remove_recent(RecentList::Files, &document).expect("removed");
+        assert!(store.links().is_empty());
+        store.keep_links(&links).expect("kept");
+        assert!(!fs::read_to_string(file(&dir)).expect("read").contains("server"));
     }
 
     #[test]

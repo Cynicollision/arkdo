@@ -288,6 +288,18 @@ describe('render', () => {
         expect(other).not.toMatch(/srcset=/);
     });
 
+    test('VIEW-4.2 VIEW-3.6 a comma inside an address in a srcset is part of it', async () => {
+        const web = await render(
+            '<picture><source srcset="https://example.com/w_100,h_50/a.png 1x, b.png 2x"><img src="l.png"></picture>',
+        );
+        expect(web.html).toContain('data-srcset="https://example.com/w_100,h_50/a.png 1x, b.png 2x"');
+        const local = await render(
+            String.raw`<picture><source srcset="C:\pics\a,b.png 1x,D:\c.png 2x"><img src="l.png"></picture>`,
+        );
+        expect(local.html).toContain('srcset="file:///C:/pics/a,b.png 1x, file:///D:/c.png 2x"');
+        expect(local.hasWebImages).toBe(false);
+    });
+
     test('VIEW-3.6 Windows paths to images and documents become file URLs, in a srcset too', async () => {
         const { html } = await render(
             String.raw`[d](C:\docs\a.md) ![i](D:/images/b.png) <picture><source srcset="C:\pics\dark.png 1x, D:/pics/big.png 2x"><img src="l.png"></picture>`,

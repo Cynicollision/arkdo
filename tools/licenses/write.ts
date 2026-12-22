@@ -7,9 +7,9 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LEFT_OUT_GRAMMARS } from '../../packages/render/src/grammars.ts';
-import { crates, grammars, hostTarget, npmPackages, rustLibrary } from './gather.ts';
+import { buildHelpers, crates, grammars, hostTarget, npmPackages, rustLibrary } from './gather.ts';
 import { licensesFile, settle, tidy, uncredited, type Found, type Item, type Settled } from './licenses.ts';
-import { CRATES, GRAMMARS, OTHERS, PACKAGES } from './settled.ts';
+import { CRATES, GRAMMARS, OTHERS, PACKAGES, WINDOWS } from './settled.ts';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const file = join(root, 'app/src-tauri/gen/THIRD-PARTY-LICENSES.txt');
@@ -47,9 +47,13 @@ const groups = [
                 texts: [...new Set(rust.texts.map(tidy))],
             },
             ...items(cargo.found, CRATES),
+            ...(target.includes('windows') ? items(WINDOWS) : []),
         ],
     },
-    { title: 'The interface and the renderer: JavaScript', items: items(npm.found, PACKAGES) },
+    {
+        title: 'The interface and the renderer: JavaScript',
+        items: items([...npm.found, ...buildHelpers(root)], PACKAGES),
+    },
     { title: "Code highlighting's grammars", items: items(await grammars(root, LEFT_OUT_GRAMMARS), GRAMMARS) },
     { title: 'Icons and themes', items: items(OTHERS) },
 ];

@@ -857,6 +857,79 @@ fn app_5_2_what_the_session_file_holds_is_stored_again_without_following_it() {
 }
 
 #[test]
+fn app_5_2_a_folder_that_links_to_another_computer_is_known_at_the_next_start_only_if_it_was_one_when_opened() {
+    use tauri::Manager;
+    let link = |path: &Path| {
+        #[cfg(windows)]
+        std::os::windows::fs::symlink_dir(on_another_computer("docs"), path).expect("link");
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(on_another_computer("docs"), path).expect("link");
+    };
+    // What the session keeps of a folder opened as a link, and of one that became a link later.
+    for linked_when_opened in [true, false] {
+        let core = Core::new(Vec::new());
+        let folder = core.dir.path().join("mine");
+        if linked_when_opened {
+            link(&folder);
+        } else {
+            core.folder("mine", &[]);
+        }
+        let shares = core._app.state::<crate::shares::Shares>();
+        shares.note([folder.as_path()]);
+        assert!(
+            !shares.following().allows(&elsewhere(&core)),
+            "waits for the links to be read"
+        );
+        let saved = json!({ "window": session(&folder, &[]), "folder": null });
+        core.ok::<()>("save_session", saved);
+        if !linked_when_opened {
+            fs::remove_dir(&folder).expect("remove");
+            link(&folder);
+        }
+        let app = with_commands(mock_builder(), Vec::new())
+            .build(mock_context(noop_assets()))
+            .expect("the app builds");
+        manage_stores(app.handle(), &core.dir.path().join("config"));
+        let next = app.state::<crate::shares::Shares>();
+        assert_eq!(next.allows(&on_another_computer("a.png")), linked_when_opened);
+    }
+}
+
+#[test]
+fn app_5_2_where_an_opened_link_led_is_kept_though_its_computer_was_already_known() {
+    use tauri::Manager;
+    let core = Core::new(Vec::new());
+    let document = core.folder("docs", &["a.md"]).join("a.md");
+    // Held already, and on a computer already known, so nothing has to wait for its links to be read.
+    core.ok::<()>("note_recent_files", json!({ "paths": [document] }));
+    let shares = core._app.state::<crate::shares::Shares>();
+    shares.note([on_another_computer("b.md").as_path()]);
+    fs::remove_file(&document).expect("remove");
+    #[cfg(windows)]
+    std::os::windows::fs::symlink_file(on_another_computer("a.md"), &document).expect("link");
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(on_another_computer("a.md"), &document).expect("link");
+    shares.note([document.as_path()]);
+    core.ok::<()>("note_recent_files", json!({ "paths": [document] }));
+    let file = core.dir.path().join("config").join("session.json");
+    let started = std::time::Instant::now();
+    while !fs::read_to_string(&file).expect("read").contains("\"links\"") {
+        assert!(started.elapsed() < LIMIT, "where the link led was never kept");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// A link in the core's folder to a computer that nothing opened leads to.
+fn elsewhere(core: &Core) -> PathBuf {
+    let path = core.dir.path().join("elsewhere.png");
+    #[cfg(windows)]
+    std::os::windows::fs::symlink_file(r"\\elsewhere.invalid\share\a.png", &path).expect("link");
+    #[cfg(unix)]
+    std::os::unix::fs::symlink("/net/elsewhere.invalid/share/a.png", &path).expect("link");
+    path
+}
+
+#[test]
 fn app_5_2_a_computer_the_app_was_started_with_or_the_session_holds_may_be_reached() {
     use tauri::Manager;
     let started = on_another_computer("a.md");

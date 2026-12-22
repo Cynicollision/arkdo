@@ -73,6 +73,23 @@ test('VIEW-4 a web image loads over https', () => {
     );
 });
 
+test('VIEW-4.3 a web image’s address without slashes, or with what a browser ignores, loads over https', () => {
+    for (const address of [
+        'http:example.com/a.png',
+        'HTTPS:/example.com/a.png',
+        '\u0001//example.com/a.png',
+        'ht\ttp:///example.com/a.png',
+    ]) {
+        expect(webImageAddress(address), address).toBe('https://example.com/a.png');
+    }
+});
+
+test('VIEW-4.3 a comma inside an address in a srcset is part of it', () => {
+    expect(webImageSrcset('http://example.com/w_100,h_50/a.png 1x,//example.com/w_200,h_100/a.png 2x')).toBe(
+        'https://example.com/w_100,h_50/a.png 1x, https://example.com/w_200,h_100/a.png 2x',
+    );
+});
+
 test('fileUrl writes a path as a file URL', () => {
     expect(fileUrl('C:\\docs\\a b.md')).toBe('file:///C:/docs/a%20b.md');
     expect(fileUrl('\\\\server\\share\\a.md')).toBe('file://server/share/a.md');

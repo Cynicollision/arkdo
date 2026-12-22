@@ -7,14 +7,14 @@ Only releases are tagged, and **pushing a version tag publishes one**: `.github/
 ## Cutting a release
 
 1. **Set the version** in `app/package.json`, `app/src-tauri/Cargo.toml`, `Cargo.lock` and `package-lock.json`, in a PR. A version with a suffix, such as `0.2.0-beta.1`, is a pre-release, which GitHub never shows as the latest. A Rust test fails if the first two files differ.
-2. **Tag the commit** with `v` and the version, and push the tag. A release is tagged on `main`, once its PR is merged and CI has passed there. A pre-release can be tagged on a PR's branch, to try it before merging.
+2. **Tag the commit** with `v` and the version, and push the tag. A release is tagged on `main`, once its PR is merged and CI's front end and Windows jobs have passed there. A pre-release can be tagged on a PR's branch once they've passed on its last commit, to try it before merging.
 
    ```sh
    git tag v0.2.0 <commit>
    git push origin v0.2.0
    ```
 
-3. **Wait for the Release workflow.** It stops before building if the tag isn't `v` and the version in both `app/package.json` and `app/src-tauri/Cargo.toml`. It doesn't run the checks again.
+3. **Wait for the Release workflow.** It stops before building if CI's front end or Windows job hasn't passed on the commit, or if the tag isn't `v` and the version in both `app/package.json` and `app/src-tauri/Cargo.toml`. CI's Mac job doesn't have to have passed, since GitHub often has no Mac to run it on: the workflow runs the Rust checks on its own Mac before it builds. If it stopped because CI was still running, or found no Mac, choose **Re-run failed jobs** on it.
 4. **Edit the release's note** on GitHub, which starts as the list of PRs merged since the last release.
 5. **Install it and try it**, as below.
 
