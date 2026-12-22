@@ -240,6 +240,18 @@
         return marks.length > 0 ? `${tab.document.path} (${marks.join(', ')})` : tab.document.path;
     }
 
+    /** A tab as a screen reader says it: its label, and its marks in words, without its Close button's (APP-9.2). */
+    function spoken(tab: Tab): string {
+        const { name, folder: above, outside } = labels.get(tab) ?? { name: tab.document.name };
+        return [
+            name,
+            ...(above === undefined ? [] : [above]),
+            ...(outside ? ['outside the open folder'] : []),
+            ...(tab.document.deleted ? ['deleted or moved'] : []),
+            ...(tab.pinned ? ['pinned'] : []),
+        ].join(', ');
+    }
+
     /** Which tab in a row takes the focus from the keyboard: the active one, or else the first. */
     function focusable(row: Tab[], tab: Tab): boolean {
         return row.includes(active as Tab) ? tab === active : tab === row[0];
@@ -255,7 +267,7 @@
     {#if named?.folder !== undefined}
         {#if named.outside}
             <span class="outside"><Icon name="arrow-up-right" /></span>
-            <span class="folder">{named.folder}<span class="spoken">, outside the open folder</span></span>
+            <span class="folder">{named.folder}</span>
         {:else}
             <span class="folder">· {named.folder}</span>
         {/if}
@@ -271,6 +283,8 @@
         class:drop-before={drop === tab}
         class:drop-after={drop === 'end' && tab === row.at(-1)}
         aria-selected={tab === active}
+        aria-label={spoken(tab)}
+        aria-controls={tab === active ? 'document-panel' : undefined}
         tabindex={focusable(row, tab) ? 0 : -1}
         title={tooltip(tab)}
         onmousedown={(event) => event.preventDefault()}
@@ -573,15 +587,6 @@
         display: flex;
         flex: none;
         color: var(--ui-muted);
-    }
-
-    /* Only for a screen reader, which can't see the arrow. */
-    .spoken {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        overflow: hidden;
-        clip-path: inset(50%);
     }
 
     /* The name and the folder both cut short to fit the tab, the folder first. */

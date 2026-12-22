@@ -40,6 +40,7 @@ Front-end tests mount a component in a real browser page against the fake core, 
 - `changeFakeSettings` changes settings as the app's other window would, `fakePreferencesOpened` counts the times the Preferences window was opened, `fakeRepositoryOpened` the times the project's page on GitHub was, and `fakeDefaultsQuestions` the times restoring the defaults was asked about, which `confirmDefaults` answers.
 - What find highlighted isn't in the page's elements: read it from `CSS.highlights`, as `App-find.test.ts` does.
 - Keys pressed with `userEvent.keyboard` are the browser's own, so Tab moves and Space scrolls. In Playwright's WebKit the arrow keys don't scroll, and a test's page is in a frame, so Tab past its last control doesn't do what the app's window does. Try those on the Mac. `fakeMenuPlaces` lists where context menus were asked to open.
+- What a screen reader is told is in `[data-announcer]`, for five seconds, a tenth of a second after it happens. `commands.reduceMotion(true)` has the page see the system's reduced motion (`vitest.config.ts`). Neither shows how VoiceOver says it, which is tried on the Mac.
 - Wait for what the user would see with `expect.element(...)`, which retries until it holds or times out. `toHaveTextContent` checks the whole text; `toMatchTextContent` checks part of it or a pattern.
 
 ## The Rust core

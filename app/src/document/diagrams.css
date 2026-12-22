@@ -9,6 +9,14 @@
     position: relative;
 }
 
+/* An edge can be drawn as moving, which it isn't under reduced motion (APP-9.3). Mermaid's own rules are `!important`. */
+@media (prefers-reduced-motion: reduce) {
+    .arkdo-document svg * {
+        animation: none !important;
+        transition: none !important;
+    }
+}
+
 .arkdo-diagram > svg {
     display: block;
     margin: 0 auto;

@@ -5,6 +5,7 @@
 <script lang="ts">
     import { onMount } from 'svelte';
     import arkIcon from '../../src-tauri/icons/icon.svg';
+    import Announcer from './Announcer.svelte';
     import Bar from './Bar.svelte';
     import { appInfo, closeWindow, openCredits, openRepository, type AppInfo } from './core.ts';
     import { closesSmallWindow } from './shortcuts.ts';
@@ -36,6 +37,7 @@
 
 <svelte:window onkeydown={keydown} oncontextmenu={(event) => event.preventDefault()} />
 
+<Announcer />
 <main class="about">
     {#if problem !== undefined}
         <Bar kind="warn" message={problem} dismiss={() => (problem = undefined)} />

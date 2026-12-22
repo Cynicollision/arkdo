@@ -23,6 +23,7 @@ mod smooth_scroll;
 mod storage;
 #[cfg(target_os = "macos")]
 mod swipe;
+mod text_size;
 mod watch;
 mod window_place;
 
@@ -1563,7 +1564,11 @@ fn open_main_window<R: tauri::Runtime>(app: &tauri::App<R>, settings: &settings:
         .cloned()
         .expect("tauri.conf.json configures the main window");
     let dev_server = app.config().build.dev_url.clone().filter(|_| tauri::is_dev());
+    // The least the interface fits in, which is more with larger text (APP-9.3).
+    let least = (config.min_width.unwrap_or(0.0), config.min_height.unwrap_or(0.0));
+    let least = text_size::sized(app.handle(), least);
     let window = WebviewWindowBuilder::from_config(app.handle(), &config)?
+        .min_inner_size(least.0, least.1)
         .theme(window_theme(settings.theme))
         .visible(false)
         // WebView2 keeps a touchpad's pinch from the page unless its own zoom is on. The page takes every pinch and

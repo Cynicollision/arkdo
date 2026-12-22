@@ -508,8 +508,8 @@ test('TAB-1.10 a tab outside the open folder has an arrow and its parent folder,
     });
     const tab = (name: string) => screen.getByRole('tab', { name: new RegExp(`^${name}`) });
     const arrow = (name: string) => tab(name).element().querySelector('.outside svg');
-    await expect.element(tab('loose.md')).toHaveTextContent('loose.md C:\\, outside the open folder');
-    await expect.element(tab('todo.md')).toHaveTextContent('todo.md notes, outside the open folder');
+    await expect.element(tab('loose.md')).toHaveAccessibleName('loose.md, C:\\, outside the open folder');
+    await expect.element(tab('todo.md')).toHaveAccessibleName('todo.md, notes, outside the open folder');
     expect(arrow('todo.md')).not.toBeNull();
     expect(tab('todo.md').element().getAttribute('title')).toBe(`${todo} (outside the open folder)`);
     await expect.element(tab('guide.md')).toHaveTextContent('guide.md');

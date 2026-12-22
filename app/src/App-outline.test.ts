@@ -175,6 +175,25 @@ test('VIEW-8.2 VIEW-8.4 the tree’s keys move, Enter goes to a heading with a s
     expect(panel()).not.toBeNull();
 });
 
+test('VIEW-8.4 Esc goes to the heading just chosen, or to the document once it’s been scrolled', async () => {
+    await start(long);
+    await chooseFakeMenuItem('show-outline');
+    await expect.poll(focused).toBe('Notes');
+    press('b');
+    await userEvent.keyboard('{Enter}');
+    await expect.poll(() => Math.abs(fromTop('Beta'))).toBeLessThan(2);
+    expect(document.activeElement?.getAttribute('role')).toBe('treeitem');
+    press('Escape');
+    expect(document.activeElement?.tagName).toBe('H2');
+    expect(focused()).toBe('Beta');
+    await chooseFakeMenuItem('show-outline');
+    await chooseFakeMenuItem('show-outline');
+    await expect.poll(() => document.activeElement?.getAttribute('role')).toBe('treeitem');
+    scroller().scrollTop += 40;
+    press('Escape');
+    expect(document.activeElement).toBe(scroller());
+});
+
 test('VIEW-8.3 a heading chosen near the end stays marked until the document is scrolled', async () => {
     await start(long, { settings: { outline: true } });
     await expect.poll(() => rows().length).toBe(6);

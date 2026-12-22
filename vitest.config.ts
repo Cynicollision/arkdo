@@ -1,6 +1,7 @@
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { playwright } from '@vitest/browser-playwright';
 import { defineConfig } from 'vitest/config';
+import type { BrowserCommand } from 'vitest/node';
 import { renderAliases } from './packages/render/vite.ts';
 
 // Chromium is the engine behind Windows' webview, and WebKit the one behind the Mac's.
@@ -10,9 +11,15 @@ function browsers() {
         enabled: true,
         provider: playwright(),
         headless: true,
+        commands: { reduceMotion },
         instances: [{ browser: 'chromium' as const }, { browser: 'webkit' as const }],
     };
 }
+
+/** Has the test's page say the system is set to reduce motion, or not (APP-9.3). */
+const reduceMotion: BrowserCommand<[reduce: boolean]> = async ({ page }, reduce) => {
+    await page.emulateMedia({ reducedMotion: reduce ? 'reduce' : 'no-preference' });
+};
 
 // Vitest's limits (5 s a test in Node, 15 s in a browser, 1 s for `expect.poll` and `expect.element`) suit an idle
 // machine. With every project running at once on a busy one, a click or a first render can take several seconds, so

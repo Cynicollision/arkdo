@@ -91,6 +91,9 @@ export class Search {
     /** Every document has been searched, so finding nothing means there's nothing. */
     done = $derived(this.progress === undefined && this.ended === 'complete' && this.#targets.settled);
 
+    /** What's typed waits for the typing to pause, so what's found is still for the text before. */
+    waiting = $state(false);
+
     readonly #running = new Map<number, Running>();
     /** The search each document was last in, so what an older one found in it is never taken. */
     #latest = new Map<string, number>();
@@ -113,7 +116,10 @@ export class Search {
         this.wholeWord = change.wholeWord ?? this.wholeWord;
         clearTimeout(this.#typing);
         if (change.query === undefined || this.query.trim() === '') this.#start();
-        else this.#typing = setTimeout(() => this.#start(), TYPING);
+        else {
+            this.waiting = true;
+            this.#typing = setTimeout(() => this.#start(), TYPING);
+        }
     }
 
     /** Searches all the documents again from scratch, at once. */
@@ -125,6 +131,7 @@ export class Search {
     leave(): void {
         this.open = false;
         clearTimeout(this.#typing);
+        this.waiting = false;
         this.stop();
         this.#running.clear();
         this.#targets = nowhere;
@@ -219,6 +226,7 @@ export class Search {
 
     #start(): void {
         clearTimeout(this.#typing);
+        this.waiting = false;
         this.stop();
         this.#running.clear();
         this.#latest = new Map();

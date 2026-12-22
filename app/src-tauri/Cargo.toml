@@ -38,9 +38,9 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["NSAcce
 objc2-core-graphics = { version = "0.3", default-features = false, features = ["CGEvent", "CGEventTypes"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["block2", "NSNotification", "NSDate", "NSObjCRuntime", "NSOperation", "NSRunLoop", "NSString", "NSTimer"] }
 
-# To let the folders above a watched one be renamed (`folder_lock.rs`).
+# To let the folders above a watched one be renamed (`folder_lock.rs`), and to read the text size set (`text_size.rs`).
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Ioctl", "Win32_System_Threading"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Ioctl", "Win32_System_Registry", "Win32_System_Threading"] }
 
 [dev-dependencies]
 tempfile = "3.27.0"

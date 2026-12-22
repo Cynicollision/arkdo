@@ -14,6 +14,8 @@
     import { drawDiagrams, drawingOf, sourceOf, type DiagramTheme, type Drawing } from './diagrams.ts';
     import './diagrams.css';
     import { patchDocument } from './patch.ts';
+    import { announce } from '../lib/announce.svelte.ts';
+    import { forgetLanded, landOn, unmarkLanded } from './landed.ts';
     import { closedAround, type Find } from './find.svelte.ts';
     import type { Outline } from './outline.svelte.ts';
     import { capturePlace, restorePlace, type Place } from './place.ts';
@@ -141,7 +143,9 @@
             returning = undefined;
             returned = true;
             unmarkWide(target);
+            const markLanded = unmarkLanded();
             patchDocument(target, shown.html);
+            markLanded();
             followLink(target);
             markWide(target);
             if (place) restorePlace(area, target, place);
@@ -150,6 +154,12 @@
             if (first) noteTop();
             else followTop();
         });
+    });
+
+    $effect(() => {
+        if (!article) return;
+        const shown = article;
+        return () => forgetLanded(shown);
     });
 
     // Which blocks are too wide for the document changes as it's zoomed or resized, or a `<details>` in it opens.
@@ -274,6 +284,10 @@
             else area.scrollTop = 0;
             // The outline marks where this went, also when the document didn't move (VIEW-8.3).
             outline?.wentTo(heading);
+            // The keyboard goes with it, unless something else has it, as the outline does.
+            const focused = document.activeElement;
+            if (heading && (!focused || focused === document.body || area.contains(focused)))
+                landOn(heading as HTMLElement);
             open.scrollTo = undefined;
             noteTop();
         });
@@ -316,7 +330,7 @@
             return;
         }
         const code = target?.closest('.arkdo-copy')?.closest('.arkdo-code')?.querySelector('code');
-        if (code) void navigator.clipboard.writeText(code.textContent);
+        if (code) void navigator.clipboard.writeText(code.textContent).then(() => announce('Copied'));
         const diagram = target?.closest('.arkdo-expand')?.closest<HTMLElement>('.arkdo-mermaid');
         if (diagram) expanded = diagram;
     }
@@ -437,10 +451,12 @@
     </div>
 
     <!-- It has the keyboard while a document is read, so the arrow keys scroll it (APP-3.2). -->
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
         class="scroller"
         data-part="document"
+        id="document-panel"
+        role="tabpanel"
+        aria-label={open.name}
         tabindex="-1"
         bind:this={scroller}
         oncontextmenu={contextmenu}
@@ -521,8 +537,9 @@
         background: var(--doc-bg);
     }
 
-    /* Given the keyboard, it shows no ring, as a page in a browser doesn't. */
-    .scroller:focus {
+    /* Given the keyboard, it shows no ring, as a page in a browser doesn't, nor does a heading gone to. */
+    .scroller:focus,
+    article :global([tabindex='-1']:focus) {
         outline: none;
     }
 

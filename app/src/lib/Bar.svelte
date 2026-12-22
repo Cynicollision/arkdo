@@ -10,6 +10,8 @@
 </script>
 
 <script lang="ts">
+    import { untrack } from 'svelte';
+    import { announce } from './announce.svelte.ts';
     import Icon from './Icon.svelte';
 
     let {
@@ -20,9 +22,15 @@
     }: { kind: 'info' | 'warn' | 'danger'; message: string; actions?: BarAction[]; dismiss?: () => void } = $props();
 
     const icon = $derived(kind === 'info' ? 'info' : kind === 'warn' ? 'alert' : 'stop');
+
+    // An alert is heard as it comes. The rest are said for it (APP-9.2).
+    $effect(() => {
+        const text = message;
+        if (kind !== 'danger') untrack(() => announce(text));
+    });
 </script>
 
-<div data-part="bar" class="bar {kind}" role={kind === 'danger' ? 'alert' : 'status'}>
+<div data-part="bar" class="bar {kind}" role={kind === 'danger' ? 'alert' : undefined}>
     <span class="icon"><Icon name={icon} /></span>
     <span class="message">{message}</span>
     {#each actions as action, index (action.label)}

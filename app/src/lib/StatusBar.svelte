@@ -60,7 +60,7 @@
         <MenuButton onopen={onappmenu} above compact />
     {/if}
     {#if link !== undefined}
-        <span class="link" role="status">{link}</span>
+        <span class="link">{link}</span>
     {/if}
     {#if path !== undefined}
         <!-- Under a link's address it's still there, so Tab goes from the document's last link to it. -->
@@ -76,11 +76,18 @@
             {path}
         </button>
         {#if copied && link === undefined}
-            <span class="copied" role="status">Copied</span>
+            <span class="copied">Copied</span>
         {/if}
     {/if}
     {#if zoom !== 100 && path !== undefined}
-        <button tabindex="0" type="button" class="zoom" title="Reset the zoom to 100%" onclick={onresetzoom}>
+        <button
+            tabindex="0"
+            type="button"
+            class="zoom"
+            title="Reset the zoom to 100%"
+            aria-label={`Zoom ${zoom}%`}
+            onclick={onresetzoom}
+        >
             {zoom}%
         </button>
     {/if}

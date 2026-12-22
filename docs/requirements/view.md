@@ -30,7 +30,7 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 | ID | Requirement | Status |
 |---|---|---|
 | VIEW-3.1 | A link to another document, relative to this one or absolute, shall open it as TAB-5.1 says, scrolled to its `#heading` if the link names one. | Implemented |
-| VIEW-3.2 | A `#heading` link shall scroll to that heading in the document. | Implemented |
+| VIEW-3.2 | A `#heading` link shall scroll to that heading in the document. The heading gone to shall have the keyboard, so Tab and a screen reader go on from it. | Implemented |
 | VIEW-3.3 | Web links (`http:`, `https:`) and `mailto:` links shall open in the system's default browser or mail app. | Implemented |
 | VIEW-3.4 | A link to any other local file or folder shall reveal it in the file manager (FILE-7) rather than open it, so a link can never launch a program. | Implemented |
 | VIEW-3.5 | A link to a file that doesn't exist shall say **File not found:** and the path, and go nowhere. | Implemented |
@@ -84,7 +84,7 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 | VIEW-8.1 | The user can show an outline of the active document's headings, in a panel at the document's right, in order and indented by how they're nested, named as they read in the document. A document with no headings shall say so. | Implemented |
 | VIEW-8.2 | Choosing a heading shall scroll the document to it and add a step to the window's history, as following a `#heading` link does (TAB-5.2). | Implemented |
 | VIEW-8.3 | The outline shall mark the heading the reader is under, and follow live reloads (VIEW-5). | Implemented |
-| VIEW-8.4 | **View → Show Outline** (Ctrl+Shift+B) shall show and hide it, and showing it shall put the keyboard on the heading the reader is under. Its keys shall be the tree's (TREE-2.4): ↑ and ↓ move, Enter goes to the heading, and typing its first letters jumps to it. Esc shall return to the document, leaving the outline open. | Implemented |
+| VIEW-8.4 | **View → Show Outline** (Ctrl+Shift+B) shall show and hide it, and showing it shall put the keyboard on the heading the reader is under. Its keys shall be the tree's (TREE-2.4): ↑ and ↓ move, Enter goes to the heading, and typing its first letters jumps to it. Esc shall return to the document, at the heading last gone to if it hasn't been scrolled since, leaving the outline open. | Implemented |
 | VIEW-8.5 | The outline is hidden until it's first shown, and can be resized by dragging its edge. Whether it shows and its width shall be remembered, for every document (owner, 2026-12-20, was VIEW-Q3). | Implemented |
 
 ## Known gaps

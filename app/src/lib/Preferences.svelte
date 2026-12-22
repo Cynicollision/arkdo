@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
     import { onMount } from 'svelte';
+    import Announcer from './Announcer.svelte';
     import Bar from './Bar.svelte';
     import {
         closeWindow,
@@ -148,6 +149,7 @@
     </div>
 {/snippet}
 
+<Announcer />
 <main class="preferences">
     {#if problem !== undefined}
         <Bar kind="warn" message={problem} dismiss={() => (problem = undefined)} />
