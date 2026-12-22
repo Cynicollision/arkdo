@@ -4,5 +4,5 @@
         "lib": ["es2023"],
         "types": ["node"]
     },
-    "include": ["**/*.ts", "../tests/licenses.test.ts"]
+    "include": ["**/*.ts", "../tests/licenses.test.ts", "../tests/app/**/*.ts", "../vitest.app.config.ts"]
 }
