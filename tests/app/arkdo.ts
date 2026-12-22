@@ -42,15 +42,15 @@ interface Running {
 export class Arkdo {
     /** A folder of the test's own, for its documents. */
     readonly folder: string;
-    readonly #webviewData: string;
+    /** Each start's folder for the webview's own data. */
+    readonly #webviewData: string[] = [];
     readonly #log: string[] = [];
     #running: Running | undefined;
     /** The process, from before its page is found, so one that never shows a page is still ended. */
     #process: ChildProcess | undefined;
 
-    private constructor(folder: string, webviewData: string) {
+    private constructor(folder: string) {
         this.folder = folder;
-        this.#webviewData = webviewData;
     }
 
     /** Arkdo as if just installed: no settings and no session. It isn't started yet. */
@@ -62,12 +62,7 @@ export class Arkdo {
         const roaming = process.env['APPDATA'];
         if (!roaming) throw new Error('APPDATA is not set.');
         await rm(path.join(roaming, IDENTIFIER), { recursive: true, force: true });
-        // The temporary folder can be named by a short path (RUNNER~1), which isn't how Arkdo's tooltips show it.
-        const temporary = await realpath(tmpdir());
-        return new Arkdo(
-            await mkdtemp(path.join(temporary, 'arkdo-documents-')),
-            await mkdtemp(path.join(temporary, 'arkdo-webview-')),
-        );
+        return new Arkdo(await temporaryFolder('arkdo-documents-'));
     }
 
     /** The main window's page. */
@@ -79,12 +74,16 @@ export class Arkdo {
     /** Starts Arkdo with these arguments, and waits for its window's page. */
     async start(...args: string[]): Promise<void> {
         if (this.#process) throw new Error('Arkdo is already running.');
+        // A folder of its own, since the webview's processes end a moment after Arkdo does, and one started again on
+        // theirs could join them, on the port they had.
+        const webviewData = await temporaryFolder('arkdo-webview-');
+        this.#webviewData.push(webviewData);
         const port = await freePort();
         const argument = `--remote-debugging-port=${port}`;
         execFileSync('reg', ['add', POLICY, '/v', 'arkdo.exe', '/t', 'REG_SZ', '/d', argument, '/f']);
         const started = spawn(PROGRAM, args, {
             cwd: REPO,
-            env: { ...process.env, WEBVIEW2_USER_DATA_FOLDER: this.#webviewData },
+            env: { ...process.env, WEBVIEW2_USER_DATA_FOLDER: webviewData },
         });
         this.#process = started;
         this.#log.push(`Started with ${JSON.stringify(args)}`);
@@ -93,7 +92,10 @@ export class Arkdo {
         }
         started.on('error', (error) => this.#log.push(String(error)));
         const browser = await this.#attach(started, port);
-        const page = await mainPage(browser);
+        const page = await mainPage(started, browser).catch(async (error: unknown) => {
+            await browser.close().catch(() => undefined);
+            throw error;
+        });
         page.on('console', (message) => this.#log.push(`${message.type()}: ${message.text()}`));
         page.on('pageerror', (error) => this.#log.push(`error: ${error.stack ?? error.message}`));
         this.#running = { process: started, browser, page };
@@ -130,7 +132,7 @@ export class Arkdo {
         this.#running = undefined;
         this.#process = undefined;
         // The webview's processes end a moment after Arkdo does, and hold their files until then.
-        for (const folder of [this.folder, this.#webviewData]) {
+        for (const folder of [this.folder, ...this.#webviewData]) {
             await rm(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
         }
     }
@@ -139,7 +141,7 @@ export class Arkdo {
     async #attach(started: ChildProcess, port: number): Promise<Browser> {
         const until = Date.now() + START_LIMIT;
         for (;;) {
-            if (ended(started)) throw new Error(`Arkdo quit as it started (${started.exitCode ?? 'not started'}).`);
+            checkRunning(started);
             try {
                 return await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
             } catch (error) {
@@ -151,9 +153,10 @@ export class Arkdo {
 }
 
 /** The main window's page, among those of the app's hidden windows. */
-async function mainPage(browser: Browser): Promise<Page> {
+async function mainPage(started: ChildProcess, browser: Browser): Promise<Page> {
     const until = Date.now() + START_LIMIT;
     for (;;) {
+        checkRunning(started);
         const pages = browser.contexts().flatMap((context) => context.pages());
         const main = pages.find((page) => /^https?:\/\/tauri\.localhost\/(index\.html)?$/.test(page.url()));
         if (main) return main;
@@ -162,6 +165,11 @@ async function mainPage(browser: Browser): Promise<Page> {
         }
         await wait(100);
     }
+}
+
+/** Fails at once if Arkdo quit as it started, rather than once its time is up. */
+function checkRunning(started: ChildProcess): void {
+    if (ended(started)) throw new Error(`Arkdo quit as it started (${started.exitCode ?? 'not started'}).`);
 }
 
 function ended(started: ChildProcess): boolean {
@@ -174,6 +182,11 @@ async function quit(running: ChildProcess): Promise<void> {
         if (Date.now() > until) throw new Error("Arkdo didn't quit.");
         await wait(50);
     }
+}
+
+/** A new temporary folder, by its long name: the system can give its own by a short one (`RUNNER~1`). */
+async function temporaryFolder(prefix: string): Promise<string> {
+    return mkdtemp(path.join(await realpath(tmpdir()), prefix));
 }
 
 /** A port nothing is using. */
