@@ -514,7 +514,7 @@ export type ContextMenu =
     | { kind: 'recent'; exists: boolean }
     | { kind: 'appMenu'; x: number; y: number };
 
-/** Where a context menu opens, in pixels from the window's top left. */
+/** Where a context menu opens, in the page's pixels from the window's top left. */
 export interface MenuPlace {
     x: number;
     y: number;
@@ -526,11 +526,21 @@ export function menuPlace({ clientX, clientY }: MouseEvent): MenuPlace {
 }
 
 /**
+ * A place in the screen's own pixels, as the core takes it. Only the page knows how many of them one of its pixels is:
+ * on Windows the text size makes it larger too, on top of the screen's scale (APP-9.3).
+ */
+function onScreen({ x, y }: MenuPlace): MenuPlace {
+    return { x: x * window.devicePixelRatio, y: y * window.devicePixelRatio };
+}
+
+/**
  * Opens a context menu, at `at` or else the pointer. A button's menu says its own place. The item chosen comes through
  * {@link onMenu}.
  */
 export function showContextMenu(menu: ContextMenu, at?: MenuPlace): Promise<void> {
-    return invoke('show_context_menu', { menu, at: at ? [at.x, at.y] : null });
+    const placed = 'x' in menu ? { ...menu, ...onScreen(menu) } : menu;
+    const place = at && onScreen(at);
+    return invoke('show_context_menu', { menu: placed, at: place ? [place.x, place.y] : null });
 }
 
 /** What the menu bar's greyed-out items depend on. */

@@ -252,3 +252,14 @@ test('SRCH-3.1 the Mac’s Select All has the box’s text to select with no doc
     press('Escape');
     await expect.poll(() => fakeMenuState().textBox).toBe(false);
 });
+
+test('TAB-5.3 the mouse’s Back closes Quick Open, pressed over it too, as Back from anywhere else does', async () => {
+    await started({ startupPaths: [repo, readme, guide] });
+    await expect.poll(() => document.querySelector('article h1')?.textContent).toBe('Guide');
+    await chooseFakeMenuItem('quick-open');
+    await expect.poll(quickOpen).not.toBeNull();
+    for (const type of ['mousedown', 'mouseup'])
+        box()!.dispatchEvent(new MouseEvent(type, { button: 3, bubbles: true, cancelable: true }));
+    await expect.poll(() => document.querySelector('article h1')?.textContent).toBe('Read me');
+    expect(quickOpen()).toBeNull();
+});

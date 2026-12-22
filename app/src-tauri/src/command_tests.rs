@@ -663,6 +663,55 @@ fn view_3_6_images_are_let_through_the_asset_protocol_one_image_file_at_a_time()
     assert!(!scope.is_allowed(sibling), "only the files asked for");
 }
 
+/// The Mac makes menus only on the main thread, which a test doesn't run on, and has no access keys.
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn app_3_2_each_menus_access_keys_are_its_own() {
+    use crate::menu::ContextMenu;
+    let core = Core::new(Vec::new());
+    let app = core._app.handle();
+    crate::menu::install(app, &crate::settings::Settings::default()).expect("the menus");
+    let tab = |pinned| ContextMenu::Tab {
+        pinned,
+        others: true,
+        right: true,
+        unpinned: true,
+        move_left: true,
+        move_right: true,
+        relative: true,
+    };
+    let menus = [
+        ContextMenu::Document {
+            selection: true,
+            link: true,
+            diagram: true,
+        },
+        ContextMenu::Path { relative: true },
+        tab(false),
+        tab(true),
+        ContextMenu::TreeRow { document: true },
+        ContextMenu::FolderMenu { x: 0.0, y: 0.0 },
+        ContextMenu::Recent { exists: true },
+        ContextMenu::AppMenu { x: 0.0, y: 0.0 },
+    ];
+    // Short of letters, the ☰ button's menu has these without (APP-3.5).
+    let without = ["Show Sidebar", "Collapse All", "Show Outline"];
+    for menu in menus {
+        for labels in crate::menu::context_menu_labels(app, menu.clone()) {
+            let mut keys = std::collections::HashMap::new();
+            for label in labels.iter().filter(|label| !without.contains(&label.as_str())) {
+                let (_, after) = label
+                    .split_once('&')
+                    .unwrap_or_else(|| panic!("{label} has no access key"));
+                let key = after.chars().next().map(|key| key.to_ascii_lowercase());
+                if let Some(other) = keys.insert(key, label) {
+                    panic!("{other} and {label} have the same access key in {menu:?}");
+                }
+            }
+        }
+    }
+}
+
 #[test]
 fn home_2_3_open_recents_items_open_their_paths() {
     let core = Core::new(Vec::new());

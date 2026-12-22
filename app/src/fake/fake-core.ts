@@ -628,14 +628,16 @@ function documentsIn(path: string): Found[] {
     });
 }
 
-/** Walks a folder on the fake disk, as the core does: its documents, in one batch, then how it ended. */
+/** Walks a folder on the fake disk, as the core does: its documents, in batches of one, then how it ended. */
 function walkFolder(path: string, id: number): void {
     const found = documentsIn(path);
     setTimeout(() => {
         void (async () => {
             if (openFolder?.id !== id) return;
-            if (found.length > 0) {
-                await emit('folder-scan', { id, found, documents: found.length, end: null } satisfies FolderScan);
+            for (const [index, document] of found.entries()) {
+                const scan: FolderScan = { id, found: [document], documents: index + 1, end: null };
+                await emit('folder-scan', scan);
+                if (openFolder?.id !== id) return;
             }
             if (!holdScan && openFolder?.id === id) {
                 await emit('folder-scan', {

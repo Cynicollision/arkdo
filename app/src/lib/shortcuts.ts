@@ -143,20 +143,37 @@ function controlHeld(event: KeyboardEvent): boolean {
     return event.ctrlKey && !event.altKey && !event.metaKey;
 }
 
+/**
+ * What a key press types on Windows' own names for the keys, lower case, for those the shortcuts use. Windows gives a
+ * layout without Latin letters, such as the Russian, the letters of a Latin one, and WebView2 gives them as the
+ * `keyCode`, so Ctrl+W is there whatever W's key types. The key's place wouldn't do, since a Latin layout can have
+ * another letter there. The digits' and signs' names are the same on every layout, so Ctrl+0 is there on a French
+ * keyboard, where 0 needs Shift. The Mac's menu bar takes its shortcuts itself, on every layout.
+ */
+function windowsKey(event: KeyboardEvent): string | undefined {
+    const { keyCode, shiftKey } = event;
+    if (keyCode >= 65 && keyCode <= 90) return String.fromCharCode(keyCode).toLowerCase();
+    // Ctrl+Shift+− is no shortcut.
+    if (keyCode === 189) return shiftKey ? undefined : '-';
+    return { 48: '0', 187: '=', 188: ',' }[keyCode];
+}
+
 /** The action a key press asks for, if it's one of the app's shortcuts. */
 export function shortcutFor(event: KeyboardEvent, mac = isMac()): Action | undefined {
     const command = commandHeld(event, mac) && !event.altKey;
     const alt = altHeld(event);
     const control = mac && controlHeld(event);
-    const key = event.key.toLowerCase();
     const held = { command, alt, control, none: !event.ctrlKey && !event.metaKey && !event.altKey };
-    return SHORTCUTS.find(
-        (shortcut) =>
-            shortcut.key === key &&
-            held[shortcut.with ?? 'command'] &&
-            (shortcut.mac ?? mac) === mac &&
-            (shortcut.shift === 'either' || (shortcut.shift ?? false) === event.shiftKey),
-    )?.action;
+    const find = (key: string | undefined) =>
+        SHORTCUTS.find(
+            (shortcut) =>
+                shortcut.key === key &&
+                held[shortcut.with ?? 'command'] &&
+                (shortcut.mac ?? mac) === mac &&
+                (shortcut.shift === 'either' || (shortcut.shift ?? false) === event.shiftKey),
+        )?.action;
+    // What the key types comes first, and is all there is on a Latin layout.
+    return find(event.key.toLowerCase()) ?? (mac ? undefined : find(windowsKey(event)));
 }
 
 /** Whether a key press asks for the context menu of what has the keyboard: ⌃Return, the Mac's own key for it. */
@@ -165,13 +182,10 @@ export function asksForMenu(event: KeyboardEvent, mac = isMac()): boolean {
 }
 
 /** Whether a key press closes one of the small windows, Preferences or About: Esc, and Ctrl+W or ⌘W (PREF-1.1). */
-export function closesSmallWindow(event: KeyboardEvent): boolean {
+export function closesSmallWindow(event: KeyboardEvent, mac = isMac()): boolean {
     // Esc leaves the spelling being composed, or an open list, first.
     if (event.isComposing || event.defaultPrevented) return false;
-    return (
-        event.key === 'Escape' ||
-        (commandHeld(event) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'w')
-    );
+    return event.key === 'Escape' || shortcutFor(event, mac) === 'close-tab';
 }
 
 /**

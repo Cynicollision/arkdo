@@ -208,7 +208,11 @@
 
     $effect(() => {
         if (!unpinnedRow || !strip) return;
-        const observer = new ResizeObserver(measure);
+        // A row that narrows, as when the sidebar shows, can leave the active tab out of view.
+        const observer = new ResizeObserver(() => {
+            measure();
+            showActive();
+        });
         observer.observe(unpinnedRow);
         observer.observe(strip);
         return () => observer.disconnect();
@@ -394,6 +398,7 @@
                 class="icon-button list"
                 aria-label="All tabs"
                 title="All tabs"
+                aria-haspopup="menu"
                 disabled={unpinned.length === 0}
                 onclick={list}
             >

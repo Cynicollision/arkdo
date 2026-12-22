@@ -173,7 +173,9 @@ test('TAB-3.3 Close Unpinned Tabs on a pinned tab closes the rest, and is greyed
 
 test('TAB-1.8 ▾ lists the row’s tabs, and choosing one switches to it', async () => {
     const screen = await started();
-    await screen.getByRole('button', { name: 'All tabs' }).click();
+    const button = screen.getByRole('button', { name: 'All tabs' });
+    await expect.element(button).toHaveAttribute('aria-haspopup', 'menu');
+    await button.click();
     await expect
         .poll(fakeContextMenus)
         .toEqual([expect.objectContaining({ kind: 'tabList', names: ['a.md', 'b.md', 'c.md'], active: 2 })]);
@@ -300,6 +302,25 @@ test('TAB-1.8 ‹ and › show while the tabs don’t fit, and scroll the row', 
     await expect.element(right).not.toBeInTheDocument();
     // The pointer leaves the row, so the next test's tabs aren't hovered, which shows their × and adds it to their names.
     await userEvent.hover(documentArea());
+});
+
+test('TAB-1.8 the active tab stays in view as its row narrows', async () => {
+    const screen = await started(Array.from({ length: 12 }, (_, index) => `C:\\docs\\a-rather-long-name-${index}.md`));
+    screen.container.style.width = '900px';
+    const row = document.querySelector<HTMLElement>('[role="tablist"][aria-label="Tabs"]')!;
+    const inView = (tab: Element) => {
+        const [{ left, right }, bounds] = [tab.getBoundingClientRect(), row.getBoundingClientRect()];
+        return left >= bounds.left - 1 && right <= bounds.right + 1;
+    };
+    await expect.element(screen.getByRole('button', { name: 'Scroll Tabs Left' })).toBeEnabled();
+    row.scrollLeft = 0;
+    const last = [...row.querySelectorAll<HTMLElement>('[role="tab"]')].findLast(inView)!;
+    last.dispatchEvent(pointer('pointerdown', 0, 0));
+    last.dispatchEvent(pointer('pointerup', 0, 0));
+    await expect.poll(() => last.getAttribute('aria-selected')).toBe('true');
+    screen.container.style.width = '500px';
+    await expect.poll(() => row.clientWidth).toBeLessThan(500);
+    await expect.poll(() => inView(last)).toBe(true);
 });
 
 test('TAB-1.8 ‹ and › aren’t shown while the tabs fit, and ▾ goes with the row when every tab is pinned', async () => {

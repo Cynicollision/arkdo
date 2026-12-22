@@ -113,6 +113,23 @@ export class Arkdo {
         this.#process = undefined;
     }
 
+    /**
+     * Presses a key on the keyboard, in the notation of Windows Script Host's `SendKeys` (`{F5}`). It goes through
+     * Windows to the window in front, which Arkdo's is brought to, so the webview's own keys get it as from a person.
+     * Playwright's go to the page alone.
+     */
+    press(key: string): void {
+        const running = this.#running;
+        if (!running) throw new Error("Arkdo isn't running.");
+        const script = [
+            '$shell = New-Object -ComObject WScript.Shell',
+            `if (-not $shell.AppActivate(${running.process.pid})) { throw 'The window could not be brought to the front.' }`,
+            'Start-Sleep -Milliseconds 300',
+            `$shell.SendKeys('${key}')`,
+        ].join('; ');
+        execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', script]);
+    }
+
     /** Keeps what a failed test had on screen, and what the app and its page logged. */
     async keep(name: string): Promise<void> {
         const file = path.join(RESULTS, name.replace(/[^\w.-]+/g, '-'));

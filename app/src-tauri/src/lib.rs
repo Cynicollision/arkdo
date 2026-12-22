@@ -739,7 +739,7 @@ mod commands {
         crate::menu::set_state(&app, state);
     }
 
-    /// Opens one of the core's context menus (APP-1.5), at `at`, in logical pixels from the window's top left, where
+    /// Opens one of the core's context menus (APP-1.5), at `at`, in the screen's pixels from the window's top left, where
     /// the front end's event for it was: the pointer, or what has the keyboard when it was opened from there
     /// (APP-3.2). The item chosen comes as a menu event.
     #[tauri::command]
@@ -1645,6 +1645,8 @@ fn open_main_window<R: tauri::Runtime>(app: &tauri::App<R>, settings: &settings:
         // WebView2 keeps a touchpad's pinch from the page unless its own zoom is on. The page takes every pinch and
         // Ctrl + wheel for itself (APP-3.3), so the webview never zooms the window. Elsewhere this adds Tauri's zoom.
         .zoom_hotkeys_enabled(cfg!(windows))
+        // F5 and Ctrl+R would reload the window, losing its history. The page still hears every key.
+        .browser_accelerator_keys(false)
         .on_navigation(move |url| links::is_app_page(url, dev_server.as_ref(), &links::MAIN_PAGES))
         .on_new_window(|_, _| NewWindowResponse::Deny)
         .build()?;

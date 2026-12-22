@@ -9,9 +9,11 @@ import {
     deleteFakeFile,
     fakeContextMenus,
     fakeMenuPlaces,
+    fakeSettings,
     fakeStarted,
     installFakeCore,
     setFakeFile,
+    setFakeFilesUnreported,
     type FakeCoreOptions,
 } from './fake/fake-core.ts';
 import { isMac } from './lib/shortcuts.ts';
@@ -397,4 +399,82 @@ test('APP-3.2 Tab goes on from a link in the document, and Shift+Tab back', asyn
         expect(focused()).not.toBe(link);
         expect(focused()).not.toBe(document.body);
     }
+});
+
+test('APP-3.2 a folder walked again gives the keyboard back to the row it was on, and never to a button', async () => {
+    await reading();
+    await keys('{F6}');
+    await expect.poll(part).toBe('tree');
+    await keys('{ArrowUp}');
+    expect(focused().textContent.trim()).toBe('b.md');
+    const had: string[] = [];
+    const note = (event: FocusEvent) => had.push((event.target as Element).getAttribute('role') ?? 'button');
+    window.addEventListener('focusin', note);
+    try {
+        const row = focused();
+        // The watcher missed changes, so the folder's walked again by itself.
+        await setFakeFilesUnreported({ [`${repo}\\d.md`]: '# d' });
+        await expect.poll(() => document.querySelectorAll('aside .tree .row').length).toBe(4);
+        await expect.poll(() => focused().textContent.trim()).toBe('b.md');
+        expect(focused()).not.toBe(row);
+        await keys('{ArrowDown}');
+        expect(focused().textContent.trim()).toBe('c.md');
+    } finally {
+        window.removeEventListener('focusin', note);
+    }
+    expect(had).not.toContain('button');
+    expect(had[0]).toBe('tree');
+});
+
+test('APP-3.2 a folder walked again while another app is in front gives the keyboard back to its row too', async () => {
+    // The page hears nothing of the keyboard moving then.
+    let away = false;
+    const unheard = (event: Event) => away && event.stopImmediatePropagation();
+    for (const type of ['focusin', 'focusout']) window.addEventListener(type, unheard, true);
+    try {
+        await reading();
+        await keys('{F6}');
+        await expect.poll(part).toBe('tree');
+        await keys('{ArrowUp}');
+        expect(focused().textContent.trim()).toBe('b.md');
+        away = true;
+        await setFakeFilesUnreported({ [`${repo}\\d.md`]: '# d' });
+        await expect.poll(() => document.querySelectorAll('aside .tree .row').length).toBe(4);
+        await expect.poll(() => focused().textContent.trim()).toBe('b.md');
+    } finally {
+        for (const type of ['focusin', 'focusout']) window.removeEventListener(type, unheard, true);
+    }
+});
+
+test('TREE-2.6 VIEW-8.5 in a narrow window, ← and → move a panel’s edge from where it’s drawn', async () => {
+    const screen = await reading({ settings: { sidebarWidth: 400 } });
+    screen.container.style.width = '500px';
+    const panel = document.querySelector<HTMLElement>('.sidebar')!;
+    await expect.poll(() => panel.clientWidth).toBe(260);
+    panel.querySelector<HTMLElement>('.edge')!.focus();
+    // It has no room to widen, and the width it has in a wider window stays.
+    press('ArrowRight');
+    expect(panel.style.width).toBe('400px');
+    // Nor does a click on the edge change it.
+    for (const type of ['pointerdown', 'pointerup'])
+        focused().dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerId: 1, clientX: 260 }));
+    await keys('{Shift>}{/Shift}');
+    expect(panel.style.width).toBe('400px');
+    press('ArrowLeft');
+    await expect.poll(() => panel.clientWidth).toBe(250);
+    await expect.poll(() => fakeSettings().sidebarWidth).toBe(250);
+});
+
+test('VIEW-8.5 an outline held under its least width by the window keeps its stored width', async () => {
+    const screen = await reading({ settings: { sidebarWidth: 160, outline: true, outlineWidth: 160 } });
+    // The sidebar and its border take 161, and the document 240.
+    screen.container.style.width = '541px';
+    const panel = document.querySelector<HTMLElement>('.outline')!;
+    await expect.poll(() => panel.clientWidth).toBe(140);
+    panel.querySelector<HTMLElement>('.edge')!.focus();
+    for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowLeft']) press(key);
+    // A press of its own, so what those did has been drawn.
+    await keys('{Shift>}{/Shift}');
+    expect(panel.style.width).toBe('160px');
+    expect(fakeSettings().outlineWidth).toBe(160);
 });
