@@ -658,9 +658,21 @@ pub fn popup<R: Runtime>(window: &Window<R>, menu: ContextMenu, at: Option<(f64,
         return Ok(());
     };
     match at {
-        Some((x, y)) => window.popup_menu_at(&menu, PhysicalPosition::new(x, y)),
+        Some((x, y)) => window.popup_menu_at(&menu, PhysicalPosition::new(x, y + page_top(window))),
         None => window.popup_menu(&menu),
     }
+}
+
+/// How far down the window's content its page starts, in the screen's pixels. A menu's place is from the content's top,
+/// which on the Mac is under the title bar, where the page is laid out below it.
+#[cfg(target_os = "macos")]
+fn page_top<R: Runtime>(window: &Window<R>) -> f64 {
+    small_window::covered_by_title_bar(|| window.ns_window()) * window.scale_factor().unwrap_or(1.0)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn page_top<R: Runtime>(_: &Window<R>) -> f64 {
+    0.0
 }
 
 /// Builds a context menu, unless there's nothing to show in it. `&` marks each item's access key on Windows, each its

@@ -96,7 +96,7 @@ fn show<R: Runtime>(window: &WebviewWindow<R>, small: &'static SmallWindow) -> t
     {
         let sized = window.clone();
         window.run_on_main_thread(move || {
-            let covered = covered_by_title_bar(&sized);
+            let covered = covered_by_title_bar(|| sized.ns_window());
             if covered > 0.0 {
                 let _ = sized.set_size(tauri::LogicalSize::new(small.size.0, small.size.1 + covered));
                 let _ = sized.center();
@@ -113,15 +113,16 @@ fn show<R: Runtime>(window: &WebviewWindow<R>, small: &'static SmallWindow) -> t
     }
 }
 
-/// How much of the window's content the title bar covers, in points. Called on the main thread.
+/// How much of a window's content the title bar covers, in points: none in full screen. `ns_window` gives its
+/// NSWindow. Called on the main thread.
 #[cfg(target_os = "macos")]
-fn covered_by_title_bar<R: Runtime>(window: &WebviewWindow<R>) -> f64 {
+pub fn covered_by_title_bar(ns_window: impl FnOnce() -> tauri::Result<*mut std::ffi::c_void>) -> f64 {
     use objc2_app_kit::NSWindow;
     // The tests' windows have no NSWindow behind them.
     if cfg!(test) {
         return 0.0;
     }
-    let Ok(window) = window.ns_window() else {
+    let Ok(window) = ns_window() else {
         return 0.0;
     };
     // SAFETY: Tauri gives its window's NSWindow, which is alive here, on the main thread.
