@@ -93,8 +93,8 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 
 - **The menus aren't complete** (APP-3.1). They have **Open File…**, **Open Folder…**, **Open Recent**, **Close Tab**, **Close Folder**, **Reveal in File Explorer** and **Exit**; the zoom, **Width**, **Theme**, **Show Sidebar**, **Expand All** and **Collapse All** and **Show Outline**; **Back**, **Forward**, **Next Tab**, **Previous Tab** and **Reopen Closed Tab**; and **Find…**, **Find Next**, **Find Previous**, **Search Folder…** and **Quick Open…**; and **Preferences…** (the Mac's **Settings…**), **About Arkdo**, **Credits and Licenses** and **Arkdo on GitHub**. **Check for Updates…** arrives with M05.
 - **Installing is the Mac's alone so far.** The Windows installer, its file association and its place on the release come with M05 (APP-7.2, APP-7.5), and the time to open a document has been measured only on the Mac: about half a second with Arkdo closed and 150 ms with it running, on an Apple silicon laptop (APP-1.1).
-- **On Windows, the browser's print dialog and find bar** open from Preferences and About with Ctrl+P and Ctrl+F (APP-1.5). M04's T11 fixes this and the next three.
-- **On Windows with larger text, menus open away from what they're for** (APP-9.3), as far as the code says; it hasn't been tried.
+- **On Windows, the browser's print dialog and find bar** open from Preferences and About with Ctrl+P and Ctrl+F (APP-1.5). M04's T11 fixes this and the three after the next.
+- **On Windows with larger text, menus open away from what they're for** (APP-9.3), as far as the code says. It's to be tried first (M04, To try on Windows).
 - **A paragraph of thousands of images freezes the window** while they're settled (APP-4.1).
 - **An image on a drive that doesn't answer** keeps its document's text from showing, with no limit (APP-4.2).
 - **Windows' licenses' file lacks Microsoft's WebView2 loader** (APP-6.2), which the exe carries. The Mac's has all but a few lines of Vite's.

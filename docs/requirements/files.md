@@ -72,7 +72,8 @@ How documents and folders get into Arkdo: double-clicking, the command line, the
 - **A folder whose system takes the watch but never reports changes** (some network shares) isn't checked every 2 seconds, since only a watch the system refuses is noticed (FILE-6.6). **Rescan** brings its tree up to date (M01 T7b).
 - **On a network share, Windows may still refuse to rename the folders above** an open document or the open folder, since it gives the lock that lets a rename through only on the computer's own drives (FILE-6.7, M04 T2).
 - **A document or folder whose name isn't valid Unicode**, which Windows allows, isn't shown in the tree or opened from the command line or a dialog, since the window can't be sent its path.
-- **A folder checked every 2 seconds** (FILE-6.6) is checked only once its walk has reached every folder: one whose walk was stopped (FILE-5.2), or that's past the 20,000-folder limit (FILE-5.4), shows no changes until a **Rescan**.
+- **A folder checked every 2 seconds** (FILE-6.6) is checked only once its walk has reached every folder: one whose walk was stopped (FILE-5.2), or that's past the 20,000-folder limit (FILE-5.4), shows no changes until a **Rescan**. If its share drops during a check, the tree can empty until the next one.
+- **On the Mac, Reveal in Finder on a symbolic link** selects the file it leads to, not the link (FILE-7.1).
 - **A document opened through a symbolic link** isn't reloaded when the file it leads to is saved (FILE-6.1). M04's T11 fixes this and the next two.
 - **A drive or share opened as the folder on Windows** doesn't say it's gone (FILE-6.5).
 - **What's dropped, or chosen in a dialog, while the window starts** can lose its place in front to the session coming back, and so can a document opened while **Reopen** is waiting on a slow drive (FILE-1.2).
