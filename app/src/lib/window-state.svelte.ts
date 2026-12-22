@@ -29,6 +29,7 @@ import {
     type Found,
     inspectPaths,
     isReadError,
+    type PathKind,
     noteRecentFiles,
     openLink,
     readDocument,
@@ -357,6 +358,36 @@ function unreachable(path: string): string {
     return `Can't be reached right now: ${path}`;
 }
 
+/** How long a drive or share has to answer before the window goes on without it, in milliseconds (HOME-3.5). */
+export const ANSWER_WAIT = 500;
+
+/** Waits for an answer, but no longer than {@link ANSWER_WAIT}: past it, there's none yet. */
+export async function inTime<T>(answer: Promise<T>): Promise<T | undefined> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<undefined>((resolve) => {
+        timer = setTimeout(() => resolve(undefined), ANSWER_WAIT);
+    });
+    try {
+        return await Promise.race([answer, late]);
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+/**
+ * What each path is, each looked at on its own, so one on a share that doesn't answer holds up none of the others.
+ * Nothing for one that hasn't answered in time, or that couldn't be looked at.
+ */
+function lookAt(paths: string[]): Promise<(PathKind | undefined)[]> {
+    const look = async (path: string) => (await inspectPaths([path]))[0]?.kind;
+    return Promise.all(paths.map((path) => inTime(look(path)).catch(() => undefined)));
+}
+
+/** Whether a path has a document's name (FILE-1.5), for one that can't be looked at yet. */
+function namedAsDocument(path: string): boolean {
+    return /\.(md|markdown)$/i.test(path);
+}
+
 /** Whether a place read from the session file is one the document view can return to. */
 function isPlace(value: unknown): value is Place {
     if (typeof value !== 'object' || value === null) return false;
@@ -410,8 +441,15 @@ export class WindowState {
      */
     reader: Reader | undefined;
 
-    /** Counts calls to `open` and links followed, so a link finishing late never replaces what opened since. */
+    /** Counts calls to `open` and links followed, so one finishing late leaves a newer one's notice alone. */
     #opening = 0;
+    /**
+     * Counts what the user asked to be shown: something opened, a tab chosen, a session brought back. What arrives
+     * late, from a slow disk or share, takes over only if nothing was asked for since (FILE-1.2, TAB-1.4).
+     */
+    #asked = 0;
+    /** Counts the times the window started again, so what was still arriving before never arrives after (HOME-3.3). */
+    #start = 0;
     /**
      * Numbers each opening of a folder, and each walk of it from scratch, so a folder asked for later wins over one
      * still being asked about, and the core's events about an older one are told apart.
@@ -468,15 +506,18 @@ export class WindowState {
 
     /**
      * Opens what the app was given: from the command line, the file dialog or a drop. Each document opens in a tab,
-     * in order, and the last becomes active (TAB-1.4). If something else opened while these were looked at, they
-     * open behind it, still in order, and leave its notice alone. A folder opens as the folder (FILE-1.3, FILE-3.2),
+     * in order, and the last becomes active (TAB-1.4). If something else was opened or shown while these were looked
+     * at, they open behind it, still in order, and leave a newer opening's notice alone. A folder opens as the folder (FILE-1.3, FILE-3.2),
      * but two or more open none of them (FILE-3.4). Anything else is refused with a notice (FILE-1.5).
      */
     async open(paths: string[], how: FolderOpening['how'] = 'ask'): Promise<void> {
         if (paths.length === 0) return;
         const opening = ++this.#opening;
+        const asked = ++this.#asked;
         const turn = ++this.#turn;
+        const start = this.#start;
         const inspected = await inspectPaths(paths);
+        if (start !== this.#start) return;
         const latest = opening === this.#opening;
         const folders = inspected.filter(({ kind }) => kind === 'folder');
         if (latest) {
@@ -494,9 +535,10 @@ export class WindowState {
         // its tabs before these open.
         if (folder && folders.length === 1 && turn > this.#folderTurn) {
             this.#folderTurn = turn;
-            await this.#openFolder(folder.path, { how });
+            await this.#openFolder(folder.path, asked, { how });
+            if (start !== this.#start) return;
         }
-        const activate = latest && opening === this.#opening;
+        const activate = asked === this.#asked;
         const documents = inspected.filter(({ kind }) => kind === 'document').map(({ path }) => path);
         // Each way into here is one HOME-2.1 counts: from outside the app, Open File… or a drop.
         if (documents.length > 0) void noteRecentFiles(documents).catch(() => undefined);
@@ -514,22 +556,36 @@ export class WindowState {
 
     /**
      * Whether these paths, opened from outside while Arkdo is closed, open alone rather than in the last session
-     * (HOME-3.3): there's a document among them, and no folder, which replaces the session's folder instead.
+     * (HOME-3.3): there's a document among them, and no folder, which replaces the session's folder instead. One that
+     * hasn't answered in time is told by its name.
      */
     async opensAlone(paths: string[]): Promise<boolean> {
         if (paths.length === 0) return false;
-        const kinds = (await inspectPaths(paths)).map(({ kind }) => kind);
+        const kinds = (await lookAt(paths)).map(
+            (kind, index) => kind ?? (namedAsDocument(paths[index] ?? '') ? 'document' : 'folder'),
+        );
         return kinds.includes('document') && !kinds.includes('folder');
     }
 
     /**
      * Empties the window to start again, once its session is saved: the folder, the tabs, the closed tabs and the
-     * history go. The window is `alone` from then on, so being emptied isn't saved.
+     * history go, and so does what was still opening or coming back. The window is `alone` from then on, so being
+     * emptied isn't saved.
      */
     async startAgain(): Promise<void> {
-        await this.saveSession();
+        // The session is taken as it is now, and what was still arriving let go of at once, so none of it goes on
+        // while the session is written.
+        const saving = this.saveSession();
+        this.#start++;
+        this.#opening++;
+        this.#asked++;
+        this.#folderTurn = ++this.#turn;
+        this.#folderOpening++;
+        this.#arriving = 0;
         this.alone = true;
-        await this.closeFolder();
+        await saving;
+        // Letting go of a folder on a slow share can take a while, which nothing here needs.
+        await inTime(this.closeFolder());
         this.#close(this.tabs, undefined, false);
         this.closed = [];
         this.#history = [];
@@ -548,10 +604,14 @@ export class WindowState {
      */
     async openFolder(path: string, opening: FolderOpening = {}): Promise<void> {
         this.#folderTurn = ++this.#turn;
-        await this.#openFolder(path, opening);
+        await this.#openFolder(path, ++this.#asked, opening);
     }
 
-    async #openFolder(path: string, { how = 'ask', expanded = [] }: FolderOpening = {}): Promise<void> {
+    /**
+     * {@link openFolder}, as what was asked for `asked`th, so its own tabs come behind what was asked for since. One
+     * brought back with a session doesn't wait for its walk to be set up (HOME-3.5).
+     */
+    async #openFolder(path: string, asked: number, { how = 'ask', expanded = [] }: FolderOpening = {}): Promise<void> {
         if (this.folder && withoutTrailing(pathKey(this.folder.path)) === withoutTrailing(pathKey(path))) {
             return;
         }
@@ -567,22 +627,28 @@ export class WindowState {
         if (opening !== this.#folderOpening || !(await this.#leaveFolder(opening))) return;
         const folder = new Folder(path);
         folder.expandSaved(own?.expanded ?? expanded);
+        this.folder = folder;
+        // A folder brought back stays open even if it can't be read now, as when its share is offline, so it isn't
+        // forgotten, and Rescan tries again (HOME-3.2).
+        if (how === 'restore') {
+            void this.#walk(folder).then(() => {
+                // The core has it among the recent folders now, so its own session can be saved (HOME-3.4).
+                if (this.folder === folder) this.#saved = undefined;
+            });
+            return;
+        }
         // Until the core has it among the recent folders and its tabs are back, its session isn't saved, since it
         // would be saved half there (HOME-3.4).
-        this.#arriving++;
-        try {
-            this.folder = folder;
-            // A folder brought back stays open even if it can't be read now, as when its share is offline, so it isn't
-            // forgotten, and Rescan tries again (HOME-3.2).
-            const walking = this.#walk(folder, how !== 'restore');
-            if (own) await this.#restoreTabs(own.tabs, own.active, () => this.folder === folder);
+        await this.#arrive(async () => {
+            const walking = this.#walk(folder, true);
+            if (own) {
+                const kinds = await lookAt(own.tabs.map(({ path }) => path));
+                if (this.folder === folder) this.#restoreTabs(own.tabs, kinds, own.active, asked);
+            }
             await walking;
-        } finally {
             // One that couldn't be read didn't open, so a window opened for a document is still that.
             if (this.folder === folder) this.alone = false;
-            this.#arriving--;
-            this.#saved = undefined;
-        }
+        });
     }
 
     /**
@@ -642,10 +708,10 @@ export class WindowState {
      * documents outside it stay (FILE-2.3).
      */
     async closeFolder(): Promise<void> {
-        if (!this.folder) return;
         // A folder still being asked about, or looked at by `open`, doesn't open after this.
         this.#folderTurn = ++this.#turn;
         const opening = ++this.#folderOpening;
+        if (!this.folder) return;
         if (!(await this.#leaveFolder(opening))) return;
         this.folder = undefined;
         await closeFolder(opening).catch(() => undefined);
@@ -783,17 +849,21 @@ export class WindowState {
 
     /**
      * Opens a document in a new tab to the right of the active one, or switches to its tab if it's open already
-     * (FILE-1.4), scrolled to `heading` if one is given (VIEW-3.1). With `activate` false, the tab opens behind.
+     * (FILE-1.4), scrolled to `heading` if one is given (VIEW-3.1).
      */
-    async openDocument(path: string, heading?: string, activate = true): Promise<void> {
-        await this.#openDocumentAt(path, heading, activate, this.#newTabIndex());
+    async openDocument(path: string, heading?: string): Promise<void> {
+        this.#asked++;
+        await this.#openDocumentAt(path, heading, true, this.#newTabIndex());
     }
 
-    /** {@link openDocument} at `at` in the tab order. A window with no active tab activates it whatever `activate` says. */
+    /**
+     * {@link openDocument} at `at` in the tab order. With `activate` false, the tab opens behind, unless the window has
+     * no active tab.
+     */
     async #openDocumentAt(path: string, heading: string | undefined, activate: boolean, at: number): Promise<void> {
         const existing = this.tabOf(path);
         if (existing) {
-            if (activate || !this.active) this.activate(existing);
+            if (activate || !this.active) this.#activate(existing);
             if (heading !== undefined) existing.document.goToHeading(heading);
             return;
         }
@@ -801,7 +871,7 @@ export class WindowState {
         if (heading !== undefined) opened.goToHeading(heading);
         const tab = new Tab(opened);
         this.#insert(tab, at);
-        if (activate || !this.active) this.activate(tab);
+        if (activate || !this.active) this.#activate(tab);
         await this.#watchAndLoad(tab, opened);
     }
 
@@ -843,6 +913,12 @@ export class WindowState {
      * and adds it to what the window showed (TAB-5).
      */
     activate(tab: Tab): void {
+        this.#asked++;
+        this.#activate(tab);
+    }
+
+    /** {@link activate}, for a tab the user didn't choose: one that opened, or takes over from one closed. */
+    #activate(tab: Tab): void {
         if (tab === this.active) return;
         this.#leave();
         this.#show(tab);
@@ -938,8 +1014,9 @@ export class WindowState {
         const to = this.#at + by;
         const visit = this.#history[to];
         if (!visit) return;
-        // A link still being looked at is outdone by this.
+        // A link still being looked at, or anything else still opening, is outdone by this.
         this.#opening++;
+        this.#asked++;
         this.#leave();
         this.#at = to;
         const tab = this.tabOf(visit.path);
@@ -1034,7 +1111,7 @@ export class WindowState {
         const next = fallback && tabs.includes(fallback) ? fallback : neighbour;
         this.active = undefined;
         this.hoveredLink = undefined;
-        if (next) this.activate(next);
+        if (next) this.#activate(next);
         else {
             // Nothing is shown, so the history steps past its end: Back opens the last document shown again, and
             // Forward has nowhere to go.
@@ -1050,6 +1127,7 @@ export class WindowState {
     async reopenClosed(): Promise<void> {
         const last = this.closed.at(-1);
         if (!last) return;
+        this.#asked++;
         this.closed = this.closed.slice(0, -1);
         const existing = this.tabOf(last.path);
         if (existing) {
@@ -1076,7 +1154,7 @@ export class WindowState {
         const pinnedCount = this.pinnedTabs.length;
         const at = pinned ? Math.min(index, pinnedCount) : Math.min(Math.max(index, pinnedCount), this.tabs.length);
         this.#insert(tab, at);
-        if (visit) this.activate(tab);
+        if (visit) this.#activate(tab);
         else this.#show(tab);
         await this.#watchAndLoad(tab, opened);
     }
@@ -1156,8 +1234,26 @@ export class WindowState {
 
     /** What was last sent to be saved, so an unchanged session isn't sent again. */
     #saved: string | undefined;
-    /** How many folders are opening, whose sessions aren't saved until they're open (HOME-3.4). */
+    /** How many folders and sessions are arriving, which aren't saved until they're here (HOME-3.4). */
     #arriving = 0;
+
+    /**
+     * Waits for a folder or a session to arrive, without saving the session meanwhile, since it would be saved half
+     * there. It's saved again after even if the window is as it was, so a session with nothing left is noted as
+     * emptied. Starting again lets go of what was arriving.
+     */
+    async #arrive(arrival: () => Promise<void>): Promise<void> {
+        const start = this.#start;
+        this.#arriving++;
+        try {
+            await arrival();
+        } finally {
+            if (start === this.#start) {
+                this.#arriving--;
+                this.#saved = undefined;
+            }
+        }
+    }
 
     /**
      * Takes the session as it is now as saved, so a window that starts with nothing brought back and is left as it is
@@ -1194,64 +1290,79 @@ export class WindowState {
     }
 
     /**
-     * After **Reload Window**, brings back what a window opened for a document had (APP-4.4). Says whether it was one.
+     * After **Reload Window**, brings back what a window opened for a document had, or nothing if it was emptied
+     * (APP-4.4). Says whether it was one.
      */
     async restoreAlone(): Promise<boolean> {
         const kept = sessionStorage.getItem(ALONE);
         if (kept === null) return false;
-        await this.restore(JSON.parse(kept) as Session);
+        const session = JSON.parse(kept) as Session;
         this.alone = true;
+        if (session.tabs.length > 0) await this.#arrive(() => this.#restore(session));
+        // Kept at once as it is now, for the next Reload Window.
+        await this.saveSession();
         return true;
     }
 
     /**
      * Brings back a session (HOME-3.2): its folder, without asking, and its tabs. Tabs whose files no longer exist are
-     * left out, and forgotten at the next save. Those on a drive or share that can't be reached now are kept. A notice
-     * says when the folder is gone, or when nothing was left to bring back.
+     * left out, and forgotten at the next save. Those on a drive or share that can't be reached now, or that hasn't
+     * answered in time, are kept, so nothing here waits for one (HOME-3.5). A notice says when the folder is gone, or
+     * when nothing was left to bring back.
      */
     async restore(session: Session): Promise<void> {
-        // Not saved until it's all back, since it would be saved half there.
-        this.#arriving++;
-        try {
+        const start = this.#start;
+        await this.#arrive(async () => {
             await this.#restore(session);
-            this.alone = false;
-        } finally {
-            this.#arriving--;
-            // Saved again even if the window is as it was, so a session with nothing left is noted as emptied.
-            this.#saved = undefined;
-        }
+            if (start === this.#start) this.alone = false;
+        });
     }
 
-    async #restore(session: Session): Promise<void> {
-        const [found] = session.folder === null ? [] : await inspectPaths([session.folder]).catch(() => []);
+    async #restore({ folder, tabs, active, expanded }: Session): Promise<void> {
+        const start = this.#start;
+        const asked = ++this.#asked;
+        const turn = ++this.#turn;
+        const [[found], kinds] = await Promise.all([
+            lookAt(folder === null ? [] : [folder]),
+            lookAt(tabs.map(({ path }) => path)),
+        ]);
+        if (start !== this.#start) return;
         // One that couldn't be looked at is kept, as a tab is, since what's gone is forgotten.
-        const kind = found?.kind ?? 'unavailable';
-        const folderGone = session.folder !== null && kind !== 'folder' && kind !== 'unavailable';
-        const opening =
-            session.folder === null || folderGone
-                ? undefined
-                : this.openFolder(session.folder, { how: 'restore', expanded: session.expanded });
-        await Promise.all([this.#restoreTabs(session.tabs, session.active), opening]);
-        if (folderGone) this.notice = `The folder ${session.folder} no longer exists.`;
-        else if (!this.folder && this.tabs.length === 0) this.notice = "The last session's files no longer exist.";
+        const gone = folder !== null && found !== undefined && found !== 'folder' && found !== 'unavailable';
+        // A folder asked for meanwhile takes this one's place, and its tabs go with it, as when it's replaced (FILE-4.2).
+        const replaced = folder !== null && !gone && turn < this.#folderTurn ? new Folder(folder) : undefined;
+        if (folder !== null && !gone && !replaced) {
+            this.#folderTurn = turn;
+            await this.#openFolder(folder, asked, { how: 'restore', expanded });
+            if (start !== this.#start) return;
+        }
+        this.#restoreTabs(tabs, kinds, active, asked, (path) => !replaced?.contains(path));
+        if (gone) this.notice = `The folder ${folder} no longer exists.`;
+        else if (!this.folder && !replaced && this.tabs.length === 0) {
+            this.notice = "The last session's files no longer exist.";
+        }
     }
 
     /**
      * Opens a session's tabs after the tabs open, pinned ones at the end of the pinned row, with their places. The one
-     * that was active becomes active, or else the first. Only it is read now, and the others when they're shown
-     * (VIEW-5.4). Files open already, or no longer there, are left out. Files on a drive or share that can't be reached
-     * now open, and are watched once they can be read, and so do any that couldn't be looked at, since what's left out
-     * is forgotten. Nothing opens if `still` says, once the files are looked at, that they're no longer wanted.
+     * that was active becomes active, or else the first, unless something was asked for after `asked`. Only it is read
+     * now, and the others when they're shown (VIEW-5.4). `kinds` is what each tab's path is ({@link lookAt}). Files open
+     * already, no longer there, or that `wanted` says no to are left out. Files on a drive or share that can't be
+     * reached now, or hasn't answered, open and are watched once they can be read, and so do any that couldn't be
+     * looked at, since what's left out is forgotten.
      */
-    async #restoreTabs(saved: SavedTab[], active: number | null, still = () => true): Promise<void> {
-        if (saved.length === 0) return;
-        const inspected = await inspectPaths(saved.map(({ path }) => path)).catch(() => []);
-        if (!still()) return;
+    #restoreTabs(
+        saved: SavedTab[],
+        kinds: (PathKind | undefined)[],
+        active: number | null,
+        asked: number,
+        wanted: (path: string) => boolean = () => true,
+    ): void {
         const restored: Tab[] = [];
         let activeTab: Tab | undefined;
         saved.forEach((savedTab, index) => {
-            const kind = inspected.find(({ path }) => path === savedTab.path)?.kind ?? 'unavailable';
-            if (kind !== 'document' && kind !== 'unavailable') return;
+            const kind = kinds[index] ?? 'unavailable';
+            if ((kind !== 'document' && kind !== 'unavailable') || !wanted(savedTab.path)) return;
             const existing = this.tabOf(savedTab.path);
             if (existing) {
                 if (index === active) activeTab = existing;
@@ -1271,8 +1382,7 @@ export class WindowState {
         }
         const shown = activeTab ?? restored[0];
         // Showing a stale tab reads it, so only the one shown is read now.
-        if (shown) this.activate(shown);
-        await Promise.all(restored.map((tab) => tab.watching));
+        if (shown && (asked === this.#asked || !this.active)) this.#activate(shown);
     }
 
     /**
@@ -1292,6 +1402,7 @@ export class WindowState {
         // An open started meanwhile, by another link or a drop, wins over this one, and so does switching tabs, so
         // the link never changes a tab it wasn't followed in.
         const opening = ++this.#opening;
+        this.#asked++;
         const from = this.active;
         const [inspected] = await inspectPaths([target.path]);
         if (opening !== this.#opening || this.active !== from) return;

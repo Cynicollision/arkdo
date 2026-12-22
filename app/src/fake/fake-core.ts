@@ -105,6 +105,8 @@ let unreadableFolders = new Set<string>();
 let unwatchable = new Set<string>();
 /** The drives or shares that can't be reached, by their root. */
 let offline = new Set<string>();
+/** The drives or shares that don't answer yet, by their root, and what waits for each. */
+let silent = new Map<string, Promise<void>>();
 let pickedFolder: string | undefined;
 let confirmAnswer = true;
 let confirmDefaults = true;
@@ -166,6 +168,8 @@ export interface FakeCoreOptions {
     unreadableFolders?: string[];
     /** Drives or shares that can't be reached, by their root, as when a share is offline. */
     offline?: string[];
+    /** Drives or shares that never answer, by their root: whatever is asked of them waits. */
+    silent?: string[];
     /** Documents the core can't watch, so watching one fails. */
     unwatchable?: string[];
     /** What the folder dialog answers (FILE-2.2). */
@@ -223,6 +227,7 @@ export function installFakeCore(options: FakeCoreOptions = {}): void {
     unreadableFolders = new Set(options.unreadableFolders ?? []);
     unwatchable = new Set(options.unwatchable ?? []);
     offline = new Set(options.offline ?? []);
+    silent = new Map((options.silent ?? []).map((root) => [root, new Promise<void>(() => undefined)]));
     pickedFolder = options.pickFolder;
     confirmAnswer = options.confirmFolder ?? true;
     confirmDefaults = options.confirmDefaults ?? true;
@@ -543,6 +548,39 @@ export function setFakeOffline(root: string, isOffline: boolean): void {
     else offline.delete(root);
 }
 
+/** Makes a drive or share keep what's asked of it waiting, until the function given back has it answer. */
+export function silenceFake(root: string): () => void {
+    let answer = () => {};
+    silent.set(root, new Promise<void>((resolve) => (answer = resolve)));
+    return () => {
+        silent.delete(root);
+        answer();
+    };
+}
+
+/** The commands that look at the disk, so wait for a drive or share that doesn't answer. */
+const REACHES_DISK = new Set([
+    'inspect_paths',
+    'open_folder',
+    'read_document',
+    'watch_document',
+    'allow_images',
+    'get_recents',
+]);
+
+/** What the drives and shares a command looks at keep it waiting for. */
+function waitsFor(command: string, args: unknown): Promise<void>[] {
+    if (!REACHES_DISK.has(command)) return [];
+    const { path, paths } = (args ?? {}) as { path?: string; paths?: string[] };
+    const asked =
+        command === 'get_recents'
+            ? [...recentFolders, ...recentFiles]
+            : [...(paths ?? []), ...(path === undefined ? [] : [path])];
+    return [...silent]
+        .filter(([root]) => asked.some((path) => path.toLowerCase().startsWith(root.toLowerCase())))
+        .map(([, answered]) => answered);
+}
+
 /** Whether a path is on a drive or share that can't be reached. */
 function unreachable(path: string): boolean {
     return [...offline].some((root) => path.toLowerCase().startsWith(root.toLowerCase()));
@@ -677,6 +715,8 @@ function recent(path: string, kind: 'folder' | 'document'): Recent {
 
 async function answerLater(command: string, args: unknown): Promise<unknown> {
     if (failing.has(command)) throw new Error(`${command} failed`);
+    const waits = waitsFor(command, args);
+    if (waits.length > 0) await Promise.all(waits);
     const delay = delays.get(command) ?? 0;
     if (delay > 0) {
         // The answer is what the fake disk holds when the call is made, as a read that started then would see.

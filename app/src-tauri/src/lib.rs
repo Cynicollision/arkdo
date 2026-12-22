@@ -124,9 +124,20 @@ mod commands {
     /// The session file, read once at startup (HOME-3).
     pub struct SessionStore(pub Mutex<session::Store>);
 
-    /// Whether the window is closing, and if so whether the app is quitting (**Exit**) or only the window closing.
+    /// How far closing the window has come.
     #[derive(Default)]
-    pub struct Closing(pub Mutex<Option<bool>>);
+    pub struct Closing(pub Mutex<ClosingState>);
+
+    #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+    pub enum ClosingState {
+        #[default]
+        Open,
+        /// The front end was asked to save the session first. `quit` when the app is quitting (**Exit**), rather than
+        /// only the window closing.
+        Asked { quit: bool },
+        /// It has closed, or is about to.
+        Finished,
+    }
 
     /// Whether the window is closed while the app stays running, on the Mac (APP-8.4).
     #[derive(Default)]
@@ -1543,10 +1554,10 @@ pub(crate) fn ask_to_close<R: tauri::Runtime>(app: &tauri::AppHandle<R>, quit: b
     };
     {
         let mut closing = closing.0.lock().expect("the closing lock isn't poisoned");
-        if closing.is_some() {
+        if *closing != commands::ClosingState::Open {
             return false;
         }
-        *closing = Some(quit);
+        *closing = commands::ClosingState::Asked { quit };
     }
     if app.emit_to(MAIN_WINDOW, events::CLOSING, ()).is_err() {
         finish_closing(app);
@@ -1560,12 +1571,20 @@ pub(crate) fn ask_to_close<R: tauri::Runtime>(app: &tauri::AppHandle<R>, quit: b
     true
 }
 
-/// Quits, if **Exit** asked to, or else closes the window, which on Windows quits too.
+/// Quits, if **Exit** asked to, or else closes the window, which on Windows quits too. Only the first call after
+/// [`ask_to_close`] does: the front end's, or the one once its time is up.
 fn finish_closing<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
-    let quit = app
-        .try_state::<commands::Closing>()
-        .and_then(|closing| *closing.0.lock().expect("the closing lock isn't poisoned"))
-        .unwrap_or(true);
+    let Some(closing) = app.try_state::<commands::Closing>() else {
+        return;
+    };
+    let quit = {
+        let mut closing = closing.0.lock().expect("the closing lock isn't poisoned");
+        let commands::ClosingState::Asked { quit } = *closing else {
+            return;
+        };
+        *closing = commands::ClosingState::Finished;
+        quit
+    };
     window_place::save(app);
     match app.get_webview_window("main") {
         Some(window) if !quit => {

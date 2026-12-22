@@ -1,3 +1,4 @@
+import { emit } from '@tauri-apps/api/event';
 import { clearMocks } from '@tauri-apps/api/mocks';
 import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, render } from 'vitest-browser-svelte';
@@ -18,6 +19,7 @@ import {
     setFakeDelay,
     setFakeOffline,
     showFakeWindow,
+    silenceFake,
     type FakeCoreOptions,
 } from './fake/fake-core.ts';
 import type { Session } from './lib/core.ts';
@@ -460,6 +462,222 @@ test('APP-4.4 what Reload Window brings back changes as soon as the window does'
         await showFakeWindow();
         await expect.element(screen.getByRole('heading', { name: 'Readme' })).toBeVisible();
         expect(kept()).toBeNull();
+    } finally {
+        ticking.mockRestore();
+    }
+});
+
+const share = '\\\\nas\\notes';
+const [sharedReadme, sharedGuide] = [`${share}\\README.md`, `${share}\\guide.md`];
+const withShare = { ...files, [sharedReadme]: '# Shared readme', [sharedGuide]: '# Shared guide' };
+
+function activeTab(): string | undefined {
+    return document.querySelector('[role="tab"][aria-selected="true"] .name')?.textContent;
+}
+
+async function drop(paths: string[]): Promise<void> {
+    await emit('tauri://drag-drop', { paths, position: { x: 0, y: 0 } });
+}
+
+/** Whether Home shows at any time from now until the function given back is called. */
+function watchForHome(): () => boolean {
+    let home = document.querySelector('.home') !== null;
+    const watching = new MutationObserver(() => (home ||= document.querySelector('.home') !== null));
+    watching.observe(document.body, { subtree: true, childList: true });
+    return () => {
+        watching.disconnect();
+        return home;
+    };
+}
+
+test('HOME-3.5 FILE-1.2 a share that doesn’t answer holds up only its own tabs and folder', async () => {
+    const session: Session = {
+        folder: share,
+        tabs: [
+            { path: sharedReadme, pinned: false },
+            { path: 'C:\\loose.md', pinned: false },
+        ],
+        active: 0,
+        expanded: [],
+    };
+    installFakeCore({ files: withShare, session });
+    const answer = silenceFake(share);
+    const screen = await render(App);
+    await expect.poll(tabNames).toEqual(['README.md', 'loose.md']);
+    await expect.element(screen.getByRole('button', { name: 'Stop' })).toBeVisible();
+    // What's opened meanwhile opens, and is saved.
+    await openFakePaths([`${other}\\index.md`]);
+    await expect.element(screen.getByRole('heading', { name: 'Other' })).toBeVisible();
+    await expect.poll(() => fakeSession().session?.tabs.length, { timeout: 3000 }).toBe(3);
+    expect(fakeSession().session?.folder).toBe(share);
+    await screen.getByRole('tab', { name: /^README\.md/ }).click();
+
+    answer();
+    await expect.element(screen.getByRole('heading', { name: 'Shared readme' })).toBeVisible();
+    await expect.poll(() => fakeWatched().has(sharedReadme)).toBe(true);
+    await expect.poll(rows).toEqual(['guide.md', 'README.md']);
+});
+
+test('HOME-3.5 HOME-3.3 a document Arkdo starts with on a share that doesn’t answer holds up no other', async () => {
+    installFakeCore({ files: withShare, session: last, startupPaths: [sharedReadme] });
+    const answer = silenceFake(share);
+    const homeShown = watchForHome();
+    const screen = await render(App);
+    await expect.poll(fakeStarted).toBe(true);
+    await openFakePaths(['C:\\loose.md']);
+    await expect.element(screen.getByRole('heading', { name: 'Loose' })).toBeVisible();
+    expect(tabNames()).toEqual(['loose.md']);
+    expect(homeShown()).toBe(false);
+    answer();
+    // It was asked for first, so it opens behind.
+    await expect.poll(tabNames).toEqual(['loose.md', 'README.md']);
+    expect(activeTab()).toBe('loose.md');
+    // It opened alone, by its name.
+    expect(fakeSession()).toEqual({ session: last, endedEmpty: false, saves: 0 });
+});
+
+test('HOME-3.3 APP-8.4 what a closed window had never shows before a document on a share that doesn’t answer', async () => {
+    const screen = await started({ files: withShare, session: last });
+    await expect.element(screen.getByRole('heading', { name: 'Readme' })).toBeVisible();
+    await hideFakeWindow();
+    const answer = silenceFake(share);
+    // The tabs there are at the moment the window shows again.
+    let shownWith: string[] | undefined;
+    const area = document.querySelector('.window')!;
+    const watching = new MutationObserver(() => {
+        if (!area.classList.contains('starting-again')) shownWith ??= tabNames();
+    });
+    await showFakeWindow([sharedReadme]);
+    await expect.poll(() => area.classList.contains('starting-again')).toBe(true);
+    watching.observe(area, { attributes: true, attributeFilter: ['class'] });
+    await expect.poll(() => shownWith).toEqual([]);
+    watching.disconnect();
+    answer();
+    await expect.element(screen.getByRole('heading', { name: 'Shared readme' })).toBeVisible();
+    expect(tabNames()).toEqual(['README.md']);
+});
+
+test('HOME-3.3 HOME-3.5 a folder given at the start replaces a session’s folder on a share that doesn’t answer', async () => {
+    const session: Session = {
+        folder: share,
+        tabs: [
+            { path: sharedReadme, pinned: false },
+            { path: 'C:\\loose.md', pinned: false },
+        ],
+        active: 0,
+        expanded: [],
+    };
+    const screen = await started({ files: withShare, silent: [share], session, startupPaths: [other] });
+    await expect.poll(fakeOpenFolder).toBe(other);
+    await expect.element(screen.getByRole('heading', { name: 'Loose' })).toBeVisible();
+    expect(tabNames()).toEqual(['loose.md']);
+    await expect.poll(rows).toEqual(['index.md']);
+});
+
+test('HOME-3.3 FILE-5.3 answering Cancel to a very large folder given at the start keeps the session’s', async () => {
+    const screen = await started({
+        files: { ...files, 'D:\\a.md': '# A' },
+        session: last,
+        startupPaths: ['D:\\'],
+        confirmFolder: false,
+    });
+    await expect.element(screen.getByRole('heading', { name: 'Readme' })).toBeVisible();
+    await expect.poll(() => fakeFolderQuestions().length).toBe(1);
+    expect(fakeOpenFolder()).toBe(repo);
+    expect(tabNames()).toEqual(['guide.md', 'README.md', 'loose.md']);
+});
+
+test('FILE-1.2 what’s dropped or chosen in a dialog while the last session comes back stays in front of it', async () => {
+    for (const open of [() => drop([`${other}\\index.md`]), () => chooseFakeMenuItem('open-file')]) {
+        installFakeCore({ files, session: last, picks: [`${other}\\index.md`] });
+        setFakeDelay('inspect_paths', 150);
+        const screen = await render(App);
+        await expect.poll(fakeStarted).toBe(true);
+        await open();
+        await expect.element(screen.getByRole('heading', { name: 'Other' })).toBeVisible();
+        expect(tabNames()).toEqual(['guide.md', 'README.md', 'index.md', 'loose.md']);
+        expect(activeTab()).toBe('index.md');
+        cleanup();
+        clearMocks();
+    }
+});
+
+test('FILE-1.2 a folder chosen in Open Folder… while the last session comes back replaces its folder', async () => {
+    installFakeCore({ files, session: last, pickFolder: other });
+    setFakeDelay('inspect_paths', 150);
+    await render(App);
+    await expect.poll(fakeStarted).toBe(true);
+    await chooseFakeMenuItem('open-folder');
+    await expect.poll(fakeOpenFolder).toBe(other);
+    await expect.poll(tabNames).toEqual(['loose.md']);
+    await expect.poll(rows).toEqual(['index.md']);
+});
+
+test('HOME-3.2 closing the window before it has started leaves the last session as it was', async () => {
+    installFakeCore({ files, session: last });
+    setFakeDelay('get_session', 1000);
+    await render(App);
+    await expect.poll(fakeStarted).toBe(true);
+    await hideFakeWindow();
+    await closeFakeWindow();
+    await expect.poll(fakeClosed).toBe(true);
+    expect(fakeSession()).toEqual({ session: last, endedEmpty: false, saves: 0 });
+    // It goes on starting, as the Mac's hidden window does.
+    await expect.poll(tabNames).toEqual(['guide.md', 'README.md', 'loose.md']);
+});
+
+test('HOME-3.3 APP-8.4 a session still coming back never joins a document opened alone since, nor is lost to it', async () => {
+    const gone: Session = { folder: null, tabs: [{ path: 'C:\\gone.md', pinned: false }], active: 0, expanded: [] };
+    for (const session of [last, gone]) {
+        const screen = await started({ session, settings: { reopenSession: false } });
+        const reopen = screen.getByRole('button', { name: 'Reopen', exact: true });
+        await expect.element(reopen).toBeVisible();
+        setFakeDelay('inspect_paths', 400);
+        await reopen.click();
+        setFakeDelay('inspect_paths', 0);
+        await hideFakeWindow();
+        await showFakeWindow([`${other}\\index.md`]);
+        await expect.element(screen.getByRole('heading', { name: 'Other' })).toBeVisible();
+        // Past when the session would have come, and a save after it.
+        await new Promise((resolve) => setTimeout(resolve, 1600));
+        expect(tabNames()).toEqual(['index.md']);
+        expect(fakeOpenFolder()).toBeUndefined();
+        expect(fakeSession()).toEqual({ session, endedEmpty: false, saves: 0 });
+        cleanup();
+        clearMocks();
+        sessionStorage.clear();
+    }
+});
+
+test('APP-4.4 Reload Window in a window opened for a document and emptied leaves it empty, without a word', async () => {
+    const first = await started({ session: last, startupPaths: ['C:\\loose.md'] });
+    await expect.element(first.getByRole('heading', { name: 'Loose' })).toBeVisible();
+    await chooseFakeMenuItem('close-tab');
+    await expect.element(first.getByRole('button', { name: 'Reopen', exact: true })).toBeVisible();
+    // Twice, the second at once.
+    for (let reload = 0; reload < 2; reload++) {
+        cleanup();
+        const screen = await render(App);
+        await expect.element(screen.getByRole('button', { name: 'Reopen', exact: true })).toBeVisible();
+        expect(document.body.textContent).not.toContain('no longer exist');
+        expect(tabNames()).toEqual([]);
+    }
+    expect(fakeSession()).toEqual({ session: last, endedEmpty: false, saves: 0 });
+});
+
+test('APP-4.4 a second Reload Window at once brings back the document’s window again', async () => {
+    // Without the save that comes every second.
+    const ticking = vi.spyOn(window, 'setInterval').mockReturnValue(0 as unknown as ReturnType<typeof setInterval>);
+    try {
+        const first = await started({ session: last, startupPaths: ['C:\\loose.md'] });
+        await expect.element(first.getByRole('heading', { name: 'Loose' })).toBeVisible();
+        await expect.poll(() => sessionStorage.length).toBe(1);
+        for (let reload = 0; reload < 2; reload++) {
+            cleanup();
+            const screen = await render(App);
+            await expect.element(screen.getByRole('heading', { name: 'Loose' })).toBeVisible();
+            expect(tabNames()).toEqual(['loose.md']);
+        }
     } finally {
         ticking.mockRestore();
     }

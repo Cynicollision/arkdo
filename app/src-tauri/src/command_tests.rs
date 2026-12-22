@@ -1029,6 +1029,68 @@ fn home_3_3_app_8_4_the_window_hears_it_was_closed_as_it_comes_back() {
     assert_eq!(order, [json!({ "paths": [], "closed": true }), json!("then")]);
 }
 
+/// How far closing the window has come.
+fn closing(core: &Core) -> crate::commands::ClosingState {
+    use tauri::Manager;
+    *core._app.state::<crate::commands::Closing>().0.lock().expect("lock")
+}
+
+// Tauri's mock runtime destroys no window, so what's checked is that the core went on to. **Exit** goes the same way,
+// but quits, which the mock runtime can't.
+#[test]
+fn app_4_5_the_window_closes_once_the_session_is_saved() {
+    use crate::commands::ClosingState;
+    let core = Core::new(Vec::new());
+    let app = core._app.handle();
+    let asked = heard(&core._app, crate::events::CLOSING);
+    // The front end saying it's done without being asked closes nothing.
+    core.ok::<()>("finish_closing", json!({}));
+    assert_eq!(closing(&core), ClosingState::Open);
+    assert!(crate::ask_to_close(app, false), "it's kept open while it saves");
+    asked.recv_timeout(LIMIT).expect("the front end is asked to save");
+    assert_eq!(closing(&core), ClosingState::Asked { quit: false });
+    assert!(!crate::ask_to_close(app, false), "asked again, it isn't kept");
+    assert!(asked.try_recv().is_err(), "nor is the front end asked again");
+    core.ok::<()>("finish_closing", json!({}));
+    assert_eq!(closing(&core), ClosingState::Finished);
+    // Its time running out, or the front end saying so again, does nothing more.
+    crate::finish_closing(app);
+    assert_eq!(closing(&core), ClosingState::Finished);
+}
+
+#[test]
+fn app_4_5_a_window_that_never_says_it_saved_closes_anyway() {
+    let core = Core::new(Vec::new());
+    let app = core._app.handle();
+    let started = std::time::Instant::now();
+    assert!(crate::ask_to_close(app, false));
+    while closing(&core) != crate::commands::ClosingState::Finished {
+        assert!(started.elapsed() < LIMIT, "the window never closed");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(started.elapsed() >= crate::CLOSING_WAIT);
+}
+
+#[test]
+fn home_2_3_clearing_the_recents_empties_both_lists_and_keeps_the_last_session() {
+    let core = Core::new(Vec::new());
+    let folder = core.folder("notes", &["a.md"]);
+    let file = folder.join("a.md");
+    core.open_folder(&folder, 1);
+    core.ok::<()>("note_recent_files", json!({ "paths": [file] }));
+    let saved = session(&folder, std::slice::from_ref(&file));
+    core.ok::<()>("save_session", json!({ "window": saved, "folder": saved }));
+    let told = heard(&core._app, crate::events::RECENTS_CHANGED);
+    crate::commands::clear_recents(core._app.handle());
+    told.recv_timeout(LIMIT).expect("the window hears of it");
+    let recents: Value = core.ok("get_recents", json!({}));
+    assert_eq!(recents, json!({ "folders": [], "files": [] }));
+    let own: Value = core.ok("folder_session", json!({ "path": folder }));
+    assert!(own.is_null(), "the folder's own session goes with it");
+    let last: Value = core.ok("get_session", json!({}));
+    assert_eq!(last["session"]["folder"], json!(folder));
+}
+
 #[test]
 fn app_8_4_only_the_mac_stays_running_without_a_window() {
     assert_eq!(crate::STAYS_RUNNING, cfg!(target_os = "macos"));

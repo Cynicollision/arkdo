@@ -2,6 +2,7 @@ import { clearMocks } from '@tauri-apps/api/mocks';
 import { afterEach, expect, test, vi } from 'vitest';
 import {
     deleteFakeFile,
+    fakeFolderOpenings,
     fakeFolderSession,
     fakeOpenedLinks,
     fakeOpenFolder,
@@ -684,4 +685,111 @@ test('SRCH-2.7 in a folder that’s polled, an open document is searched once, h
     expect(before.map(([at]) => at)).toEqual(['C:\\docs\\notes.md']);
     state.tabs[0]!.revision = {};
     expect(state.searchTargets('folder').documents.get('C:\\docs\\notes.md')).not.toBe(before[0]![1]);
+});
+
+const loose = 'C:\\loose.md';
+const paths = (state: WindowState) => state.tabs.map((tab) => tab.document.path);
+
+test('TAB-1.4 FILE-1.2 what arrives late opens behind what was opened or chosen since', async () => {
+    const [a, b] = ['C:\\docs\\a.md', 'C:\\docs\\b.md'];
+    for (const since of ['tree', 'tab'] as const) {
+        installFakeCore({ files: { [a]: '# A', [b]: '# B', [loose]: '# Loose' } });
+        const state = new WindowState();
+        await state.open([a, b]);
+        setFakeDelay('inspect_paths', 100);
+        const dropped = state.open([loose]);
+        const first = state.tabOf(a);
+        if (since === 'tree') await state.openDocument(a);
+        else if (first) state.activate(first);
+        await dropped;
+        expect(state.document?.path).toBe(a);
+        expect(paths(state)).toEqual([a, loose, b]);
+    }
+});
+
+test('TAB-1.4 closing a tab meanwhile doesn’t put what arrives late behind', async () => {
+    const [a, b] = ['C:\\docs\\a.md', 'C:\\docs\\b.md'];
+    installFakeCore({ files: { [a]: '# A', [b]: '# B', [loose]: '# Loose' } });
+    const state = new WindowState();
+    await state.open([a, b]);
+    setFakeDelay('inspect_paths', 100);
+    const dropped = state.open([loose]);
+    state.closeTab();
+    await dropped;
+    expect(state.document?.path).toBe(loose);
+});
+
+test('HOME-3.4 FILE-1.2 a folder’s own tabs come back behind a document opened meanwhile', async () => {
+    installFakeCore({
+        files: { ...folders, [loose]: '# Loose' },
+        folderSessions: { [repo]: { folder: repo, tabs: [{ path: readme, pinned: false }], active: 0, expanded: [] } },
+    });
+    const state = new WindowState();
+    setFakeDelay('inspect_paths', 100);
+    const opening = state.openFolder(repo, { how: 'replace' });
+    await expect.poll(() => state.folder?.path).toBe(repo);
+    await state.openDocument(loose);
+    await opening;
+    expect(paths(state)).toEqual([loose, readme]);
+    expect(state.document?.path).toBe(loose);
+});
+
+test('HOME-3.2 FILE-4.1 a session comes back behind the document and the folder opened meanwhile', async () => {
+    installFakeCore({ files: { ...folders, [loose]: '# Loose', [path]: '# Notes' } });
+    const state = new WindowState();
+    setFakeDelay('inspect_paths', 100);
+    const restoring = state.restore({
+        folder: repo,
+        tabs: [
+            { path: readme, pinned: false },
+            { path: loose, pinned: false },
+        ],
+        active: 0,
+        expanded: [],
+    });
+    await state.openFolder(other, { how: 'replace' });
+    await state.openDocument(path);
+    await restoring;
+    expect(state.folder?.path).toBe(other);
+    // The session's folder was replaced, so its tabs aren't here either (FILE-4.2).
+    expect(paths(state)).toEqual([path, loose]);
+    expect(state.document?.path).toBe(path);
+});
+
+test('HOME-3.3 starting again lets go of what was still opening', async () => {
+    installFakeCore({ files: { ...folders, [loose]: '# Loose' } });
+    const state = new WindowState();
+    setFakeDelay('inspect_paths', 100);
+    const dropped = state.open([loose]);
+    setFakeDelay('folder_session', 100);
+    const opening = state.openFolder(repo, { how: 'replace' });
+    await state.startAgain();
+    await Promise.all([dropped, opening]);
+    expect(state.folder).toBeUndefined();
+    expect(state.tabs).toEqual([]);
+    expect(state.alone).toBe(true);
+    expect(fakeOpenFolder()).toBeUndefined();
+});
+
+test('HOME-3.3 HOME-3.4 a folder that answers while starting again saves the session doesn’t open', async () => {
+    const own = { folder: repo, tabs: [{ path: readme, pinned: false }], active: 0, expanded: [] };
+    installFakeCore({ files: { ...folders, [loose]: '# Loose' }, folderSessions: { [repo]: own } });
+    const state = new WindowState();
+    await state.openDocument(loose);
+    setFakeDelay('folder_session', 50);
+    const opening = state.openFolder(repo, { how: 'replace' });
+    setFakeDelay('save_session', 200);
+    await state.startAgain();
+    await opening;
+    expect(fakeFolderOpenings()).toBe(0);
+    expect(fakeSession().session?.tabs).toEqual([{ path: loose, pinned: false }]);
+    // Nor is a session arriving later saved half there.
+    setFakeDelay('save_session', 0);
+    const saves = fakeSession().saves;
+    setFakeDelay('inspect_paths', 100);
+    const restoring = state.restore({ ...own, folder: null });
+    state.alone = false;
+    await state.saveSession();
+    expect(fakeSession().saves).toBe(saves);
+    await restoring;
 });
