@@ -2,6 +2,7 @@
  * The outline of the document shown (VIEW-8): its headings, read from the page after each patch, and the one the
  * reader is under, followed as the document scrolls. The window keeps one as its tabs change, as it does the find bar.
  */
+import { landOn } from './landed.ts';
 import { readHeadings, type Heading } from './headings.ts';
 
 /** How far below the document area's top a heading can be and still count as at it, for rounding. */
@@ -80,9 +81,14 @@ export class Outline {
         this.#heldAt = this.#shown.scroller.scrollTop;
     }
 
-    /** Gives the keyboard to the document (VIEW-8.4). */
+    /** Gives the keyboard to the document (VIEW-8.4), at the heading gone to if it hasn't been scrolled since. */
     focusDocument(): void {
-        this.#shown?.scroller.focus({ preventScroll: true });
+        if (!this.#shown) return;
+        const { scroller, elements } = this.#shown;
+        const heading = this.#held(scroller) ? this.headings.findIndex(({ key }) => key === this.current) : -1;
+        const element = elements[heading];
+        if (element) landOn(element);
+        else scroller.focus({ preventScroll: true });
     }
 
     #held(scroller: HTMLElement): boolean {

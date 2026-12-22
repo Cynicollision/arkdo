@@ -5,6 +5,8 @@
     import { Find } from './document/find.svelte.ts';
     import { Outline } from './document/outline.svelte.ts';
     import { copySelection, selectAll, selectDocument } from './document/selection.ts';
+    import { announce } from './lib/announce.svelte.ts';
+    import Announcer from './lib/Announcer.svelte';
     import Bar from './lib/Bar.svelte';
     import { dropMessage, type DropMessage } from './lib/drop.ts';
     import DropOverlay from './lib/DropOverlay.svelte';
@@ -117,6 +119,13 @@
             windowState.notice = `That couldn't be copied: ${String(error)}`;
             throw error;
         });
+        announce('Copied');
+    }
+
+    /** Zooms by steps, or back to 100%, saying the zoom, which only the status bar shows (APP-9.2). */
+    function zoom(steps: number | undefined): void {
+        void windowState.zoom(steps);
+        announce(`Zoom ${windowState.settings.zoom}%`, 'zoom');
     }
 
     /**
@@ -243,13 +252,13 @@
                 showQuickOpen();
                 return;
             case 'zoom-in':
-                void windowState.zoom(1);
+                zoom(1);
                 return;
             case 'zoom-out':
-                void windowState.zoom(-1);
+                zoom(-1);
                 return;
             case 'actual-size':
-                void windowState.zoom(undefined);
+                zoom(undefined);
                 return;
             case 'select-all':
                 selectAll();
@@ -573,7 +582,7 @@
         if (steps === 0) return;
         wheeled -= steps * NOTCH;
         // Down is out, as in a browser.
-        void windowState.zoom(-steps);
+        zoom(-steps);
     }
 
     /**
@@ -878,6 +887,7 @@
 />
 
 <svelte:boundary>
+    <Announcer />
     <div class="window" class:starting-again={startingAgain}>
         {#if coreFailed !== undefined}
             <Bar kind="danger" message={`The app's core didn't answer: ${coreFailed}`} />
@@ -936,7 +946,7 @@
                         onappmenu={menuButton ? appMenu : undefined}
                     />
                 {/if}
-                <div class="document-area">
+                <main class="document-area">
                     {#if dragged}
                         <DropOverlay drop={dragged} />
                     {/if}
@@ -1008,7 +1018,7 @@
                             {/if}
                         </div>
                     {/if}
-                </div>
+                </main>
             </div>
             {#if windowState.document || (menuButton && !sidebarShown)}
                 <StatusBar
@@ -1024,7 +1034,7 @@
                             },
                             menuPlace(event),
                         ).catch(() => undefined)}
-                    onresetzoom={() => void windowState.zoom(undefined)}
+                    onresetzoom={() => zoom(undefined)}
                     onappmenu={menuButton && !sidebarShown ? appMenu : undefined}
                 />
             {/if}

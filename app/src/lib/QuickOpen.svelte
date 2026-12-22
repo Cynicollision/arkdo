@@ -116,8 +116,10 @@
         }}
         onkeydown={keydown}
     />
+    <!-- In the box, since a screen reader hears nothing from outside it while it's open. -->
+    <p class="spoken" role="status">{rows.length === 0 ? 'No documents match' : ''}</p>
     {#if rows.length === 0}
-        <p class="note" role="status">No documents match</p>
+        <p class="note" aria-hidden="true">No documents match</p>
     {:else if nothingTyped}
         <p class="note">Recent</p>
     {/if}

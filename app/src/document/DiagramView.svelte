@@ -207,7 +207,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-<div class="end" tabindex="0" onfocus={() => wrap('last')}></div>
+<div class="end" tabindex="0" aria-hidden="true" onfocus={() => wrap('last')}></div>
 <div
     class="expanded"
     role="dialog"
@@ -259,7 +259,7 @@
     </div>
 </div>
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-<div class="end" tabindex="0" onfocus={() => wrap('first')}></div>
+<div class="end" tabindex="0" aria-hidden="true" onfocus={() => wrap('first')}></div>
 
 <style>
     /* Drawn, if with no size, since what isn't can't take the focus. */

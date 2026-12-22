@@ -201,30 +201,30 @@ test('VIEW-6.3 and APP-2.5 Zoom In, Zoom Out and Actual Size zoom the document, 
     const screen = await opened();
     await chooseFakeMenuItem('zoom-in');
     await chooseFakeMenuItem('zoom-in');
-    await expect.element(screen.getByRole('button', { name: '120%' })).toBeVisible();
+    await expect.element(screen.getByRole('button', { name: 'Zoom 120%' })).toBeVisible();
     expect(articleZoom()).toBe('1.2');
     expect(fakeSettings().zoom).toBe(120);
     press('-');
-    await expect.element(screen.getByRole('button', { name: '110%' })).toBeVisible();
+    await expect.element(screen.getByRole('button', { name: 'Zoom 110%' })).toBeVisible();
     await chooseFakeMenuItem('actual-size');
-    await expect.element(screen.getByRole('button', { name: '110%' })).not.toBeInTheDocument();
+    await expect.element(screen.getByRole('button', { name: 'Zoom 110%' })).not.toBeInTheDocument();
     expect(fakeSettings().zoom).toBe(100);
 });
 
 test('VIEW-6.3 the zoom stops at 50% and 300%', async () => {
     const screen = await start({ files: { [path]: '# Notes' }, startupPaths: [path], settings: { zoom: 290 } });
-    await expect.element(screen.getByRole('button', { name: '290%' })).toBeVisible();
+    await expect.element(screen.getByRole('button', { name: 'Zoom 290%' })).toBeVisible();
     press('=');
     press('+', { ...command(), shiftKey: true });
-    await expect.element(screen.getByRole('button', { name: '300%' })).toBeVisible();
+    await expect.element(screen.getByRole('button', { name: 'Zoom 300%' })).toBeVisible();
     for (let step = 0; step < 30; step++) await chooseFakeMenuItem('zoom-out');
-    await expect.element(screen.getByRole('button', { name: '50%' })).toBeVisible();
+    await expect.element(screen.getByRole('button', { name: 'Zoom 50%' })).toBeVisible();
 });
 
 test('APP-2.5 clicking the zoom resets it to 100%', async () => {
     const screen = await start({ files: { [path]: '# Notes' }, startupPaths: [path], settings: { zoom: 150 } });
-    await screen.getByRole('button', { name: '150%' }).click();
-    await expect.element(screen.getByRole('button', { name: '150%' })).not.toBeInTheDocument();
+    await screen.getByRole('button', { name: 'Zoom 150%' }).click();
+    await expect.element(screen.getByRole('button', { name: 'Zoom 150%' })).not.toBeInTheDocument();
     expect(fakeSettings().zoom).toBe(100);
 });
 
@@ -233,7 +233,7 @@ test('APP-3.3 Ctrl + mouse wheel zooms the document', async () => {
     const wheel = new WheelEvent('wheel', { deltaY: -100, bubbles: true, cancelable: true, ...command() });
     document.querySelector('article')?.dispatchEvent(wheel);
     expect(wheel.defaultPrevented).toBe(true);
-    await expect.element(screen.getByRole('button', { name: '110%' })).toBeVisible();
+    await expect.element(screen.getByRole('button', { name: 'Zoom 110%' })).toBeVisible();
 });
 
 test('APP-3.3 pinching the Mac’s trackpad zooms the document, a step at most for each event', async () => {
@@ -246,9 +246,9 @@ test('APP-3.3 pinching the Mac’s trackpad zooms the document, a step at most f
     };
     expect(pinch(-6).defaultPrevented).toBe(true);
     pinch(-6);
-    await expect.element(screen.getByRole('button', { name: '110%' })).toBeVisible();
+    await expect.element(screen.getByRole('button', { name: 'Zoom 110%' })).toBeVisible();
     pinch(-500);
-    await expect.element(screen.getByRole('button', { name: '120%' })).toBeVisible();
+    await expect.element(screen.getByRole('button', { name: 'Zoom 120%' })).toBeVisible();
 });
 
 test('APP-3.3 on Windows, pinching the touchpad zooms as on the Mac, and Ctrl + scrolling takes a notch a step', async () => {
@@ -261,19 +261,19 @@ test('APP-3.3 on Windows, pinching the touchpad zooms as on the Mac, and Ctrl + 
     };
     expect(turn(-6).defaultPrevented).toBe(true);
     turn(-6);
-    await expect.element(screen.getByRole('button', { name: '110%' })).toBeVisible();
+    await expect.element(screen.getByRole('button', { name: 'Zoom 110%' })).toBeVisible();
     // With the key itself down, it's the wheel, so these two are far from a step.
     press('Control', { ctrlKey: true });
     turn(-6);
     turn(-6);
     document.body.dispatchEvent(new KeyboardEvent('keyup', { key: 'Control', bubbles: true }));
     turn(-10);
-    await expect.element(screen.getByRole('button', { name: '120%' })).toBeVisible();
+    await expect.element(screen.getByRole('button', { name: 'Zoom 120%' })).toBeVisible();
 });
 
 test('VIEW-6.3 the zoom is the one stored, so it’s the same after a restart', async () => {
     const screen = await start({ files: { [path]: '# Notes' }, startupPaths: [path], settings: { zoom: 130 } });
-    await expect.element(screen.getByRole('button', { name: '130%' })).toBeVisible();
+    await expect.element(screen.getByRole('button', { name: 'Zoom 130%' })).toBeVisible();
     await expect.poll(articleZoom).toBe('1.3');
 });
 

@@ -242,7 +242,8 @@ test('APP-3.2 Tab goes from the document back through the tabs and the tree to t
     const seen = new Set<string>();
     for (let step = 0; step < 14; step++) {
         await keys('{Shift>}{Tab}{/Shift}');
-        seen.add(focused().getAttribute('aria-label') ?? focused().getAttribute('role') ?? '');
+        seen.add(focused().getAttribute('aria-label') ?? '');
+        seen.add(focused().getAttribute('role') ?? '');
     }
     for (const stop of ['All tabs', 'tab', 'Resize the sidebar', 'treeitem', 'More', 'Expand All', 'Search Folder'])
         expect([...seen]).toContain(stop);

@@ -2,7 +2,7 @@
 //! page of its own over what its capability (`capabilities/preferences.json`, `capabilities/about.json`) lets it call,
 //! and nothing else.
 
-use crate::links;
+use crate::{links, text_size};
 use tauri::webview::NewWindowResponse;
 use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
@@ -66,9 +66,10 @@ pub fn open<R: Runtime>(
     }
     let dev_server = app.config().build.dev_url.clone().filter(|_| tauri::is_dev());
     let page = WebviewUrl::App(small.page.trim_start_matches('/').into());
+    let size = text_size::sized(app, small.size);
     let built = WebviewWindowBuilder::new(app, small.label, page)
         .title(small.title)
-        .inner_size(small.size.0, small.size.1)
+        .inner_size(size.0, size.1)
         .center()
         .resizable(false)
         .maximizable(false)

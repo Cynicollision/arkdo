@@ -74,6 +74,8 @@ export class OpenDocument {
     readError = $state<string>();
     /** It's being read, so what's shown may be about to change. */
     reading = $state(false);
+    /** Counts the reads that found the text changed from what was shown, which a screen reader is told of (APP-9.2). */
+    changes = $state(0);
     /** The reader asked to render a file over the limit, which holds for as long as it's open. */
     renderAnyway = $state(false);
     /** The reader chose **Load Images**, which holds for as long as it's open, reloads included (VIEW-4.3). */
@@ -154,12 +156,14 @@ export class OpenDocument {
         try {
             const { text, size, notUtf8 } = await readDocument(this.path, reload);
             if (version !== this.#version) return;
+            const changed = this.#text !== undefined && this.#text !== text;
             this.#text = text;
             this.#size = size;
             this.notUtf8 = notUtf8;
             this.deleted = false;
             this.readError = undefined;
             await this.#show(version, text, size);
+            if (changed && version === this.#version) this.changes++;
         } catch (error) {
             if (version !== this.#version) return;
             if (isReadError(error) && error.kind === 'notFound') this.markDeleted();

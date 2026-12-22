@@ -86,8 +86,8 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 | ID | Requirement | Status |
 |---|---|---|
 | APP-9.1 | Text shall meet WCAG AA contrast in both light and dark, in the interface and in documents, code highlighting included. | Implemented |
-| APP-9.2 | Every control shall have a visible focus ring and a name a screen reader can read. The tree and the tabs shall expose their roles (tree, tab list). | Planned |
-| APP-9.3 | The app shall respect the system's reduced-motion setting and Windows' text size setting. | Planned |
+| APP-9.2 | Every control shall have a visible focus ring and a name a screen reader can read. The tree and the tabs shall expose their roles (tree, tab list), and a tab shall say its marks in words. What changes by itself shall be said: a document reloaded with something changed, at most every 10 seconds, a bar over the document, **Copied**, the zoom, and what a search or a stopped or long scan came to, but not its counts on the way. | Implemented |
+| APP-9.3 | The app shall respect the system's reduced-motion setting, in the interface and in diagrams, whose edges can be drawn as moving, and Windows' text size setting, with the whole interface usable at 150%. An animated image in a document plays as the system's webview plays it. | Implemented |
 
 ## Known gaps
 

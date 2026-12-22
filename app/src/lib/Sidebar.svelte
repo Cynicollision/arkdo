@@ -7,6 +7,8 @@
     search panel, which takes its place (SRCH-2.1).
 -->
 <script lang="ts">
+    import { untrack } from 'svelte';
+    import { announce } from './announce.svelte.ts';
     import Icon from './Icon.svelte';
     import MenuButton from './MenuButton.svelte';
     import type { Folder } from './folder.svelte.ts';
@@ -55,6 +57,34 @@
     /** The active document's row, if the tree has it (TREE-3.2). */
     const activeKey = $derived(active === undefined ? undefined : folder.keyOf(active));
 
+    const count = (documents: number) => documents.toLocaleString('en-US');
+    /** What the foot says of a walk that stopped short (FILE-5). */
+    const stopped = $derived(
+        folder.scan.state === 'limit'
+            ? 'Stopped after 20,000 folders. The tree is incomplete.'
+            : `Scan stopped at ${count(folder.scan.documents)} files. The tree is incomplete.`,
+    );
+
+    /** A walk that takes longer than this says when it's done, in milliseconds. */
+    const LONG_SCAN = 1000;
+    let scanningSince: number | undefined;
+    // A screen reader hears how the walk ended, not each count on the way.
+    $effect(() => {
+        const state = folder.gone ? undefined : folder.scan.state;
+        untrack(() => {
+            if (state === 'scanning') {
+                scanningSince ??= performance.now();
+                return;
+            }
+            const took = scanningSince === undefined ? 0 : performance.now() - scanningSince;
+            scanningSince = undefined;
+            if (state === 'complete' && took > LONG_SCAN)
+                announce(`Scan finished, ${count(folder.scan.documents)} files`, 'scan');
+            else if (state === 'limit' || state === 'stopped') announce(stopped, 'scan');
+            else if (state === undefined) announce('This folder no longer exists', 'scan');
+        });
+    });
+
     let tree = $state<HTMLElement>();
     /**
      * The document last brought into view, in its folder, so the tree isn't expanded again every time the folder
@@ -82,8 +112,6 @@
 
     /** Whether a folder shown in the tree is expanded, so the header's button collapses them all, or else expands them all. */
     const anyExpanded = $derived(folder.rows.some((row) => row.kind === 'folder' && row.expanded));
-
-    const count = (documents: number) => documents.toLocaleString('en-US');
 
     /**
      * The row Tab stops at, and the arrow keys move from (TREE-2.4): the one last moved to while it's still shown,
@@ -273,16 +301,14 @@
         </div>
     {/if}
     {#if !folder.gone && folder.scan.state !== 'complete'}
-        <footer class="foot" role="status">
+        <footer class="foot">
             {#if folder.scan.state === 'scanning'}
                 <span class="spinner" aria-hidden="true"></span>
                 <span class="what">Scanning… {count(folder.scan.documents)} files</span>
                 <button tabindex="0" type="button" class="button" onclick={onstop}>Stop</button>
             {:else}
                 <span class="what">
-                    {folder.scan.state === 'limit'
-                        ? 'Stopped after 20,000 folders. The tree is incomplete.'
-                        : `Scan stopped at ${count(folder.scan.documents)} files. The tree is incomplete.`}
+                    {stopped}
                 </span>
                 <button tabindex="0" type="button" class="button" onclick={onrescan}>Rescan</button>
             {/if}

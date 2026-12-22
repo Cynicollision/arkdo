@@ -6,6 +6,7 @@
 <script lang="ts">
     import { untrack } from 'svelte';
     import type { Folder } from './folder.svelte.ts';
+    import { announce } from './announce.svelte.ts';
     import Icon from './Icon.svelte';
     import MenuButton from './MenuButton.svelte';
     import type { Search, SearchScope } from './search.svelte.ts';
@@ -51,6 +52,12 @@
         { scope: 'open', label: 'Open documents' },
     ];
 
+    /** What the panel's foot says of a search that stopped short. */
+    const foot = $derived(
+        search.ended === 'limit'
+            ? 'Stopped at 10,000 results. There may be more.'
+            : 'Search stopped. There may be more results.',
+    );
     const number = (count: number) => count.toLocaleString('en-US');
     const some = (count: number, what: string) => `${number(count)} ${what}${count === 1 ? '' : 's'}`;
     const none = $derived(search.done && search.count === 0 && search.query.trim() !== '');
@@ -61,6 +68,21 @@
               ? 'No results'
               : '',
     );
+
+    /** What the search came to, once it's over, and what it was for: the same for another text is said again. */
+    const outcome = $derived.by(() => {
+        if (search.waiting || search.progress || search.query.trim() === '') return undefined;
+        const short = search.ended === 'limit' || search.ended === 'stopped' ? ` ${foot}` : '';
+        const text = total + (total !== '' && short !== '' ? '.' : '') + short;
+        return text === '' ? undefined : { text, of: `${search.query} ${search.matchCase} ${search.wholeWord}` };
+    });
+    let told = '';
+    $effect(() => {
+        if (!outcome || told === `${outcome.of} ${outcome.text}`) return;
+        told = `${outcome.of} ${outcome.text}`;
+        const { text } = outcome;
+        untrack(() => announce(text.trim(), 'search'));
+    });
 
     /** Each document with results: its name, and the folder it's in, from the open folder down or in full. */
     const groups = $derived(
@@ -226,7 +248,7 @@
                 {/each}
             </div>
         {/if}
-        <p class="total" role="status">{total}</p>
+        <p class="total">{total}</p>
     </div>
     <div class="results" role="tree" aria-label="Results" tabindex="-1" bind:this={list} onkeydown={keydown}>
         {#each groups as group (group.path)}
@@ -239,6 +261,9 @@
                     aria-expanded={group.expanded}
                     aria-selected="false"
                     tabindex={tabStop && same(tabStop, { path: group.path }) ? 0 : -1}
+                    aria-label={[group.name, group.above, some(group.matches.length, 'result')]
+                        .filter((part) => part !== '')
+                        .join(', ')}
                     title={group.path}
                     onclick={() => {
                         focusRow({ path: group.path });
@@ -275,7 +300,7 @@
         {/each}
     </div>
     {#if search.progress && slow}
-        <footer class="foot" role="status">
+        <footer class="foot">
             <span class="spinner" aria-hidden="true"></span>
             <span class="what">
                 Searching… {number(search.progress.searched)} of {number(search.progress.total)} files
@@ -283,11 +308,9 @@
             <button tabindex="0" type="button" class="button" onclick={() => search.stop()}>Stop</button>
         </footer>
     {:else if !search.progress && (search.ended === 'stopped' || search.ended === 'limit')}
-        <footer class="foot" role="status">
+        <footer class="foot">
             <span class="what">
-                {search.ended === 'limit'
-                    ? 'Stopped at 10,000 results. There may be more.'
-                    : 'Search stopped. There may be more results.'}
+                {foot}
             </span>
             {#if search.ended === 'stopped'}
                 <button tabindex="0" type="button" class="button" onclick={() => search.again()}>Search Again</button>

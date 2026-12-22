@@ -21,6 +21,16 @@ body {
     height: 100%;
 }
 
+/* Only for a screen reader. */
+.spoken {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+
 /* What's clicked shows the hand: the interface's buttons, the tree's rows and the tabs among them. */
 button:not(:disabled),
 [role='tab'] {
