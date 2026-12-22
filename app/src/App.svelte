@@ -70,7 +70,7 @@
     import TabRows from './lib/TabRows.svelte';
     import { labelText, tabLabels } from './lib/tabs.ts';
     import type { TreeRow } from './lib/tree.ts';
-    import { WindowState, type Tab } from './lib/window-state.svelte.ts';
+    import { inTime, WindowState, type Tab } from './lib/window-state.svelte.ts';
 
     const windowState = new WindowState(new Settings());
     /** Find in the document, which the window keeps as its tabs change (SRCH-1.7). */
@@ -93,8 +93,7 @@
         picking = true;
         try {
             const paths = await pickDocuments();
-            await comingBack.catch(() => undefined);
-            await windowState.open(paths);
+            onceStarted(() => windowState.open(paths));
         } finally {
             picking = false;
         }
@@ -106,8 +105,7 @@
         picking = true;
         try {
             const path = await pickFolder();
-            await comingBack.catch(() => undefined);
-            if (path !== null) await windowState.openFolder(path, { how: 'replace' });
+            if (path !== null) onceStarted(() => windowState.openFolder(path, { how: 'replace' }));
         } finally {
             picking = false;
         }
@@ -617,6 +615,16 @@
 
     /** The window has started: the last session is back, or isn't coming back, so Home can show (HOME-1.1). */
     let started = $state(false);
+    /**
+     * What the window was started with hasn't answered yet, as on a slow share, so Home doesn't show in its place, unless
+     * the window has shown something else.
+     */
+    let answerDue = $state(false);
+    $effect(() => {
+        if (windowState.folder || windowState.active) answerDue = false;
+    });
+    /** The window has what it was started with, so it can be saved: before, it would count as emptied (HOME-3.2). */
+    let restored = false;
     /** What Home shows: the last session and the recents (HOME-1). */
     let home = $state<{ last: Session | null; recents: Recents }>();
     /** The recent a menu was opened on, on Home (HOME-1.3). */
@@ -625,7 +633,7 @@
     let homeLoads = 0;
 
     /** Home shows when no folder and no tab is open (HOME-1.1), once the window has started. */
-    const homeShown = $derived(started && !windowState.folder && !windowState.active);
+    const homeShown = $derived(started && !answerDue && !windowState.folder && !windowState.active);
 
     /**
      * Reads what Home shows, again whenever the recents change. The session is saved first, so the last session is
@@ -663,6 +671,7 @@
         const { paths, reload } = await startup();
         try {
             await openAfresh(paths, reload);
+            restored = true;
         } finally {
             try {
                 await openHeld();
@@ -695,16 +704,36 @@
             // A window left as it started saves nothing, so starting empty never counts as emptying it (HOME-3.2).
             windowState.markSessionSaved();
         }
-        await windowState.open(paths, 'replace');
+        await openGiven(windowState.open(paths, 'replace'));
         // Kept for Reload Window at once, since the last session isn't what it would bring back.
         if (windowState.alone) await windowState.saveSession();
     }
 
+    /** The newest of what's being opened as the window starts. */
+    let given: Promise<void> | undefined;
+
+    /** Waits for what's opened as the window starts, but not for a share that's slow to answer (HOME-3.5). */
+    async function openGiven(opened: Promise<void>): Promise<void> {
+        given = opened;
+        answerDue = !windowState.folder && !windowState.active;
+        const answered = () => {
+            if (given === opened) answerDue = false;
+        };
+        opened.then(answered, answered);
+        await inTime(opened);
+    }
+
     /**
-     * What a second Arkdo, Finder or **Open Recent** sent before the window started, or while it starts again, in the
-     * order it came, or nothing once it has (FILE-1.2).
+     * What's to open once the window has started, or has started again, in the order it came: what a second Arkdo,
+     * Finder or **Open Recent** sent, and what was dropped or chosen in a dialog. Nothing once it has (FILE-1.2).
      */
-    let held: OpenPaths[] | undefined = [];
+    let held: (() => Promise<void>)[] | undefined = [];
+
+    /** Opens something now, or once the window has started, so the session coming back never takes its place. */
+    function onceStarted(open: () => Promise<void>): void {
+        if (held) held.push(() => openGiven(open()));
+        else void open();
+    }
 
     /**
      * What the window had is hidden while it starts again, so it doesn't flash before what's opened shows, but not for
@@ -712,12 +741,10 @@
      */
     let startingAgain = $state(false);
     const HIDE_FOR = 500;
-    /** The window starting again, which what's chosen in a dialog meanwhile waits for, so it isn't closed with the rest. */
-    let comingBack: Promise<void> = Promise.resolve();
 
     /** Opens what's sent from outside the window, or brings it back from being closed (FILE-1.2, APP-8.4). */
     function openSent(sent: OpenPaths): void {
-        if (held) held.push(sent);
+        if (held && sent.closed) held.push(() => comeBack(sent.paths));
         else if (sent.closed && (sent.paths.length > 0 || windowState.alone)) {
             held = [];
             startingAgain = true;
@@ -725,14 +752,14 @@
             started = false;
             const show = () => (startingAgain = false);
             const shown = setTimeout(show, HIDE_FOR);
-            comingBack = comeBack(sent.paths)
+            void comeBack(sent.paths)
                 .finally(openHeld)
                 .finally(() => {
                     clearTimeout(shown);
                     show();
                     started = true;
                 });
-        } else void windowState.open(sent.paths, 'replace');
+        } else onceStarted(() => windowState.open(sent.paths, 'replace'));
     }
 
     /**
@@ -743,20 +770,22 @@
         if (windowState.alone || (await windowState.opensAlone(paths))) {
             await windowState.startAgain();
             await openAfresh(paths);
-        } else await windowState.open(paths, 'replace');
+        } else await openGiven(windowState.open(paths, 'replace'));
     }
 
     /** Opens what was sent while the window started, including what's sent while it does. */
     async function openHeld(): Promise<void> {
         try {
-            for (let next = held?.shift(); next; next = held?.shift()) {
-                if (next.closed) await comeBack(next.paths);
-                else await windowState.open(next.paths, 'replace');
-            }
+            for (let open = held?.shift(); open; open = held?.shift()) await open();
         } finally {
             // Whatever happened, what's sent from now on opens as it comes.
             held = undefined;
         }
+    }
+
+    /** Saves the session as the window closes, unless it hasn't started yet, when the last session stays as it was. */
+    async function saveNow(): Promise<void> {
+        if (restored) await windowState.saveSession();
     }
 
     /** An unexpected error outside the interface's own drawing, until it's dismissed (APP-4.4). */
@@ -793,13 +822,13 @@
                 drop: (paths) => {
                     dragEnd();
                     // Only a drop asks before replacing the open folder, since it may not mean to (FILE-3.3).
-                    void windowState.open(paths);
+                    onceStarted(() => windowState.open(paths));
                 },
                 leave: dragEnd,
             }),
             onFolderScan((scan) => windowState.scanned(scan)),
             onFolderChanged((change) => windowState.folderChanged(change)),
-            // Open Recent's items and a second Arkdo's paths, held until the window has started.
+            // Open Recent's items and a second Arkdo's paths.
             onOpenPaths(openSent),
             onSearch((found) => search.take(found)),
             onSettingsChanged((change) => void windowState.settingsChanged(change)),
@@ -809,15 +838,14 @@
             // The window closing, or Exit: the session is saved first, so nothing changed just before is lost.
             onClosing(() => {
                 clearInterval(saving);
-                void windowState
-                    .saveSession()
+                void saveNow()
                     .finally(() => finishClosing())
                     .catch(() => undefined);
             }),
             // Closed on the Mac, the window is only hidden (APP-8.4), so it goes on as it was.
             onWindowClosed(() => {
                 quickOpen = false;
-                void windowState.saveSession();
+                void saveNow();
             }),
             // Swiping the Mac's trackpad is Back and Forward (APP-3.3), unless it scrolled something sideways, or an
             // expanded diagram covers the window.

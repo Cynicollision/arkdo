@@ -189,6 +189,38 @@ impl Store {
         self.place = Some(place);
         Ok(())
     }
+
+    /// Where to put the new window, which opened at `opened`: where it was last, on a screen that's there. Opened for
+    /// the first time, it stays, and that's noted, so one maximized before it's ever moved has a place to go back to.
+    fn opening(&mut self, opened: Option<Place>, screens: &[Screen]) -> Option<Place> {
+        if self.place.is_none() {
+            self.place = opened;
+            return None;
+        }
+        self.place.map(|place| place.fitted(screens))
+    }
+
+    /// Notes a change of the window's place. Says whether it's the first since the last was saved, whose saving waits
+    /// for the rest.
+    fn note_change(&mut self) -> bool {
+        self.changes += 1;
+        self.changes == 1
+    }
+
+    /// Whether nothing has changed since `seen` changes, so the place can be saved, and changes are counted anew.
+    fn settled(&mut self, seen: &mut u64) -> bool {
+        if self.changes == *seen {
+            self.changes = 0;
+            return true;
+        }
+        *seen = self.changes;
+        false
+    }
+
+    /// Keeps where the window is now.
+    fn save(&mut self, now: Place, screens: &[Screen]) -> std::io::Result<()> {
+        self.keep(now.after(self.place, screens))
+    }
 }
 
 /// Reads the window's place from `path` and keeps it for the app.
@@ -201,15 +233,11 @@ pub fn restore<R: Runtime>(window: &WebviewWindow<R>) {
     let Some(state) = window.try_state::<WindowPlace>() else {
         return;
     };
-    let place = lock(&state).place;
-    match place {
-        Some(place) => put_back(window, place.fitted(&screens(window))),
-        // Opened for the first time, it's noted where, so one maximized before it's ever moved has a place to go
-        // back to.
-        None => {
-            let opened = current(window);
-            lock(&state).place = opened;
-        }
+    // Asked before the lock is taken, as in [`save`].
+    let (opened, screens) = (current(window), screens(window));
+    let place = lock(&state).opening(opened, &screens);
+    if let Some(place) = place {
+        put_back(window, place);
     }
 }
 
@@ -238,13 +266,7 @@ pub fn changed<R: Runtime>(app: &AppHandle<R>) {
     let Some(state) = app.try_state::<WindowPlace>() else {
         return;
     };
-    // The first of several close together waits for the rest.
-    let waiting = {
-        let mut store = lock(&state);
-        store.changes += 1;
-        store.changes > 1
-    };
-    if waiting {
+    if !lock(&state).note_change() {
         return;
     }
     let app = app.clone();
@@ -253,12 +275,9 @@ pub fn changed<R: Runtime>(app: &AppHandle<R>) {
         let mut seen = 0;
         loop {
             std::thread::sleep(SETTLED);
-            let mut store = lock(&state);
-            if store.changes == seen {
-                store.changes = 0;
+            if lock(&state).settled(&mut seen) {
                 break;
             }
-            seen = store.changes;
         }
         // On the main thread, as closing saves it, so this never writes an older place over that one's.
         let handle = app.clone();
@@ -280,9 +299,7 @@ pub fn save<R: Runtime>(app: &AppHandle<R>) {
         return;
     };
     let screens = screens(&window);
-    let mut store = lock(&state);
-    let place = place.after(store.place, &screens);
-    let _ = store.keep(place);
+    let _ = lock(&state).save(place, &screens);
 }
 
 fn lock(state: &WindowPlace) -> std::sync::MutexGuard<'_, Store> {
@@ -458,6 +475,81 @@ mod tests {
             place(5000.0, 0.0, 1000.0, 600.0).fitted(&[scaled]),
             place(420.0, 0.0, 1000.0, 600.0)
         );
+    }
+
+    #[test]
+    fn app_1_4_app_1_6_screens_of_different_scales_side_by_side() {
+        // Windows' pixels: a laptop at 150% (1280 by 800 logical ones), and a screen at 100% to its right.
+        let laptop = screen_at(0.0, 0.0, 1920.0, 1200.0, 1.5);
+        let external = screen_at(1920.0, 0.0, 2560.0, 1440.0, 1.0);
+        let screens = [laptop, external];
+        // As big as each screen allows, at its own scale.
+        for kept in [place(0.0, 0.0, 1280.0, 800.0), place(1920.0, 0.0, 2560.0, 1440.0)] {
+            assert_eq!(kept.fitted(&screens), kept);
+        }
+        // Over the edge between them, it's on the one with most of it.
+        assert_eq!(place(1500.0, 0.0, 1000.0, 700.0).screen(&screens), Some(&external));
+        assert_eq!(place(900.0, 0.0, 1000.0, 700.0).screen(&screens), Some(&laptop));
+        // With the external one gone, it's sized for the laptop's scale.
+        assert_eq!(
+            place(2000.0, 100.0, 2000.0, 700.0).fitted(&[laptop]),
+            place(0.0, 100.0, 1280.0, 700.0)
+        );
+        // Maximized on the laptop since, it goes back to a place there.
+        let filling = Place {
+            maximized: true,
+            ..place(0.0, 0.0, 1280.0, 800.0)
+        };
+        assert_eq!(
+            filling.after(Some(place(2000.0, 100.0, 1000.0, 700.0)), &screens),
+            Place {
+                maximized: true,
+                ..place(420.0, 100.0, 1000.0, 700.0)
+            }
+        );
+    }
+
+    #[test]
+    fn app_1_4_a_new_window_goes_where_it_was_and_a_first_one_stays_and_is_noted() {
+        let dir = tempfile::tempdir().expect("dir");
+        let mut store = Store::load(dir.path().join("window.json"));
+        let opened = place(200.0, 100.0, 1100.0, 800.0);
+        assert_eq!(store.opening(Some(opened), &[LAPTOP]), None);
+        // Maximized before it's ever moved, it has that place to go back to.
+        let filling = Place {
+            maximized: true,
+            ..place(0.0, 30.0, 1500.0, 900.0)
+        };
+        store.save(filling, &[LAPTOP]).expect("written");
+        let kept = Place {
+            maximized: true,
+            ..opened
+        };
+        let mut again = Store::load(dir.path().join("window.json"));
+        let elsewhere = place(0.0, 30.0, 800.0, 600.0);
+        assert_eq!(again.opening(Some(elsewhere), &[LAPTOP]), Some(kept));
+        // On a screen that's gone since, it opens on the one left.
+        again
+            .save(place(1600.0, 40.0, 1100.0, 800.0), &[LAPTOP, EXTERNAL])
+            .expect("written");
+        assert_eq!(
+            again.opening(Some(elsewhere), &[LAPTOP]),
+            Some(place(400.0, 40.0, 1100.0, 800.0))
+        );
+    }
+
+    #[test]
+    fn app_1_4_changes_close_together_are_saved_once_when_the_last_has_settled() {
+        let dir = tempfile::tempdir().expect("dir");
+        let mut store = Store::load(dir.path().join("window.json"));
+        assert!(store.note_change(), "the first waits for the rest");
+        assert!(!store.note_change());
+        let mut seen = 0;
+        assert!(!store.settled(&mut seen));
+        assert!(!store.note_change(), "still moving");
+        assert!(!store.settled(&mut seen));
+        assert!(store.settled(&mut seen));
+        assert!(store.note_change(), "the next change waits anew");
     }
 
     #[test]
