@@ -6,15 +6,17 @@
 //! runs from one into the next, nor from one cell of a table into the next. Links' addresses, images' alt text and
 //! diagrams' source aren't in the text the reader sees, so they're passages marked as not shown.
 
-use crate::document;
+use crate::{document, front_matter};
 use pulldown_cmark::{BlockQuoteKind, CodeBlockKind, Event, LinkType, Options as MarkdownOptions, Parser, Tag, TagEnd};
 use regex::{Regex, RegexBuilder};
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::mpsc;
+use std::sync::{LazyLock, mpsc};
 use std::time::{Duration, Instant};
 
 /// How many matches a search finds before it stops by itself, since nobody reads further and the window has to show
@@ -107,7 +109,14 @@ pub fn search(
                         stopped.store(true, Ordering::Relaxed);
                         return;
                     }
-                    let mut found = search_document(Path::new(path), matcher, changed);
+                    let room = limit.saturating_sub(matches.load(Ordering::Relaxed));
+                    // One more than there's room for tells that there are more.
+                    let mut found = search_document(Path::new(path), matcher, changed, stop, room.saturating_add(1));
+                    // Stopped inside a document, it keeps what it found there, though there may be more.
+                    let cut = stop.load(Ordering::Relaxed);
+                    if cut {
+                        stopped.store(true, Ordering::Relaxed);
+                    }
                     let before = matches.fetch_add(found.len(), Ordering::Relaxed);
                     if before + found.len() > limit {
                         limited.store(true, Ordering::Relaxed);
@@ -117,7 +126,7 @@ pub fn search(
                         path: path.clone(),
                         matches: found,
                     });
-                    if sender.send(found).is_err() {
+                    if sender.send(found).is_err() || cut {
                         return;
                     }
                 }
@@ -149,16 +158,21 @@ pub fn search(
     }
 }
 
-fn search_document(path: &Path, matcher: &Matcher, changed: bool) -> Vec<Match> {
+fn search_document(path: &Path, matcher: &Matcher, changed: bool, stop: &AtomicBool, most: usize) -> Vec<Match> {
     let read = if changed {
         document::read_document(path, true)
     } else {
         document::read_now(path)
     };
-    // A document the parser fails on is passed over, rather than ending the whole search.
-    read.ok()
-        .and_then(|document| catch_unwind(AssertUnwindSafe(|| matches_in(&document.text, matcher))).ok())
-        .unwrap_or_default()
+    read.map_or_else(
+        |_| Vec::new(),
+        |document| none_if_it_fails(|| matches_in(&document.text, matcher, stop, most)),
+    )
+}
+
+/// A document the parser fails on is passed over, rather than ending the whole search.
+fn none_if_it_fails(find: impl FnOnce() -> Vec<Match>) -> Vec<Match> {
+    catch_unwind(AssertUnwindSafe(find)).unwrap_or_default()
 }
 
 /// Finds what's searched for in a passage, by the rules of `pattern` in `find-text.ts`: a space matches any run of
@@ -198,50 +212,71 @@ impl Matcher {
         })
     }
 
-    /// Every match in `text`, in order.
-    fn find_all(&self, text: &str) -> Vec<Range<usize>> {
-        let mut found = Vec::new();
+    /// The matches in `text`, in order.
+    fn find_iter<'a>(&'a self, text: &'a str) -> impl Iterator<Item = Range<usize>> + 'a {
         let mut from = 0;
-        while let Some(at) = self.regex.find_at(text, from) {
-            let beside_word = (self.word_start && text[..at.start()].chars().next_back().is_some_and(is_word))
-                || (self.word_end && text[at.end()..].chars().next().is_some_and(is_word));
-            if beside_word {
+        std::iter::from_fn(move || {
+            while let Some(at) = self.regex.find_at(text, from) {
+                let beside_word = (self.word_start && text[..at.start()].chars().next_back().is_some_and(is_word))
+                    || (self.word_end && text[at.end()..].chars().next().is_some_and(is_word));
+                if !beside_word {
+                    from = at.end();
+                    return Some(at.range());
+                }
                 // The next could start inside this one.
                 from = at.start() + text[at.start()..].chars().next().map_or(1, char::len_utf8);
-            } else {
-                from = at.end();
-                found.push(at.range());
             }
-        }
-        found
+            None
+        })
     }
 }
 
 /// Whether a character is part of a word: a letter, an accent, a digit or `_`, as `WORD` in `find-text.ts`.
 fn is_word(character: char) -> bool {
-    static WORD: std::sync::LazyLock<Regex> =
-        std::sync::LazyLock::new(|| Regex::new(r"^[\p{L}\p{M}\p{N}_]$").expect("the pattern is valid"));
+    static WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[\p{L}\p{M}\p{N}_]$").expect("the pattern is valid"));
     character == '_'
         || character.is_ascii_alphanumeric()
         || (!character.is_ascii() && WORD.is_match(character.encode_utf8(&mut [0; 4])))
 }
 
-/// A document's matches, in the order they're in the file.
-fn matches_in(source: &str, matcher: &Matcher) -> Vec<Match> {
+/// A document's matches, in the order they're in the file: the first `most` found, or those found before `stop` is set.
+fn matches_in(source: &str, matcher: &Matcher, stop: &AtomicBool, most: usize) -> Vec<Match> {
+    let source = &*with_line_feeds(source);
     let line_starts: Vec<usize> = std::iter::once(0)
         .chain(source.match_indices('\n').map(|(at, _)| at + 1))
         .collect();
     let mut found: Vec<(usize, Match)> = Vec::new();
-    for passage in passages(source) {
-        for range in matcher.find_all(&passage.text) {
+    'passages: for passage in passages(source, stop) {
+        let end = passage.text.trim_end_matches(is_space).len();
+        for range in matcher.find_iter(&passage.text) {
+            if found.len() >= most || stop.load(Ordering::Relaxed) {
+                break 'passages;
+            }
             let offset = passage.source_offset(range.start);
             let line = line_starts.partition_point(|start| *start <= offset);
-            found.push((offset, passage.matched(range, line)));
+            found.push((offset, passage.matched(range, end, line)));
         }
     }
     // An address comes after the passage it's in, though it may be before some of that passage's matches.
     found.sort_by_key(|(offset, _)| *offset);
     found.into_iter().map(|(_, found)| found).collect()
+}
+
+/// The source with each carriage return that ends a line by itself, as old Macs wrote them, as a line feed. Each is a
+/// byte either way, so every place in the file stays where it was.
+fn with_line_feeds(source: &str) -> Cow<'_, str> {
+    let alone = |at: usize| source.as_bytes().get(at + 1) != Some(&b'\n');
+    if !source.match_indices('\r').any(|(at, _)| alone(at)) {
+        return Cow::Borrowed(source);
+    }
+    let fed = |(at, character)| {
+        if character == '\r' && alone(at) {
+            '\n'
+        } else {
+            character
+        }
+    };
+    Cow::Owned(source.char_indices().map(fed).collect())
 }
 
 /// Some of a document's text that a match can be in.
@@ -274,27 +309,28 @@ impl Passage {
         if self.pinned { offset } else { offset + (at - start) }
     }
 
-    /// The match at `range`, with the text around it.
-    fn matched(&self, range: Range<usize>, line: usize) -> Match {
+    /// The match at `range`, with the text around it, up to `end`. It reads no more of the passage than it shows,
+    /// since a line can be the whole of a large document.
+    fn matched(&self, range: Range<usize>, end: usize, line: usize) -> Match {
         let text = &self.text;
-        let (start, end) = if self.lines {
-            (
-                text[..range.start].rfind('\n').map_or(0, |at| at + 1),
-                text[range.end..].find('\n').map_or(text.len(), |at| range.end + at),
-            )
-        } else {
-            (0, range.end + text[range.end..].trim_end_matches(is_space).len())
-        };
+        let in_line = |character: &char| !self.lines || *character != '\n';
+        // One more than is shown tells whether there's more.
+        let before: usize = text[..range.start]
+            .chars()
+            .rev()
+            .take(BEFORE + 1)
+            .take_while(in_line)
+            .map(char::len_utf8)
+            .sum();
+        let after = &text[range.end..end.max(range.end)];
+        // The first piece of math that ends after the match starts.
+        let unseen = self.unseen.partition_point(|unseen| unseen.end <= range.start);
         Match {
             line,
-            before: words_before(&text[start..range.start]),
-            text: on_one_line(&text[range.clone()], LONGEST_MATCH),
-            after: on_one_line(&text[range.end..end], AFTER),
-            shown: !self.hidden
-                && !self
-                    .unseen
-                    .iter()
-                    .any(|unseen| unseen.start < range.end && range.start < unseen.end),
+            before: words_before(&text[range.start - before..range.start]),
+            text: on_one_line(text[range.clone()].chars(), LONGEST_MATCH),
+            after: on_one_line(after.chars().take_while(in_line), AFTER),
+            shown: !self.hidden && self.unseen.get(unseen).is_none_or(|unseen| unseen.start >= range.end),
         }
     }
 }
@@ -319,18 +355,18 @@ fn words_before(text: &str) -> String {
             } else {
                 word
             };
-            return format!("…{}", on_one_line(&words[from..], usize::MAX));
+            return format!("…{}", on_one_line(words[from..].chars(), usize::MAX));
         }
         kept = at;
     }
-    on_one_line(text.trim_start(), usize::MAX)
+    on_one_line(text.trim_start().chars(), usize::MAX)
 }
 
-/// The first `most` characters of `text` with each run of spaces and line breaks as one space, and a dot between cells.
-fn on_one_line(text: &str, most: usize) -> String {
+/// The first `most` characters of some text with each run of spaces and line breaks as one space, and a dot between cells.
+fn on_one_line(text: impl Iterator<Item = char>, most: usize) -> String {
     let mut line = String::new();
     let mut count = 0;
-    for character in text.chars() {
+    for character in text {
         if count >= most {
             line.push('…');
             break;
@@ -354,14 +390,13 @@ fn on_one_line(text: &str, most: usize) -> String {
     line
 }
 
-/// The document's passages, as the renderer reads its Markdown: GitHub's, with front matter and math.
-fn passages(source: &str) -> Vec<Passage> {
+/// The document's passages, as the renderer reads its Markdown: GitHub's, with front matter and math. It gives those
+/// read so far if `stop` is set.
+fn passages(source: &str, stop: &AtomicBool) -> Vec<Passage> {
     let mut reading = Reading::default();
-    let body = front_matter(source).unwrap_or(0);
+    let body = front_matter::end_of(source).unwrap_or(0);
     if body > 0 {
-        reading.passage.lines = true;
-        reading.passage.push(&source[..body], 0);
-        reading.end_passage();
+        reading.front_matter(&source[..body]);
     }
     let options = MarkdownOptions::ENABLE_TABLES
         | MarkdownOptions::ENABLE_FOOTNOTES
@@ -369,27 +404,35 @@ fn passages(source: &str) -> Vec<Passage> {
         | MarkdownOptions::ENABLE_TASKLISTS
         | MarkdownOptions::ENABLE_MATH
         | MarkdownOptions::ENABLE_GFM;
-    for (event, range) in Parser::new_ext(&source[body..], options).into_offset_iter() {
-        reading.take(event, body + range.start);
+    let mut events = Parser::new_ext(&source[body..], options).into_offset_iter().peekable();
+    while let Some((event, range)) = events.next() {
+        if stop.load(Ordering::Relaxed) {
+            break;
+        }
+        let offset = body + range.start;
+        if let Event::Start(Tag::BlockQuote(Some(_))) = event {
+            // An alert is one only at the document's top level, with something in it (VIEW-1.2). In any other quote its
+            // marker is text, at the start of its first paragraph unless there's an empty line between.
+            let next = events.peek().map(|(next, range)| (next, body + range.start));
+            let empty = matches!(next, Some((Event::End(TagEnd::BlockQuote(_)), _)));
+            if reading.inside > 0 || empty {
+                let marker = offset + source[offset..].find('[').unwrap_or(0);
+                let end = marker + source[marker..].find(']').map_or(0, |at| at + 1);
+                let goes_on = matches!(next, Some((Event::Start(Tag::Paragraph), start))
+                    if source.get(end..start).is_some_and(|between| between.matches('\n').count() == 1));
+                reading.take(Event::Start(Tag::BlockQuote(None)), offset);
+                reading.passage.push(&source[marker..end], marker);
+                if goes_on {
+                    reading.passage.push("\n", end);
+                    events.next();
+                }
+                continue;
+            }
+        }
+        reading.take(event, offset);
     }
     reading.end_passage();
-    reading.passages
-}
-
-/// Where the document goes on after its front matter, if it starts with any.
-fn front_matter(source: &str) -> Option<usize> {
-    let mut at = 0;
-    for (index, line) in source.split_inclusive('\n').enumerate() {
-        let fence = line.trim_end() == "---";
-        if index == 0 && !fence {
-            return None;
-        }
-        at += line.len();
-        if index > 0 && fence {
-            return Some(at);
-        }
-    }
-    None
+    reading.without_unused_notes()
 }
 
 /// The passages read so far, and the one being read.
@@ -405,6 +448,16 @@ struct Reading {
     images: usize,
     alt: Passage,
     html: Html,
+    /// The last block was the document's own HTML, whose text can go on in the next one.
+    after_html: bool,
+    /// How many lists, quotes and footnotes this is inside.
+    inside: usize,
+    /// The footnote being read, by its label.
+    note: Option<String>,
+    /// The footnotes, by label: which passages are each one's.
+    notes: HashMap<String, Vec<Range<usize>>>,
+    /// The footnotes whose marks are in each footnote, by its label, and in the rest of the document.
+    marks: HashMap<Option<String>, Vec<String>>,
 }
 
 /// Where reading the document's own HTML is.
@@ -412,11 +465,9 @@ struct Reading {
 enum Html {
     #[default]
     Text,
-    /// In a tag, with where it starts in the file and what's read of it so far.
-    Tag(usize, String),
+    /// In a tag, with where it starts in the file, what's read of it so far, and the quote its attribute is in.
+    Tag(usize, String, Option<char>),
     Comment(String),
-    /// In a script or a style, which the renderer removes, until the tag that ends it.
-    Removed(String),
 }
 
 impl Reading {
@@ -428,6 +479,47 @@ impl Reading {
         }
         self.passages.append(&mut self.beside);
         self.links.clear();
+    }
+
+    /// Reads the front matter: each row of its table as a passage, or its source as code (VIEW-1.6).
+    fn front_matter(&mut self, source: &str) {
+        if let Some(rows) = front_matter::rows(source) {
+            for row in rows {
+                for (index, part) in row.into_iter().enumerate() {
+                    if index > 0 {
+                        self.passage.push(if part.goes_on { "\n" } else { "\0" }, part.offset);
+                    }
+                    self.passage.push(part.text, part.offset);
+                }
+                self.end_passage();
+            }
+        } else {
+            self.passage.lines = true;
+            self.passage.push(source, 0);
+            self.end_passage();
+        }
+    }
+
+    /// The passages, but for the footnotes nothing in the text leads to, which the renderer leaves out.
+    fn without_unused_notes(mut self) -> Vec<Passage> {
+        let mut used = HashSet::new();
+        let mut from = vec![None];
+        while let Some(note) = from.pop() {
+            for label in self.marks.remove(&note).unwrap_or_default() {
+                if used.insert(label.clone()) {
+                    from.push(Some(label));
+                }
+            }
+        }
+        for (label, ranges) in self.notes {
+            if !used.contains(&label) {
+                for range in ranges {
+                    self.passages[range].fill_with(Passage::default);
+                }
+            }
+        }
+        self.passages.retain(|passage| !passage.text.is_empty());
+        self.passages
     }
 
     /// Adds text to the passage, or to the alt text of the image being read.
@@ -454,6 +546,12 @@ impl Reading {
     }
 
     fn take(&mut self, event: Event, offset: usize) {
+        let after_html = std::mem::take(&mut self.after_html);
+        match &event {
+            Event::Start(Tag::List(_) | Tag::BlockQuote(_) | Tag::FootnoteDefinition(_)) => self.inside += 1,
+            Event::End(TagEnd::List(_) | TagEnd::BlockQuote(_) | TagEnd::FootnoteDefinition) => self.inside -= 1,
+            _ => {}
+        }
         match event {
             Event::Text(text) | Event::Code(text) => self.text(&text, offset),
             Event::InlineMath(source) | Event::DisplayMath(source) => {
@@ -504,8 +602,33 @@ impl Reading {
             | Event::End(
                 TagEnd::Emphasis | TagEnd::Strong | TagEnd::Strikethrough | TagEnd::Superscript | TagEnd::Subscript,
             )
-            | Event::FootnoteReference(_)
             | Event::TaskListMarker(_) => {}
+            // Its mark isn't searched, on either side.
+            Event::FootnoteReference(label) => self
+                .marks
+                .entry(self.note.clone())
+                .or_default()
+                .push(label.to_lowercase()),
+            Event::Start(Tag::FootnoteDefinition(label)) => {
+                self.end_passage();
+                let label = label.to_lowercase();
+                let start = self.passages.len();
+                self.notes.entry(label.clone()).or_default().push(start..start);
+                self.note = Some(label);
+            }
+            Event::End(TagEnd::FootnoteDefinition) => {
+                self.end_passage();
+                if let Some(note) = self
+                    .note
+                    .take()
+                    .and_then(|label| self.notes.get_mut(&label)?.last_mut())
+                {
+                    note.end = self.passages.len();
+                }
+            }
+            // Text in the document's own HTML goes on past an empty line, until one of its blocks starts or ends.
+            Event::Start(Tag::HtmlBlock) if after_html => self.html = Html::Text,
+            Event::End(TagEnd::HtmlBlock) => self.after_html = true,
             Event::Start(Tag::CodeBlock(kind)) => {
                 self.end_passage();
                 self.passage.lines = true;
@@ -537,18 +660,23 @@ impl Reading {
         let mut text_from = 0;
         for (at, character) in html.char_indices() {
             match &mut self.html {
-                Html::Text if character == '<' => {
+                Html::Text if character == '<' && starts_tag(&html[at..]) => {
                     self.html_text(&html[text_from..at], offset + text_from);
-                    self.html = Html::Tag(offset + at, String::new());
+                    self.html = Html::Tag(offset + at, String::new(), None);
                 }
                 Html::Text => {}
-                Html::Tag(start, tag) if character == '>' => {
+                Html::Tag(start, tag, None) if character == '>' => {
                     let (start, tag) = (*start, std::mem::take(tag));
                     self.html = Html::Text;
                     self.tag(&tag, start);
                     text_from = at + 1;
                 }
-                Html::Tag(_, tag) => {
+                Html::Tag(_, tag, quote) => {
+                    if *quote == Some(character) {
+                        *quote = None;
+                    } else if quote.is_none() && matches!(character, '"' | '\'') && tag.trim_end().ends_with('=') {
+                        *quote = Some(character);
+                    }
                     tag.push(character);
                     if tag == "!--" {
                         self.html = Html::Comment(String::new());
@@ -564,16 +692,6 @@ impl Reading {
                         end.clear();
                     }
                 }
-                Html::Removed(tag) => {
-                    if character == '<' {
-                        tag.clear();
-                    } else if character == '>' && matches!(tag_name(tag).as_str(), "/script" | "/style") {
-                        self.html = Html::Text;
-                        text_from = at + 1;
-                    } else {
-                        tag.push(character);
-                    }
-                }
             }
         }
         if matches!(self.html, Html::Text) {
@@ -582,26 +700,8 @@ impl Reading {
     }
 
     fn html_text(&mut self, text: &str, offset: usize) {
-        if text.is_empty() {
-            return;
-        }
-        // Entities are few, and each is on one line, so replacing them leaves the lines as they are.
-        if text.contains('&') {
-            let text = [
-                ("&nbsp;", "\u{a0}"),
-                ("&lt;", "<"),
-                ("&gt;", ">"),
-                ("&quot;", "\""),
-                ("&#39;", "'"),
-                ("&amp;", "&"),
-            ]
-            .iter()
-            .fold(text.to_owned(), |text, (entity, character)| {
-                text.replace(entity, character)
-            });
-            self.text(&text, offset);
-        } else {
-            self.text(text, offset);
+        for (piece, at) in with_entities(text) {
+            self.text(&piece, offset + at);
         }
     }
 
@@ -609,11 +709,13 @@ impl Reading {
         match tag_name(tag).as_str() {
             "br" => self.text("\n", offset),
             "td" | "th" | "/td" | "/th" => self.text("\0", offset),
-            "script" | "style" => self.html = Html::Removed(String::new()),
             "img" | "a" | "source" | "video" => {
+                let attributes = attributes(tag);
                 for name in ["alt", "src", "href"] {
-                    if let Some(value) = attribute(tag, name) {
-                        self.beside(value, offset);
+                    // The first counts, as in a browser.
+                    if let Some((_, value)) = attributes.iter().find(|(other, _)| other.eq_ignore_ascii_case(name)) {
+                        let value: String = with_entities(value).into_iter().map(|(piece, _)| piece).collect();
+                        self.beside(&value, offset);
                     }
                 }
             }
@@ -669,24 +771,69 @@ fn tag_name(tag: &str) -> String {
     tag[..end].to_ascii_lowercase()
 }
 
-/// The value of one of a tag's attributes, in quotes.
-fn attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
-    let mut rest = tag;
-    while let Some(at) = rest.find('=') {
-        let found = rest[..at].trim_end();
-        let value = rest[at + 1..].trim_start();
-        let quote = value.chars().next().filter(|quote| matches!(quote, '"' | '\''))?;
-        let end = value[1..].find(quote)? + 1;
-        let is_it = found
-            .rsplit(char::is_whitespace)
-            .next()
-            .is_some_and(|last| last.eq_ignore_ascii_case(name));
-        if is_it {
-            return Some(&value[1..end]);
+/// A tag's attributes that have a value, in quotes or not.
+fn attributes(tag: &str) -> Vec<(&str, &str)> {
+    let between = |character: char| character.is_whitespace() || character == '/';
+    let mut found = Vec::new();
+    let mut rest = tag.trim_start_matches(|character| !between(character));
+    loop {
+        rest = rest.trim_start_matches(between);
+        if rest.is_empty() {
+            return found;
         }
-        rest = &value[end + 1..];
+        // One that starts with `=` has it in its name.
+        let first = rest.chars().next().map_or(0, char::len_utf8);
+        let end = rest[first..]
+            .find(|character| between(character) || character == '=')
+            .map_or(rest.len(), |at| first + at);
+        let name = &rest[..end];
+        rest = &rest[end..];
+        let Some(value) = rest.trim_start().strip_prefix('=') else {
+            continue;
+        };
+        let value = value.trim_start();
+        let (start, end) = match value.chars().next() {
+            Some(quote @ ('"' | '\'')) => (1, value[1..].find(quote).map_or(value.len(), |at| at + 1)),
+            _ => (0, value.find(char::is_whitespace).unwrap_or(value.len())),
+        };
+        found.push((name, &value[start..end]));
+        rest = value.get(end + start..).unwrap_or_default();
     }
-    None
+}
+
+/// Whether a `<` starts a tag or a comment, rather than being text, as it is in `a < b` and in the tags GitHub shows as
+/// text (`FILTERED` in `raw-html.ts`).
+fn starts_tag(html: &str) -> bool {
+    static FILTERED: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"^(?i:</?(?:title|textarea|style|xmp|iframe|noembed|noframes|script|plaintext))(?:[\s/>]|$)")
+            .expect("the pattern is valid")
+    });
+    let next = html.chars().nth(1);
+    next.is_some_and(|next| next.is_ascii_alphabetic() || matches!(next, '/' | '!' | '?')) && !FILTERED.is_match(html)
+}
+
+/// The text of some HTML, with its entities (`&rsquo;`, `&#8217;`) as what they stand for, in pieces, each with where
+/// it starts.
+fn with_entities(html: &str) -> Vec<(Cow<'_, str>, usize)> {
+    static ENTITY: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new("&(?:#[0-9]+|#[xX][0-9a-fA-F]+|[0-9a-zA-Z]+);").expect("the pattern is valid"));
+    let mut pieces = Vec::new();
+    let mut from = 0;
+    for entity in ENTITY.find_iter(html) {
+        // Markdown has the same ones, so its parser knows them. One it doesn't know stays as it is.
+        let character: String = Parser::new(entity.as_str())
+            .filter_map(|event| match event {
+                Event::Text(text) => Some(text.into_string()),
+                _ => None,
+            })
+            .collect();
+        pieces.push((Cow::Borrowed(&html[from..entity.start()]), from));
+        pieces.push((Cow::Owned(character), entity.start()));
+        from = entity.end();
+    }
+    pieces.push((Cow::Borrowed(&html[from..]), from));
+    pieces.retain(|(piece, _)| !piece.is_empty());
+    pieces
 }
 
 #[cfg(test)]
@@ -707,7 +854,7 @@ mod tests {
     }
 
     fn find(source: &str, text: &str) -> Vec<Match> {
-        matches_in(source, &matcher(text))
+        matches_in(source, &matcher(text), &AtomicBool::new(false), usize::MAX)
     }
 
     /// The lines of the matches, with those the reader doesn't see in the text as negative.
@@ -766,6 +913,8 @@ mod tests {
             matches_in(
                 "Cat cat concat cat_s cats. Éclair éclair a.b axb ana banana",
                 &Matcher::new(&query).expect("a matcher"),
+                &AtomicBool::new(false),
+                usize::MAX,
             )
             .len()
         };
@@ -817,9 +966,57 @@ mod tests {
     }
 
     #[test]
-    fn srch_2_3_comments_scripts_and_styles_are_not_searched() {
+    fn srch_2_3_comments_are_not_searched_and_scripts_and_styles_are_as_the_text_they_show_as() {
         let source = "<!-- secret -->\n\n<script>\nsecret\n</script>\n\n<style>\n.secret {}\n</style>\n\na <!-- secret --> b\n\nsecret";
-        assert_eq!(lines(source, "secret"), [13]);
+        assert_eq!(lines(source, "secret"), [4, 8, 13]);
+        assert_eq!(lines(source, "<script> secret"), [3]);
+    }
+
+    /// The documents `find-text.test.ts` reads too, each beside its passages as the page shows them (05-testing.md).
+    #[test]
+    fn srch_2_3_documents_read_the_same_here_and_to_the_find_bar() {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/passages");
+        let mut read = 0;
+        for entry in fs::read_dir(folder).expect("the documents") {
+            let path = entry.expect("a document").path();
+            if path.extension().is_none_or(|extension| extension != "md") {
+                continue;
+            }
+            let source = fs::read_to_string(&path).expect("a document");
+            let shown = fs::read_to_string(path.with_extension("txt")).expect("its passages");
+            let passages: Vec<String> = passages(&source, &AtomicBool::new(false))
+                .iter()
+                .filter(|passage| !passage.hidden)
+                .flat_map(|passage| passage.text.split(BOUNDARY))
+                .map(|text| text.split_whitespace().collect::<Vec<_>>().join(" "))
+                .filter(|text| !text.is_empty())
+                .collect();
+            assert_eq!(passages, shown.lines().collect::<Vec<_>>(), "{}", path.display());
+            read += 1;
+        }
+        assert!(read > 0);
+    }
+
+    #[test]
+    fn srch_2_3_addresses_and_alt_text_in_html_are_read_however_they_are_written() {
+        assert_eq!(lines("<img alt=manual src=a.png>", "manual"), [-1]);
+        assert_eq!(lines("<img title='a > b' alt = \"the manual\">", "manual"), [-1]);
+        assert_eq!(lines("<a href=\"a?b=1&amp;c=2\">x</a>", "b=1&c=2"), [-1]);
+        assert_eq!(
+            attributes("img a b=c/d e='f g'h =i j="),
+            [("b", "c/d"), ("e", "f g"), ("h", "i"), ("j", "")]
+        );
+    }
+
+    #[test]
+    fn srch_2_5_a_match_has_its_line_after_footnotes_entities_and_lone_carriage_returns() {
+        assert_eq!(
+            lines("a[^1]\n\nword[^1] word\n\n[^1]: word\n[^2]: word", "word"),
+            [3, 3, 5]
+        );
+        assert_eq!(lines("<p>\n&rsquo;&rsquo;\nword</p>", "word"), [3]);
+        assert_eq!(lines("a\rword\r\rword\r\nword", "word"), [2, 4, 5]);
+        assert_eq!(lines("---\rtitle: word\r---\rword", "word"), [2, 4]);
     }
 
     #[test]
@@ -913,6 +1110,56 @@ mod tests {
         assert_eq!(run(&[], "word", 100), (SearchEnd::Complete, Vec::new()));
     }
 
+    #[test]
+    fn srch_2_6_the_limit_holds_inside_one_document() {
+        let source = "word ".repeat(1000);
+        let found = matches_in(&source, &matcher("word"), &AtomicBool::new(false), 10);
+        assert_eq!(found.len(), 10);
+        let dir = tempfile::tempdir().expect("dir");
+        let path = dir.path().join("a.md");
+        fs::write(&path, source).expect("write");
+        let paths = [path.to_str().expect("Unicode").to_string()];
+        assert_eq!(run(&paths, "word", 999).0, SearchEnd::Limit);
+        assert_eq!(run(&paths, "word", 999).1[0].1, 999);
+        assert_eq!(run(&paths, "word", 1000).0, SearchEnd::Complete);
+    }
+
+    #[test]
+    fn srch_2_6_a_search_stops_inside_one_document() {
+        let dir = tempfile::tempdir().expect("dir");
+        let path = dir.path().join("a.md");
+        // Reading its line to both ends at each match would take minutes.
+        fs::write(&path, format!("```\n{}\n```\n", "e".repeat(4_000_000))).expect("write");
+        let paths = [path.to_str().expect("Unicode").to_string()];
+        let stop = AtomicBool::new(false);
+        let started = Instant::now();
+        let end = std::thread::scope(|scope| {
+            scope.spawn(|| {
+                std::thread::sleep(Duration::from_millis(100));
+                stop.store(true, Ordering::Relaxed);
+            });
+            search(&paths, &matcher("e"), false, &stop, usize::MAX, |_, _| {})
+        });
+        assert_eq!(end, SearchEnd::Stopped);
+        assert!(started.elapsed() < Duration::from_secs(10), "{:?}", started.elapsed());
+    }
+
+    #[test]
+    fn srch_2_6_a_document_of_very_many_footnotes_is_read_quickly() {
+        let mut source = String::new();
+        for note in 0..50_000 {
+            source += &format!("word[^{note}]\n\n[^{note}]: word\n[^unused{note}]: word\n\n");
+        }
+        let started = Instant::now();
+        assert_eq!(find(&source, "word").len(), 100_000);
+        assert!(started.elapsed() < Duration::from_secs(10), "{:?}", started.elapsed());
+    }
+
+    #[test]
+    fn srch_2_6_a_document_the_parser_fails_on_is_passed_over() {
+        assert!(none_if_it_fails(|| panic!("as the parser would")).is_empty());
+    }
+
     /// Not run with the rest, since it measures this computer: `cargo test --release -- --ignored --nocapture srch_2_6`.
     #[test]
     #[ignore = "a measurement"]
@@ -939,5 +1186,11 @@ mod tests {
                 started.elapsed()
             );
         }
+        // One document of one long line, up to the limit.
+        let path = dir.path().join("line.md");
+        fs::write(&path, format!("```\n{}\n```\n", "e".repeat(4_000_000))).expect("write");
+        let started = Instant::now();
+        let (end, _) = run(&[path.to_str().expect("Unicode").to_string()], "e", MATCH_LIMIT);
+        println!("One line of 4 MB: {end:?}, {:?}", started.elapsed());
     }
 }

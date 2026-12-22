@@ -44,6 +44,13 @@ Front-end tests mount a component in a real browser page against the fake core, 
 - Wait for what the user would see with `expect.element(...)`, which retries until it holds or times out. `toHaveTextContent` checks the whole text; `toMatchTextContent` checks part of it or a pattern.
 - After a real click or key press (`.click()` on a locator, `userEvent`), wait for its effect too, with `expect.poll(...)` for what the page doesn't show, such as what the fake core was asked. The click can return before the page has handled it.
 
+## Folder search and the find bar
+
+The core and the page each read a document's text for themselves (`search.rs`, `find-text.ts`), and have to read it alike (SRCH-2.3). Each `app/fixtures/passages/*.md` has its passages as the page shows them in a `.txt` beside it, one a line, and tests on both sides read them all.
+
+- **Adding one.** Write the `.md`, with its footnotes at the end, where the page shows them. Then `npx vitest run --project "app (chromium)" find-text -u` writes its `.txt`. Read it, then run `cargo test srch_2_3`.
+- **What's known to read differently** is left out of them, and listed under Known gaps in `docs/requirements/search.md`.
+
 ## The Rust core
 
 Tests sit in a `tests` module at the bottom of the file they test. The code under test is a plain function rather than a `#[tauri::command]`, so the tests don't need a running app (see [03-conventions.md](03-conventions.md), Rust). Tests that need files make them in a temporary folder with `tempfile`, never in the repository. The watcher's tests wait for real file system events, for up to five seconds each.

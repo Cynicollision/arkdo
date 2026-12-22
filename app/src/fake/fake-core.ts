@@ -417,7 +417,7 @@ export function fakeClosedFolders(): readonly number[] {
 }
 
 /** The searches asked for, in order: the documents each looked in, and for what. */
-export function fakeSearches(): readonly { paths: string[]; text: string; changed: boolean }[] {
+export function fakeSearches(): readonly { id: number; paths: string[]; text: string; changed: boolean }[] {
     return searches;
 }
 
@@ -613,8 +613,9 @@ function walkFolder(path: string, id: number): void {
 }
 
 /**
- * Searches documents as the core does, more simply: each line on its own, without its emphasis, its backticks and its
- * links' addresses, which are found as not shown.
+ * Searches documents as the core does, more simply: each line on its own, without its emphasis, its backticks, its
+ * footnotes' marks and its links' addresses, which are found as not shown. It first says it has found nothing yet, as
+ * a search that takes a while does.
  */
 function searchFiles(
     id: number,
@@ -634,7 +635,7 @@ function searchFiles(
     const found = paths.flatMap((path) => {
         const matches = (files.get(path)?.text ?? '').split('\n').flatMap((source, index) => {
             const addresses = [...source.matchAll(/\]\(([^)]*)\)/g)].map((link) => link[1] ?? '');
-            const text = source.replace(/\]\([^)]*\)/g, '').replace(/^#+ |[*`[]/g, '');
+            const text = source.replace(/\]\([^)]*\)/g, '').replace(/\[\^[^\]]*\]|^#+ |[*`[]/g, '');
             return [
                 ...matchesIn(text, index + 1, true),
                 ...addresses.flatMap((address) => matchesIn(address, index + 1, false)),
@@ -645,6 +646,7 @@ function searchFiles(
     if (holdSearch) searchesHeld.set(id, paths.length);
     setTimeout(() => {
         void (async () => {
+            await emit('search', { id, found: [], searched: 0, end: null } satisfies SearchFound);
             await emit('search', { id, found, searched: paths.length, end: null } satisfies SearchFound);
             if (!holdSearch) {
                 await emit('search', { id, found: [], searched: paths.length, end: 'complete' } satisfies SearchFound);

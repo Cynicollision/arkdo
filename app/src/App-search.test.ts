@@ -204,6 +204,37 @@ test('SRCH-2.5 a result in a file shown as plain text goes to its line', async (
     await expect.poll(findCount).toBe('2 of 2');
 });
 
+test('SRCH-2.5 a result beside a footnote’s mark, in one, or in front matter is gone to', async () => {
+    const text = `---\ntitle: One ark\ntags: [ark]\n---\n\nAn ark[^1] and arks\n\n${filler}\n\n[^1]: The note's ark`;
+    await started({ files: { [readme]: text } });
+    await search('ark');
+    await expect.poll(total).toBe('5 results in 1 document');
+    result('tags').click();
+    await expect.poll(findCount).toBe('2 of 5');
+    [...panel()!.querySelectorAll<HTMLElement>('.result')][3]!.click();
+    await expect.poll(findCount).toBe('4 of 5');
+    await userEvent.fill(box()!, 'ark and');
+    await expect.poll(total).toBe('1 result in 1 document');
+    result('An ark').click();
+    await expect.poll(findCount).toBe('1 of 1');
+    await userEvent.fill(box()!, 'note');
+    await expect.poll(() => panel()?.querySelector('mark')?.textContent).toBe('note');
+    result('note').click();
+    await expect.poll(findCount).toBe('1 of 1');
+});
+
+test('SRCH-2.7 the result last opened keeps its mark when one is added above it', async () => {
+    await started();
+    await search('ark');
+    await expect.poll(total).toBe('9 results in 4 documents');
+    result('third').click();
+    await expect.poll(() => result('third').getAttribute('aria-selected')).toBe('true');
+    await setFakeFile(guide, `A new ark\n\n${files[guide]}`);
+    await expect.poll(total).toBe('10 results in 4 documents');
+    const marked = [...panel()!.querySelectorAll('[aria-selected="true"]')];
+    expect(marked.map((row) => row.textContent.trim())).toEqual(['and a third ark']);
+});
+
 test('SRCH-2.6 a search can be stopped, keeping what it found, and started again', async () => {
     const screen = await started({ holdSearch: true });
     await search('ark');

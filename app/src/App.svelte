@@ -345,7 +345,7 @@
     function openResult(path: string, index: number): void {
         const target = search.target(path, index);
         if (!target) return;
-        search.opened = { path, index };
+        search.mark(path, index);
         find.goTo(target);
         void windowState.openDocument(path);
     }

@@ -177,6 +177,30 @@ test('SRCH-1.4 the keyboard stays in the box after clicking the bar’s buttons'
     await expect.poll(() => document.activeElement).toBe(box());
 });
 
+test('SRCH-1.1 a footnote’s mark in the selected text is left out of the box', async () => {
+    await start({ [path]: 'A word[^1] here.\n\n[^1]: The note[^1] itself.' });
+    const select = (node: Node) => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        getSelection()?.removeAllRanges();
+        getSelection()?.addRange(range);
+    };
+    select(document.querySelector('article p')!);
+    press('f', command());
+    await expect.poll(() => box()?.value).toBe('A word here.');
+    await expect.poll(count).toBe('1 of 1');
+    // Nor is the arrow back to it.
+    select(document.querySelector('article li p')!);
+    press('f', command());
+    await expect.poll(() => box()?.value).toBe('The note itself.');
+    await expect.poll(count).toBe('1 of 1');
+    // A mark alone is nothing to find, so the box keeps what it had.
+    select(document.querySelector('[data-footnote-ref]')!.firstChild!);
+    press('f', command());
+    await expect.poll(count).toBe('1 of 1');
+    expect(box()?.value).toBe('The note itself.');
+});
+
 test('SRCH-1.1 the box has room for what’s typed, beside its count and toggles', async () => {
     await start({ [path]: 'A needle in some hay.' });
     await find('needle in some hay');

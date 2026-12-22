@@ -6,7 +6,7 @@
 import { flushSync, tick } from 'svelte';
 import { pathKey } from '../lib/tabs.ts';
 import { closedAround, openAround } from './details.ts';
-import { DocumentText, type Match } from './find-text.ts';
+import { DocumentText, SKIPPED, type Match } from './find-text.ts';
 import { hasSelection } from './selection.ts';
 
 /** The highlights' names in `app.css`'s `::highlight()` rules. */
@@ -256,7 +256,17 @@ export class Find {
         const text = selection.toString().trim();
         if (text === '' || text.length > LONGEST_SELECTION || text.includes('\n')) return undefined;
         const at = selection.getRangeAt(0).cloneRange();
-        return article.contains(at.startContainer) ? { text, at } : undefined;
+        if (!article.contains(at.startContainer)) return undefined;
+        // What isn't searched, such as a footnote's mark, is left out of what's searched for too.
+        const within = at.commonAncestorContainer;
+        const element = within instanceof Element ? within : within.parentElement;
+        if (element?.closest('[data-footnote-ref], [data-footnote-backref]')) return undefined;
+        const contents = at.cloneContents();
+        const skipped = contents.querySelectorAll(SKIPPED);
+        if (skipped.length === 0) return { text, at };
+        for (const part of skipped) part.remove();
+        const words = contents.textContent.replace(/\s+/g, ' ').trim();
+        return words === '' ? undefined : { text: words, at };
     }
 
     /** Finds every match and highlights them, with the first from where the reader was as the current one. */
