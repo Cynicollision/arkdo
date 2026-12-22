@@ -60,24 +60,29 @@ export function selectionContents(): { text: string; html: string } | undefined 
     // Nor are the stops for Tab at blocks too wide for it, and their names, or at a heading gone to.
     unmarkCopied(holder);
     holder.querySelectorAll('[tabindex]').forEach((block) => block.removeAttribute('tabindex'));
-    const math = replaceMath(holder);
-    return { text: math ? textOf(holder) : selection.toString(), html: holder.innerHTML };
+    replaceMath(holder);
+    return { text: touchesMath(selection) ? textOf(holder) : selection.toString(), html: holder.innerHTML };
 }
 
 const MATH = '.katex';
 
-/** Whether some of a range is math, which the webview's own copy would give in pieces. */
-function holdsMath(selected: Range): boolean {
-    const range = aroundMath(selected);
-    const around = range.commonAncestorContainer;
-    const element = around instanceof Element ? around : around.parentElement;
-    if (element?.closest(MATH)) return true;
-    return [...(element?.querySelectorAll(MATH) ?? [])].some((math) => range.intersectsNode(math));
+/**
+ * Whether a selection reaches into math, which the webview's own copy would give in pieces. One that ends at the left
+ * edge of an expression's drawing does, since KaTeX's hidden MathML comes before the drawing.
+ */
+function touchesMath(selection: Selection): boolean {
+    return Array.from({ length: selection.rangeCount }, (_, index) => selection.getRangeAt(index)).some((range) => {
+        const around = range.commonAncestorContainer;
+        const element = around instanceof Element ? around : around.parentElement;
+        if (element?.closest(MATH)) return true;
+        return [...(element?.querySelectorAll(MATH) ?? [])].some((math) => range.intersectsNode(math));
+    });
 }
 
 /**
  * A range that takes in the whole of an expression it starts or ends in, which has no source for a part of it. One that
- * only touches an expression's edge, as three clicks on the paragraph before it may leave, takes none of it.
+ * only touches an expression's edge, as three clicks on the paragraph before it may leave, takes none of it. The edge is
+ * the drawing's for one that ends in it, whatever hidden MathML is before that.
  */
 function aroundMath(range: Range): Range {
     const mathAt = (node: Node) => (node instanceof Element ? node : node.parentElement)?.closest(MATH);
@@ -92,7 +97,8 @@ function aroundMath(range: Range): Range {
     }
     if (last) {
         const before = document.createRange();
-        before.selectNodeContents(last);
+        const drawing = last.querySelector('.katex-html');
+        before.selectNodeContents(drawing?.contains(range.endContainer) ? drawing : last);
         before.setEnd(range.endContainer, range.endOffset);
         if (before.toString() === '') whole.setEndBefore(last);
         else whole.setEndAfter(last);
@@ -102,11 +108,10 @@ function aroundMath(range: Range): Range {
 
 /**
  * Puts each expression's TeX source in its place, with its dollar signs: `$…$` inline, `$$…$$` for display math, and on
- * lines of their own for a block of it. Says whether there was any.
+ * lines of their own for a block of it.
  */
-function replaceMath(holder: HTMLElement): boolean {
-    const found = [...holder.querySelectorAll(MATH)];
-    for (const math of found) {
+function replaceMath(holder: HTMLElement): void {
+    for (const math of holder.querySelectorAll(MATH)) {
         const source = math.querySelector('annotation[encoding="application/x-tex"]')?.textContent ?? '';
         const display = math.closest('.katex-display');
         const block = math.closest<HTMLElement>('.arkdo-math');
@@ -116,7 +121,8 @@ function replaceMath(holder: HTMLElement): boolean {
             block.replaceChildren(`$$\n${source}\n$$`);
         } else (display ?? math).replaceWith(display ? `$$${source}$$` : `$${source}$`);
     }
-    return found.length > 0;
+    // What was around an expression the selection only touched.
+    holder.querySelectorAll('.arkdo-math:empty, .katex-display:empty').forEach((left) => left.remove());
 }
 
 /** The text of what's to be copied, as it would show: it's laid out in the page for a moment, out of sight. */
@@ -142,8 +148,7 @@ export function copyWithMath(event: ClipboardEvent): void {
     if (event.defaultPrevented || !event.clipboardData || !selection || selection.isCollapsed) return;
     const article = documentElement();
     if (!article || event.target instanceof HTMLInputElement) return;
-    const ranges = Array.from({ length: selection.rangeCount }, (_, index) => selection.getRangeAt(index));
-    if (!ranges.some((range) => range.intersectsNode(article) && holdsMath(range))) return;
+    if (!hasSelection(article) || !touchesMath(selection)) return;
     const contents = selectionContents();
     if (!contents) return;
     event.clipboardData.setData('text/plain', contents.text);

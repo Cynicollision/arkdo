@@ -63,12 +63,17 @@ test('VIEW-6.1 selecting part of an expression copies the whole of it, and only 
     if (!drawn || !before || !after || !hidden) throw new Error('nothing to select');
     select([drawn, 0], [drawn, 1]);
     expect(selectionContents()?.text.trim()).toBe('$x+y$');
+    expect(copied()).toEqual(selectionContents());
     select([before, 3], [drawn, 1]);
     expect(selectionContents()?.text.trim()).toBe('ore $x+y$');
+    // To the left edge of the drawing, which the hidden MathML comes before.
+    select([before, 0], [drawn, 0]);
+    expect(copied()?.text.trim()).toBe('Before');
+    expect(copied()).toEqual(selectionContents());
     // As three clicks on the paragraph may leave it.
     select([after, 0], [hidden, 0]);
-    expect(copied()).toBeUndefined();
-    expect(selectionContents()?.html).not.toContain('$');
+    expect(copied()?.text.trim()).toBe('after.');
+    expect(copied()?.html).not.toMatch(/\$|katex/);
 });
 
 test('VIEW-6.1 a selection without math is the webview’s own to copy', async () => {
