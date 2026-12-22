@@ -1,5 +1,5 @@
 import { clearMocks } from '@tauri-apps/api/mocks';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, render } from 'vitest-browser-svelte';
 import { commands, page, userEvent } from 'vitest/browser';
 import './app.css';
@@ -111,6 +111,18 @@ test('APP-9.2 a reload that changed the document is said, once for many in a row
     await expect.poll(() => document.querySelector('article p:last-child')?.textContent).toBe('More and more');
     await new Promise((done) => setTimeout(done, 300));
     expect(said()).toEqual(['Document updated']);
+});
+
+test('APP-9.2 a reload while another app is in front is said once the window is back', async () => {
+    await started();
+    vi.mocked(document.hasFocus).mockReturnValue(false);
+    await setFakeFile(b, `${text}\n\nMore`);
+    await expect.poll(() => document.querySelector('article p:last-child')?.textContent).toBe('More');
+    await new Promise((done) => setTimeout(done, 300));
+    expect(said()).toEqual([]);
+    vi.mocked(document.hasFocus).mockReturnValue(true);
+    window.dispatchEvent(new FocusEvent('focus'));
+    await expect.poll(said).toEqual(['Document updated']);
 });
 
 test('APP-9.2 the zoom and what a search found are said', async () => {
