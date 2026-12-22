@@ -586,25 +586,3 @@ test('SRCH-2.7 in a folder that’s polled, an open document is searched once, h
     state.tabs[0]!.revision = {};
     expect(state.searchTargets('folder').documents.get('C:\\docs\\notes.md')).not.toBe(before[0]![1]);
 });
-
-test('APP-9.2 a change is counted once it’s shown, whichever read shows it, and never as the document opens', async () => {
-    installFakeCore({ files: { [path]: '# Before' } });
-    const state = new WindowState();
-    rendering.delay = 200;
-    // Saved while it's first rendered.
-    const opened = state.openDocument(path);
-    await expect.poll(() => rendering.options.length).toBe(1);
-    await setFakeFile(path, '# First');
-    await Promise.all([opened, state.document!.load(true)]);
-    expect(state.document!.shown).toMatchObject({ kind: 'rendered' });
-    expect(state.document!.changes).toBe(0);
-    // Read again while the change is rendered.
-    await setFakeFile(path, '# After');
-    const renders = rendering.options.length;
-    const first = state.document!.load(true);
-    await expect.poll(() => rendering.options.length).toBeGreaterThan(renders);
-    await Promise.all([first, state.document!.load(true)]);
-    expect(state.document!.changes).toBe(1);
-    await state.document!.load(true);
-    expect(state.document!.changes).toBe(1);
-});

@@ -4,7 +4,7 @@
 -->
 <script lang="ts">
     import '@arkdo/render/document.css';
-    import { onDestroy, untrack } from 'svelte';
+    import { untrack } from 'svelte';
     import Bar from '../lib/Bar.svelte';
     import type { Font, WebImages, Width } from '../lib/core.ts';
     import { isMac } from '../lib/shortcuts.ts';
@@ -84,9 +84,6 @@
         onretry?: () => void;
     } = $props();
 
-    /** How often a document that goes on changing says so, in milliseconds. */
-    const TELL_EVERY = 10_000;
-
     let scroller = $state<HTMLElement>();
     let article = $state<HTMLElement>();
 
@@ -158,24 +155,6 @@
             else followTop();
         });
     });
-
-    // A reload is told to a screen reader (APP-9.2), but not each of an editor's or a program's many saves.
-    let told = untrack(() => open.changes);
-    let quiet: ReturnType<typeof setTimeout> | undefined;
-    function tellChange(): void {
-        if (quiet !== undefined || told === open.changes) return;
-        told = open.changes;
-        announce('Document updated');
-        quiet = setTimeout(() => {
-            quiet = undefined;
-            tellChange();
-        }, TELL_EVERY);
-    }
-    $effect(() => {
-        void open.changes;
-        untrack(tellChange);
-    });
-    onDestroy(() => clearTimeout(quiet));
 
     $effect(() => {
         if (!article) return;

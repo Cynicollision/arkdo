@@ -74,8 +74,6 @@ export class OpenDocument {
     readError = $state<string>();
     /** It's being read, so what's shown may be about to change. */
     reading = $state(false);
-    /** Counts the times the text shown changed to another, which a screen reader is told of (APP-9.2). */
-    changes = $state(0);
     /** The reader asked to render a file over the limit, which holds for as long as it's open. */
     renderAnyway = $state(false);
     /** The reader chose **Load Images**, which holds for as long as it's open, reloads included (VIEW-4.3). */
@@ -90,8 +88,6 @@ export class OpenDocument {
     /** Counts reads, so an older one finishing late never replaces a newer one. */
     #version = 0;
     #text: string | undefined;
-    /** The text of what's shown, which a read still being rendered isn't yet. */
-    #shownText: string | undefined;
     /** The file's size in bytes, as last read. */
     #size = 0;
     /** The renderer's HTML before its images were settled, so they can be settled again without rendering. */
@@ -191,7 +187,6 @@ export class OpenDocument {
     /** The file is too large to read, so nothing of it is shown, what was shown before included (VIEW-7.6). */
     #tooLarge(size: number): void {
         this.#text = undefined;
-        this.#shownText = undefined;
         this.#rendered = undefined;
         this.notUtf8 = false;
         this.deleted = false;
@@ -233,8 +228,6 @@ export class OpenDocument {
         // A settling of the previous HTML that's still running is outdated by this.
         this.#settling++;
         this.shown = shown;
-        if (this.#shownText !== undefined && this.#shownText !== text) this.changes++;
-        this.#shownText = text;
         // With what's shown, so the two are seen to change at once.
         this.reading = false;
     }
