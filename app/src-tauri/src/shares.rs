@@ -272,7 +272,13 @@ impl Shares {
         }
     }
 
-    /// The computers that opened paths led to by a link, for the session file to keep.
+    /// Waits until the links of everything opened so far are read, which can take as long as a slow disk does.
+    pub fn wait_for_links(&self) {
+        self.0.follow_opened();
+    }
+
+    /// The computers that opened paths led to by a link, for the session file to keep. Those still being read aren't
+    /// waited for ([`Shares::wait_for_links`]).
     pub fn links(&self) -> HashMap<PathBuf, String> {
         lock(&self.0.links).clone()
     }

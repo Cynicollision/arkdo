@@ -300,8 +300,8 @@ impl Store {
         paths
     }
 
-    /// The computers that paths the file holds led to by a link when they were opened (`shares`). One whose path is no
-    /// longer held is left out.
+    /// The computers that paths the file holds led to by a link when they were opened (`shares`). One is left out once
+    /// neither its path nor anything in it is held: a tab opened from a folder's tree is reached by the folder's link.
     pub fn links(&self) -> Vec<(PathBuf, String)> {
         let paths = self.paths();
         let Some(Value::Object(links)) = self.stored.get(LINKS) else {
@@ -310,7 +310,7 @@ impl Store {
         links
             .iter()
             .filter_map(|(path, computer)| Some((PathBuf::from(path), computer.as_str()?.to_string())))
-            .filter(|(link, _)| paths.iter().any(|path| same_folder(path, link)))
+            .filter(|(link, _)| paths.iter().any(|path| crate::folder::is_within(path, link)))
             .collect()
     }
 
@@ -322,7 +322,7 @@ impl Store {
         let paths = self.paths();
         let kept: Map<String, Value> = links
             .iter()
-            .filter(|(link, _)| paths.iter().any(|path| same_folder(path, link)))
+            .filter(|(link, _)| paths.iter().any(|path| crate::folder::is_within(path, link)))
             .filter_map(|(link, computer)| Some((link.to_str()?.to_string(), computer.as_str().into())))
             .collect();
         let before = self.stored.get(LINKS).cloned();
@@ -508,8 +508,14 @@ mod tests {
         store.note_folder(&held).expect("noted");
         store.keep_links(&links).expect("kept");
         assert_eq!(Store::load(file(&dir)).links(), [(held.clone(), "server".to_string())]);
-        // Forgotten with its path, in the file too.
+        // A document opened from it is still reached through it.
+        let (document, beside) = (held.join("guide/a.md"), PathBuf::from("/docs/mine too/a.md"));
+        store.note_files(&[&document, &beside]).expect("noted");
         store.remove_recent(RecentList::Folders, &held).expect("removed");
+        store.keep_links(&links).expect("kept");
+        assert_eq!(Store::load(file(&dir)).links().len(), 1);
+        // Forgotten with the last of them, in the file too.
+        store.remove_recent(RecentList::Files, &document).expect("removed");
         assert!(store.links().is_empty());
         store.keep_links(&links).expect("kept");
         assert!(!fs::read_to_string(file(&dir)).expect("read").contains("server"));

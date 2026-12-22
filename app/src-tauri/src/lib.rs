@@ -673,7 +673,7 @@ mod commands {
             // The list changes in memory even when it can't be written, so Open Recent is made again unless nothing
             // changed: its items are found by their place in the list.
             let noted = session_lock(&app).note_files(&refs);
-            let _ = keep_links(&app);
+            keep_new_links(&app);
             if !matches!(noted, Ok(false)) {
                 recents_changed(&app);
             }
@@ -710,6 +710,16 @@ mod commands {
     fn keep_links<R: Runtime>(app: &AppHandle<R>) -> std::io::Result<()> {
         let links = app.state::<Shares>().links();
         session_lock(app).keep_links(&links)
+    }
+
+    /// [`keep_links`] for something just opened, whose links may still be being read. It waits for them on a thread of its
+    /// own, so a slow disk holds up neither the opening nor a save, which the window's closing waits for only briefly.
+    fn keep_new_links<R: Runtime>(app: &AppHandle<R>) {
+        let app = app.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            app.state::<Shares>().wait_for_links();
+            let _ = keep_links(&app);
+        });
     }
 
     /// The recents changed: **Open Recent** lists them again, and the front end hears of it. One change at a time
@@ -869,7 +879,7 @@ mod commands {
             // The list changes in memory even when it can't be written, so Open Recent is made again unless nothing
             // changed.
             let noted = session_lock(&app).note_folder(&path);
-            let _ = keep_links(&app);
+            keep_new_links(&app);
             if !matches!(noted, Ok(false)) {
                 recents_changed(&app);
             }

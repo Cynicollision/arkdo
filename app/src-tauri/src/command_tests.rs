@@ -895,6 +895,30 @@ fn app_5_2_a_folder_that_links_to_another_computer_is_known_at_the_next_start_on
     }
 }
 
+#[test]
+fn app_5_2_where_an_opened_link_led_is_kept_though_its_computer_was_already_known() {
+    use tauri::Manager;
+    let core = Core::new(Vec::new());
+    let document = core.folder("docs", &["a.md"]).join("a.md");
+    // Held already, and on a computer already known, so nothing has to wait for its links to be read.
+    core.ok::<()>("note_recent_files", json!({ "paths": [document] }));
+    let shares = core._app.state::<crate::shares::Shares>();
+    shares.note([on_another_computer("b.md").as_path()]);
+    fs::remove_file(&document).expect("remove");
+    #[cfg(windows)]
+    std::os::windows::fs::symlink_file(on_another_computer("a.md"), &document).expect("link");
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(on_another_computer("a.md"), &document).expect("link");
+    shares.note([document.as_path()]);
+    core.ok::<()>("note_recent_files", json!({ "paths": [document] }));
+    let file = core.dir.path().join("config").join("session.json");
+    let started = std::time::Instant::now();
+    while !fs::read_to_string(&file).expect("read").contains("\"links\"") {
+        assert!(started.elapsed() < LIMIT, "where the link led was never kept");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 /// A link in the core's folder to a computer that nothing opened leads to.
 fn elsewhere(core: &Core) -> PathBuf {
     let path = core.dir.path().join("elsewhere.png");
