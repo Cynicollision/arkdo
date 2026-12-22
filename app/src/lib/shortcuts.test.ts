@@ -181,6 +181,10 @@ test('APP-3.2 on Windows, shortcuts work on a layout without Latin letters, by W
     }
     expect(shortcutFor(press('Щ', { ctrlKey: true, shiftKey: true, keyCode: 79 }), false)).toBe('open-folder');
     expect(shortcutFor(press('б', { ctrlKey: true, keyCode: 188 }), false)).toBe('preferences');
+    // French: 0's key types à without Shift. Thai: the signs' keys type letters.
+    expect(shortcutFor(press('à', { ctrlKey: true, keyCode: 48 }), false)).toBe('actual-size');
+    expect(shortcutFor(press('ช', { ctrlKey: true, keyCode: 187 }), false)).toBe('zoom-in');
+    expect(shortcutFor(press('ข', { ctrlKey: true, keyCode: 189 }), false)).toBe('zoom-out');
     // Typing, and keys with no shortcut, are still none.
     expect(shortcutFor(press('ц', { keyCode: 87 }), false)).toBeUndefined();
     expect(shortcutFor(press('о', { ctrlKey: true, keyCode: 74 }), false)).toBeUndefined();

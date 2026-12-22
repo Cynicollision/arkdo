@@ -48,16 +48,16 @@
     let dragFrom = { x: 0, width: 0 };
     const shownWidth = $derived(dragged ?? width);
 
-    /** The width drawn, without the border, which a narrow window can make less than the stored one. */
+    /** The width drawn, without the border, which a narrow window can make less than the stored one, and than `min`. */
     function drawnWidth(edge: EventTarget | null): number {
-        return limited((edge as HTMLElement | null)?.parentElement?.clientWidth ?? width);
+        return (edge as HTMLElement | null)?.parentElement?.clientWidth ?? width;
     }
 
     function edgeDown(event: PointerEvent): void {
         if (!mainPress(event)) return;
         event.preventDefault();
         dragFrom = { x: event.clientX, width: drawnWidth(event.currentTarget) };
-        dragged = dragFrom.width;
+        dragged = limited(dragFrom.width);
         // Capturing fails for a pointer that's already gone; the drag then ends at the next move's release.
         try {
             (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
@@ -73,7 +73,8 @@
 
     function edgeUp(): void {
         if (dragged === undefined) return;
-        if (dragged !== width) onresize(dragged);
+        // Let go of where it was pressed, a panel held back by a narrow window keeps its stored width too.
+        if (dragged !== limited(dragFrom.width)) onresize(dragged);
         dragged = undefined;
     }
 
@@ -86,9 +87,10 @@
         if (step === 0) return;
         event.preventDefault();
         const drawn = drawnWidth(event.currentTarget);
-        // Held back by a narrow window it can't be drawn wider, and its stored width is kept for a wider one.
-        if (step * outward > 0 && drawn < width) return;
         const next = limited(drawn + step * outward);
+        // Held back by a narrow window it can't be drawn wider, nor narrower than its least, and its stored width is
+        // kept for a wider one.
+        if (step * outward > 0 ? drawn < width : next >= drawn) return;
         if (next !== width) onresize(next);
     }
 </script>

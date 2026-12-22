@@ -144,15 +144,18 @@ function controlHeld(event: KeyboardEvent): boolean {
 }
 
 /**
- * What a key press types on Windows' own names for the keys, lower case, for a letter or the comma. Windows gives a
+ * What a key press types on Windows' own names for the keys, lower case, for those the shortcuts use. Windows gives a
  * layout without Latin letters, such as the Russian, the letters of a Latin one, and WebView2 gives them as the
  * `keyCode`, so Ctrl+W is there whatever W's key types. The key's place wouldn't do, since a Latin layout can have
- * another letter there. The Mac's menu bar takes its shortcuts itself, on every layout.
+ * another letter there. The digits' and signs' names are the same on every layout, so Ctrl+0 is there on a French
+ * keyboard, where 0 needs Shift. The Mac's menu bar takes its shortcuts itself, on every layout.
  */
 function windowsKey(event: KeyboardEvent): string | undefined {
-    const { keyCode } = event;
+    const { keyCode, shiftKey } = event;
     if (keyCode >= 65 && keyCode <= 90) return String.fromCharCode(keyCode).toLowerCase();
-    return keyCode === 188 ? ',' : undefined;
+    // Ctrl+Shift+− is no shortcut.
+    if (keyCode === 189) return shiftKey ? undefined : '-';
+    return { 48: '0', 187: '=', 188: ',' }[keyCode];
 }
 
 /** The action a key press asks for, if it's one of the app's shortcuts. */

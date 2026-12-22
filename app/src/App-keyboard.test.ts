@@ -455,7 +455,26 @@ test('TREE-2.6 VIEW-8.5 in a narrow window, ← and → move a panel’s edge fr
     // It has no room to widen, and the width it has in a wider window stays.
     press('ArrowRight');
     expect(panel.style.width).toBe('400px');
+    // Nor does a click on the edge change it.
+    for (const type of ['pointerdown', 'pointerup'])
+        focused().dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerId: 1, clientX: 260 }));
+    await keys('{Shift>}{/Shift}');
+    expect(panel.style.width).toBe('400px');
     press('ArrowLeft');
     await expect.poll(() => panel.clientWidth).toBe(250);
     await expect.poll(() => fakeSettings().sidebarWidth).toBe(250);
+});
+
+test('VIEW-8.5 an outline held under its least width by the window keeps its stored width', async () => {
+    const screen = await reading({ settings: { sidebarWidth: 160, outline: true, outlineWidth: 160 } });
+    // The sidebar and its border take 161, and the document 240.
+    screen.container.style.width = '541px';
+    const panel = document.querySelector<HTMLElement>('.outline')!;
+    await expect.poll(() => panel.clientWidth).toBe(140);
+    panel.querySelector<HTMLElement>('.edge')!.focus();
+    for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowLeft']) press(key);
+    // A press of its own, so what those did has been drawn.
+    await keys('{Shift>}{/Shift}');
+    expect(panel.style.width).toBe('160px');
+    expect(fakeSettings().outlineWidth).toBe(160);
 });

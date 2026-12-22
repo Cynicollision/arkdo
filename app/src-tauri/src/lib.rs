@@ -739,7 +739,7 @@ mod commands {
         crate::menu::set_state(&app, state);
     }
 
-    /// Opens one of the core's context menus (APP-1.5), at `at`, in logical pixels from the window's top left, where
+    /// Opens one of the core's context menus (APP-1.5), at `at`, in the screen's pixels from the window's top left, where
     /// the front end's event for it was: the pointer, or what has the keyboard when it was opened from there
     /// (APP-3.2). The item chosen comes as a menu event.
     #[tauri::command]
