@@ -8,28 +8,25 @@
 //! The watcher is one recursive watcher on the folder. Each change is reported by whether its path is there now: a
 //! document there is added, a folder that arrived there (created, or moved or renamed in) is walked for its
 //! documents, and anything not there is removed, with whatever was under it. So a rename is one path gone and one
-//! new (FILE-6.4). A watcher that missed changes, as Windows' does in a burst such as a `git checkout`, or that failed,
-//! says so, and the folder is walked again. Where the system can't watch the folder, it's walked every
+//! new (FILE-6.4). A watcher that missed changes, as Windows' does in a burst such as a `git checkout`, says so, and the
+//! folder is walked again. One that failed, which on Windows ends the watching, is started again first. Where the system can't watch the folder, it's walked every
 //! [`POLL_EVERY`] instead, and what it holds compared with what it held (FILE-6.6).
 
 use crate::document::is_markdown;
 #[cfg(windows)]
 use crate::folder_lock::FolderLock;
+use crate::paths::is_gone;
 use crate::watch::{self, same_name};
 use ignore::{WalkBuilder, WalkState};
 use notify::event::ModifyKind;
 use notify::{EventKind, RecommendedWatcher, RecursiveMode};
-#[cfg(windows)]
-use notify_debouncer_full::Debouncer;
-use notify_debouncer_full::{Config, DebounceEventResult, NoCache, new_debouncer_opt};
+use notify_debouncer_full::{Config, DebounceEventResult, DebouncedEvent, Debouncer, NoCache, new_debouncer_opt};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, mpsc};
-#[cfg(windows)]
-use std::sync::{PoisonError, Weak};
+use std::sync::{Arc, Mutex, PoisonError, Weak, mpsc};
 use std::time::{Duration, Instant};
 
 /// How many folders a walk visits before it stops by itself (FILE-5.4, owner, 2026-12-03).
@@ -223,6 +220,11 @@ impl Root {
         parts(&self.given, path).or_else(|| parts(self.real.as_deref()?, path))
     }
 
+    /// Whether a path the system reported is the folder itself.
+    fn is_itself(&self, path: &Path) -> bool {
+        same_path(path, &self.given) || self.real.as_deref().is_some_and(|real| same_path(path, real))
+    }
+
     /// A document found at a path the system reported, with its path under the folder as given, so it's the path
     /// the window opens and compares its tabs with.
     fn found(&self, path: &Path) -> Option<Found> {
@@ -299,32 +301,39 @@ impl Known {
 
     /// Notes what changed, and adds to it what's known to be directly in `touched`, the folders something changed in,
     /// and is no longer there: a document, or a folder with everything known under it, which a rename reported by its
-    /// new name alone leaves behind.
+    /// new name alone leaves behind. A document is there only while it's a file, and a folder while it's a folder, so
+    /// one whose place something else took is gone, a link included (FILE-5.5).
     fn settle(&self, root: &Root, touched: &BTreeSet<Vec<String>>, changes: &mut Changes, listed: &mut Listed) {
         let mut known = self.lock();
         for removed in &changes.removed {
             known.retain(|parts| !parts.starts_with(removed));
         }
-        known.extend(changes.added.iter().map(|found| found.parts.clone()));
-        // Each document or folder directly in a touched folder that something known is in or under.
-        let inside: BTreeSet<Vec<String>> = touched
+        // Each document or folder directly in a touched folder that something known is or is under, and whether it's a
+        // folder.
+        let inside: BTreeSet<(Vec<String>, bool)> = touched
             .iter()
             .flat_map(|folder| {
                 known
                     .range(folder.clone()..)
                     .take_while(move |parts| parts.starts_with(folder))
                     .filter(move |parts| parts.len() > folder.len())
-                    .map(move |parts| parts[..=folder.len()].to_vec())
+                    .map(move |parts| (parts[..=folder.len()].to_vec(), parts.len() > folder.len() + 1))
             })
             .collect();
         let mut gone: Vec<Vec<String>> = Vec::new();
-        for parts in inside {
+        for (parts, folder) in inside {
             // A folder already gone takes what's under it, which comes after it in order.
             if gone.iter().any(|above| parts.starts_with(above)) {
                 continue;
             }
             let path = parts.iter().fold(root.given.clone(), |path, name| path.join(name));
-            if matches!(here(&path, parts.len(), listed), Err(error) if error.kind() == std::io::ErrorKind::NotFound) {
+            let there = match here(&path, parts.len(), listed) {
+                Ok(meta) if folder => meta.is_dir(),
+                Ok(meta) => meta.is_file(),
+                // Something there that can't be looked at just now is left as it was.
+                Err(error) => !is_gone(&error),
+            };
+            if !there {
                 gone.push(parts);
             }
         }
@@ -332,6 +341,8 @@ impl Known {
             known.retain(|known| !known.starts_with(&parts));
             changes.removed.push(parts);
         }
+        // Last, since a document added can be in a folder that took the place of a document gone, of the same name.
+        known.extend(changes.added.iter().map(|found| found.parts.clone()));
     }
 }
 
@@ -342,9 +353,15 @@ type Listed = BTreeMap<PathBuf, Option<BTreeSet<OsString>>>;
 /// What's at a path the system reported, `depth` names below the open folder, which is there only if each of those
 /// names is there as written. Windows and the Mac find a name in any case, so after a rename that changes only case,
 /// the old name would still look as if it were there, and so would anything under a folder's old name (TREE-1.5).
-/// The open folder's own path isn't checked, so a folder opened in another case than the disk's still works.
+/// A name on the way that's a link leads out of the folder, so nothing is there either (FILE-5.5). The open folder's
+/// own path isn't checked, so a folder opened in another case than the disk's, or through a link, still works.
 fn here(path: &Path, depth: usize, listed: &mut Listed) -> std::io::Result<std::fs::Metadata> {
     let meta = path.symlink_metadata()?;
+    for folder in path.ancestors().take(depth).skip(1) {
+        if !folder.symlink_metadata()?.is_dir() {
+            return Err(std::io::ErrorKind::NotFound.into());
+        }
+    }
     if cfg!(any(target_os = "windows", target_os = "macos")) {
         for inside in path.ancestors().take(depth) {
             let (Some(parent), Some(name)) = (inside.parent(), inside.file_name()) else {
@@ -426,7 +443,7 @@ pub fn changes(
                 }
             }
             Ok(_) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => result.removed.push(names),
+            Err(error) if is_gone(&error) => result.removed.push(names),
             // Something there that can't be looked at just now is left as it was.
             Err(_) => {}
         }
@@ -447,12 +464,15 @@ fn can_arrive(kind: &EventKind) -> bool {
     )
 }
 
+/// Whether a path, its links followed, may be looked at (APP-5.2).
+type MayReach = Arc<dyn Fn(&Path) -> bool + Send + Sync>;
+
 /// What the open folder's watcher reports.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Report {
     /// Something changed in the folder.
     Changed(Changes),
-    /// The watcher missed changes, or failed, so what it holds is known only by walking it again.
+    /// The watcher missed changes, or failed and was started again, so what it holds is known only by walking it again.
     Missed,
 }
 
@@ -465,20 +485,29 @@ pub struct FolderWatcher {
 
 /// Starts watching the folder at `root`, calling `on_report` with what changed in it. Where the system can't watch
 /// it, it's checked every [`POLL_EVERY`] instead (FILE-6.6). `closed` stops a walk of a folder moved in, so closing
-/// the folder never waits on one.
+/// the folder never waits on one. `may_reach` says whether the folder, its links followed, may be looked at (APP-5.2),
+/// since another can come to be in its place.
 pub fn watch_folder(
     root: &Path,
+    may_reach: impl Fn(&Path) -> bool + Send + Sync + 'static,
     closed: Arc<AtomicBool>,
     known: Arc<Known>,
     on_report: impl Fn(Report) + Send + Sync + 'static,
 ) -> FolderWatcher {
+    let may_reach: MayReach = Arc::new(may_reach);
     let on_report: Arc<dyn Fn(Report) + Send + Sync> = Arc::new(on_report);
-    match watch_tree(root, closed.clone(), known.clone(), on_report.clone()) {
+    match watch_tree(
+        root,
+        may_reach.clone(),
+        closed.clone(),
+        known.clone(),
+        on_report.clone(),
+    ) {
         Ok(watching) => FolderWatcher {
             _watching: Box::new(watching),
             polling: false,
         },
-        Err(_) => poll_folder(root, closed, known, on_report),
+        Err(_) => poll_folder(root, may_reach, closed, known, on_report),
     }
 }
 
@@ -489,13 +518,14 @@ pub fn watch_folder(
 /// checking. A folder that can't be read just then reports nothing either, rather than looking empty.
 fn poll_folder(
     root: &Path,
+    may_reach: MayReach,
     closed: Arc<AtomicBool>,
     known: Arc<Known>,
     on_report: Arc<dyn Fn(Report) + Send + Sync>,
 ) -> FolderWatcher {
     let root = root.to_path_buf();
     let poller = watch::poll(POLL_EVERY, move |stop| {
-        if !known.is_complete() || std::fs::read_dir(&root).is_err() {
+        if !known.is_complete() || !may_reach(&root) || std::fs::read_dir(&root).is_err() {
             return;
         }
         let mut found = Vec::new();
@@ -521,21 +551,37 @@ fn poll_folder(
 /// Watches the folder at `root` and everything inside it.
 fn watch_tree(
     root: &Path,
+    may_reach: MayReach,
     closed: Arc<AtomicBool>,
     known: Arc<Known>,
     on_report: Arc<dyn Fn(Report) + Send + Sync>,
-) -> Result<impl Send + 'static, notify::Error> {
-    #[cfg(windows)]
-    let (report_missed, closing) = (on_report.clone(), closed.clone());
+) -> Result<Arc<Mutex<Tree>>, notify::Error> {
+    let tree = Arc::new_cyclic(|me| {
+        Mutex::new(Tree {
+            debouncer: None,
+            root: root.to_path_buf(),
+            may_reach: may_reach.clone(),
+            #[cfg(windows)]
+            lock: None,
+            resting: false,
+            me: me.clone(),
+            closed: closed.clone(),
+            on_report: on_report.clone(),
+        })
+    });
+    let me = Arc::downgrade(&tree);
     let folder = Root::new(root);
     // No cache of file IDs is kept: it's only for pairing a rename's two names, which `changes` doesn't need since it
     // looks at each path on its own, and building it walks every file in the folder, skipped folders too, before
     // watching begins.
-    #[cfg_attr(windows, expect(unused_mut))]
-    let mut debouncer = new_debouncer_opt::<_, RecommendedWatcher, NoCache>(
+    let debouncer = new_debouncer_opt::<_, RecommendedWatcher, NoCache>(
         Config::default().with_timeout(DEBOUNCE),
         move |result: DebounceEventResult| {
-            if let Some(report) = report(&folder, result, &closed, &known)
+            if may_have_ended(&folder, &result) {
+                Tree::restart(&me);
+            }
+            if let Ok(events) = result
+                && let Some(report) = report(&folder, events, &closed, &known)
                 && !closed.load(Ordering::Relaxed)
             {
                 on_report(report);
@@ -543,82 +589,88 @@ fn watch_tree(
         },
         NoCache::new(),
     )?;
-    #[cfg(not(windows))]
     {
-        debouncer.watch(root, RecursiveMode::Recursive)?;
-        Ok(debouncer)
+        let mut tree = tree.lock().unwrap_or_else(PoisonError::into_inner);
+        tree.debouncer = Some(debouncer);
+        tree.start()?;
     }
-    #[cfg(windows)]
-    LockedTree::watch(debouncer, root, closing, report_missed)
+    Ok(tree)
 }
 
-/// The open folder's watcher with a lock on the folder, so the folders above it can still be renamed (FILE-6.7,
-/// `folder_lock.rs`).
-#[cfg(windows)]
-struct LockedTree {
-    debouncer: Debouncer<RecommendedWatcher, NoCache>,
+/// The open folder's watcher, which is stopped and started again when it fails, and on Windows for a rename: there it
+/// has a lock on the folder, so the folders above it can still be renamed (FILE-6.7, `folder_lock.rs`).
+struct Tree {
+    debouncer: Option<Debouncer<RecommendedWatcher, NoCache>>,
     root: PathBuf,
+    may_reach: MayReach,
+    #[cfg(windows)]
     lock: Option<FolderLock>,
+    /// Whether the watching is stopped just now, until it's started again.
+    resting: bool,
     /// Itself, for the lock to stop the watching and start it again.
-    me: Weak<Mutex<LockedTree>>,
+    #[cfg_attr(not(windows), allow(dead_code))]
+    me: Weak<Mutex<Tree>>,
     closed: Arc<AtomicBool>,
     on_report: Arc<dyn Fn(Report) + Send + Sync>,
 }
 
-#[cfg(windows)]
-impl LockedTree {
-    fn watch(
-        debouncer: Debouncer<RecommendedWatcher, NoCache>,
-        root: &Path,
-        closed: Arc<AtomicBool>,
-        on_report: Arc<dyn Fn(Report) + Send + Sync>,
-    ) -> Result<Arc<Mutex<LockedTree>>, notify::Error> {
-        let tree = Arc::new_cyclic(|me| {
-            Mutex::new(LockedTree {
-                debouncer,
-                root: root.to_path_buf(),
-                lock: None,
-                me: me.clone(),
-                closed,
-                on_report,
-            })
-        });
-        tree.lock().unwrap_or_else(PoisonError::into_inner).start()?;
-        Ok(tree)
-    }
-
+impl Tree {
     fn start(&mut self) -> Result<(), notify::Error> {
+        let Some(debouncer) = self.debouncer.as_mut() else {
+            return Err(notify::Error::generic("the tree has its watcher"));
+        };
         // The lock comes first, so a rename never finds the folder watched without one.
-        let (resting, rested) = (self.me.clone(), self.me.clone());
-        let lock = FolderLock::new(
-            &self.root,
-            move || LockedTree::rest(&resting),
-            move || LockedTree::rested(&rested),
-        );
-        self.debouncer.watch(&self.root, RecursiveMode::Recursive)?;
-        self.lock = lock.ok();
+        #[cfg(windows)]
+        let lock = {
+            let (resting, rested) = (self.me.clone(), self.me.clone());
+            FolderLock::new(
+                &self.root,
+                move || {
+                    Tree::rest(&resting);
+                },
+                move || Tree::rested(&rested),
+            )
+        };
+        debouncer.watch(&self.root, RecursiveMode::Recursive)?;
+        #[cfg(windows)]
+        {
+            self.lock = lock.ok();
+        }
+        self.resting = false;
         Ok(())
     }
 
-    /// Stops watching, for a rename that waits for it.
-    fn rest(me: &Weak<Mutex<LockedTree>>) {
-        if let Some(tree) = me.upgrade() {
-            let mut tree = tree.lock().unwrap_or_else(PoisonError::into_inner);
-            let root = tree.root.clone();
-            let _ = tree.debouncer.unwatch(&root);
+    /// Stops watching, for a rename that waits for it, or to start again. Says whether it did, or was stopped already.
+    fn rest(me: &Weak<Mutex<Tree>>) -> bool {
+        let Some(tree) = me.upgrade() else { return false };
+        let mut tree = tree.lock().unwrap_or_else(PoisonError::into_inner);
+        if tree.resting {
+            return false;
         }
+        tree.resting = true;
+        let root = tree.root.clone();
+        if let Some(debouncer) = tree.debouncer.as_mut() {
+            let _ = debouncer.unwatch(&root);
+        }
+        #[cfg(windows)]
+        {
+            tree.lock = None;
+        }
+        true
     }
 
-    /// Watches again after a rename, and says that changes were missed meanwhile. While the folder is gone, it checks
-    /// every [`POLL_EVERY`] for it to come back, until the folder is closed or opened anew.
-    fn rested(me: &Weak<Mutex<LockedTree>>) {
+    /// Watches again after a rest, and says that changes were missed meanwhile. While the folder is gone, or can't be
+    /// watched, it tries every [`POLL_EVERY`], until the folder is closed or opened anew. A rename and a failure can
+    /// both come to wake it, so only the first does.
+    fn rested(me: &Weak<Mutex<Tree>>) {
         while let Some(tree) = me.upgrade() {
             let (watching, on_report) = {
                 let mut tree = tree.lock().unwrap_or_else(PoisonError::into_inner);
-                if tree.closed.load(Ordering::Relaxed) {
+                if !tree.resting || tree.closed.load(Ordering::Relaxed) {
                     return;
                 }
-                (tree.root.is_dir() && tree.start().is_ok(), tree.on_report.clone())
+                let there = (tree.may_reach)(&tree.root) && tree.root.is_dir();
+                (there && tree.start().is_ok(), tree.on_report.clone())
             };
             if watching {
                 on_report(Report::Missed);
@@ -628,15 +680,36 @@ impl LockedTree {
             std::thread::sleep(POLL_EVERY);
         }
     }
+
+    /// Stops watching and starts again, on a thread of its own, since that can take as long as the folder is gone.
+    /// One stopped already is started again by what stopped it, which for a rename waits until that has finished.
+    fn restart(me: &Weak<Mutex<Tree>>) {
+        let me = me.clone();
+        std::thread::spawn(move || {
+            if Tree::rest(&me) {
+                Tree::rested(&me);
+            }
+        });
+    }
+}
+
+/// Whether the watching may have ended: on Windows it ends with an error, such as the folder's drive going away, and
+/// when the folder itself is deleted, even if another is made in its place at once. The Mac's goes on by the folder's
+/// path, whatever is there.
+fn may_have_ended(folder: &Root, result: &DebounceEventResult) -> bool {
+    match result {
+        Err(_) => true,
+        Ok(events) => {
+            cfg!(windows)
+                && events.iter().any(|event| {
+                    matches!(event.kind, EventKind::Remove(_)) && event.paths.iter().any(|path| folder.is_itself(path))
+                })
+        }
+    }
 }
 
 /// What a batch of events from the folder's watcher amounts to, if anything.
-fn report(folder: &Root, result: DebounceEventResult, closed: &AtomicBool, known: &Known) -> Option<Report> {
-    // An error, such as the folder's drive going away, may have lost changes. A folder that's gone is reported by
-    // its own watcher instead (FILE-6.5), and walking it again would only fail.
-    let Ok(events) = result else {
-        return watch::is_folder(&folder.given).then_some(Report::Missed);
-    };
+fn report(folder: &Root, events: Vec<DebouncedEvent>, closed: &AtomicBool, known: &Known) -> Option<Report> {
     // A burst of changes too many for the system to keep, which notify reports as a rescan with no paths.
     if events.iter().any(|event| event.need_rescan()) {
         return Some(Report::Missed);
@@ -1113,9 +1186,9 @@ mod tests {
         let closed = Arc::new(AtomicBool::new(false));
         let known = Arc::new(Known::default());
         let watcher = if poll {
-            poll_folder(root, closed, known.clone(), Arc::new(send))
+            poll_folder(root, Arc::new(|_| true), closed, known.clone(), Arc::new(send))
         } else {
-            watch_folder(root, closed, known.clone(), send)
+            watch_folder(root, |_| true, closed, known.clone(), send)
         };
         // As the app does, the folder is walked once it's watched, and the watcher told what was found.
         let (end, _) = scan(root, &AtomicBool::new(false), FOLDER_LIMIT, |found, _| {
@@ -1219,6 +1292,7 @@ mod tests {
         known.walked(end);
         let watcher = poll_folder(
             root,
+            Arc::new(|_| true),
             Arc::new(AtomicBool::new(false)),
             known,
             Arc::new(move |report| {
@@ -1257,9 +1331,8 @@ mod tests {
     }
 
     #[test]
-    fn a_watcher_that_missed_changes_or_failed_says_so() {
-        use notify::event::Flag;
-        use notify_debouncer_full::DebouncedEvent;
+    fn a_watcher_that_missed_changes_says_so_and_one_that_failed_starts_again() {
+        use notify::event::{Flag, RemoveKind};
         let dir = tempfile::tempdir().expect("dir");
         let root = Root::new(dir.path());
         let (closed, known) = (AtomicBool::new(false), Known::default());
@@ -1267,17 +1340,155 @@ mod tests {
             notify::Event::new(EventKind::Other).set_flag(Flag::Rescan),
             Instant::now(),
         );
-        assert_eq!(report(&root, Ok(vec![missed]), &closed, &known), Some(Report::Missed));
-        let failed = || Err(vec![notify::Error::generic("the drive went away")]);
-        assert_eq!(report(&root, failed(), &closed, &known), Some(Report::Missed));
+        assert!(!may_have_ended(&root, &Ok(vec![missed.clone()])));
+        assert_eq!(report(&root, vec![missed], &closed, &known), Some(Report::Missed));
+        assert!(may_have_ended(
+            &root,
+            &Err(vec![notify::Error::generic("the drive went away")])
+        ));
+        let deleted = |path: PathBuf| {
+            Ok(vec![DebouncedEvent::new(
+                notify::Event::new(EventKind::Remove(RemoveKind::Any)).add_path(path),
+                Instant::now(),
+            )])
+        };
+        assert_eq!(may_have_ended(&root, &deleted(dir.path().to_path_buf())), cfg!(windows));
+        assert!(!may_have_ended(&root, &deleted(dir.path().join("a.md"))));
         let read = DebouncedEvent::new(
             notify::Event::new(EventKind::Access(notify::event::AccessKind::Any)).add_path(dir.path().join("a.md")),
             Instant::now(),
         );
-        assert_eq!(report(&root, Ok(vec![read]), &closed, &known), None);
-        // A folder that's gone is left to its own watcher (FILE-6.5).
-        let gone = Root::new(&dir.path().join("gone"));
-        assert_eq!(report(&gone, failed(), &closed, &known), None);
+        assert_eq!(report(&root, vec![read], &closed, &known), None);
+    }
+
+    #[test]
+    fn file_6_2_a_watcher_that_failed_watches_again_once_the_folder_is_there() {
+        let dir = tempfile::tempdir().expect("dir");
+        let root = dir.path().join("docs");
+        write(&root, "a.md");
+        let (sender, reports) = channel();
+        let tree = watch_tree(
+            &root,
+            Arc::new(|_| true),
+            Arc::new(AtomicBool::new(false)),
+            Arc::new(Known::default()),
+            Arc::new(move |report| {
+                let _ = sender.send(report);
+            }),
+        )
+        .expect("watch");
+        let wait = Duration::from_secs(10);
+        let missed = || {
+            while reports.recv_timeout(wait).expect("told that it's watching again") != Report::Missed {}
+            assert!(!tree.lock().expect("the tree").resting);
+        };
+        Tree::restart(&Arc::downgrade(&tree));
+        missed();
+        // With the folder gone for a while, it waits for it.
+        fs::remove_dir_all(&root).expect("delete");
+        Tree::restart(&Arc::downgrade(&tree));
+        thread::sleep(Duration::from_millis(500));
+        assert!(tree.lock().expect("the tree").resting);
+        write(&root, "a.md");
+        missed();
+        thread::sleep(Duration::from_millis(500));
+        write(&root, "new.md");
+        loop {
+            let report = reports.recv_timeout(wait).expect("the new document reported");
+            if let Report::Changed(changes) = report
+                && changes.added.iter().any(|found| found.parts == ["new.md"])
+            {
+                break;
+            }
+        }
+    }
+
+    /// Something else can be made in the folder's place while it's gone, such as a link to another computer.
+    #[test]
+    fn app_5_2_a_folder_that_may_no_longer_be_reached_isnt_watched_again() {
+        let dir = tempfile::tempdir().expect("dir");
+        let may = Arc::new(AtomicBool::new(true));
+        let allowed = may.clone();
+        let tree = watch_tree(
+            dir.path(),
+            Arc::new(move |_| allowed.load(Ordering::Relaxed)),
+            Arc::new(AtomicBool::new(false)),
+            Arc::new(Known::default()),
+            Arc::new(|_| {}),
+        )
+        .expect("watch");
+        may.store(false, Ordering::Relaxed);
+        assert!(Tree::rest(&Arc::downgrade(&tree)));
+        // One that rests already isn't woken by a failure, which would cut a rename's wait short.
+        assert!(!Tree::rest(&Arc::downgrade(&tree)));
+        let me = Arc::downgrade(&tree);
+        thread::spawn(move || Tree::rested(&me));
+        thread::sleep(Duration::from_millis(300));
+        assert!(tree.lock().expect("the tree").resting);
+    }
+
+    /// The tree's documents after `docs`, which had `docs/deep/a.md`, was replaced by what `put` puts there, as what's
+    /// added and what's removed.
+    fn replaced(put: impl FnOnce(&Path)) -> (Vec<String>, Vec<String>) {
+        let dir = tempfile::tempdir().expect("dir");
+        let root = dir.path().join("root");
+        write(&root, "docs/deep/a.md");
+        let known = Known::default();
+        known.add(&[found(&root, &root.join("docs/deep/a.md")).expect("inside")]);
+        fs::remove_dir_all(root.join("docs")).expect("delete");
+        put(&root.join("docs"));
+        let changed = changes(
+            &Root::new(&root),
+            [(root.join("docs"), true)],
+            &AtomicBool::new(false),
+            &known,
+        );
+        assert!(known.lock().is_empty(), "nothing is known there any more");
+        let again = changes(
+            &Root::new(&root),
+            [(root.join("docs/deep/a.md"), true)],
+            &AtomicBool::new(false),
+            &known,
+        );
+        assert!(again.added.is_empty(), "nothing is there by its old path either");
+        let names = |all: Vec<Vec<String>>| all.iter().map(|parts| parts.join("/")).collect();
+        (
+            names(changed.added.into_iter().map(|found| found.parts).collect()),
+            names(changed.removed),
+        )
+    }
+
+    #[test]
+    fn file_6_2_a_folder_replaced_by_a_file_takes_its_documents_away() {
+        let (added, removed) = replaced(|docs| fs::write(docs, "a file").expect("write"));
+        assert!(added.is_empty());
+        assert_eq!(removed, ["docs"]);
+    }
+
+    #[test]
+    fn file_5_5_file_6_2_a_folder_replaced_by_a_link_to_one_takes_its_documents_away() {
+        let outside = tempfile::tempdir().expect("dir");
+        write(outside.path(), "deep/a.md");
+        let (added, removed) = replaced(|docs| link_folder(outside.path(), docs));
+        assert!(added.is_empty(), "nothing behind the link is added");
+        assert_eq!(removed, ["docs"]);
+    }
+
+    #[test]
+    fn file_6_2_a_document_replaced_by_a_folder_of_its_name_gives_way_to_whats_in_it() {
+        let dir = tempfile::tempdir().expect("dir");
+        write(dir.path(), "a.md/inside.md");
+        let known = Known::default();
+        known.lock().insert(vec!["a.md".to_string()]);
+        let changed = changes(
+            &Root::new(dir.path()),
+            [(dir.path().join("a.md"), true)],
+            &AtomicBool::new(false),
+            &known,
+        );
+        assert_eq!(changed.removed, vec![vec!["a.md".to_string()]]);
+        assert_eq!(changed.added[0].parts, ["a.md", "inside.md"]);
+        assert!(known.lock().contains(&changed.added[0].parts));
     }
 
     #[test]

@@ -13,6 +13,8 @@ import {
     setFakeDelay,
     setFakeFailing,
     setFakeFile,
+    setFakeFilesUnreported,
+    setFakeOffline,
 } from '../fake/fake-core.ts';
 import type { RenderOptions } from '../document/render-client.ts';
 import { Settings } from './settings.svelte.ts';
@@ -601,6 +603,55 @@ test('FILE-6.1 a tab closed while its watching starts isn’t left watched', asy
     await opening;
     expect(state.tabs).toEqual([]);
     await expect.poll(() => fakeWatched().has(path)).toBe(false);
+});
+
+/** The HTML of the document shown. */
+function html(state: WindowState): string | undefined {
+    const shown = state.document?.shown;
+    return shown?.kind === 'rendered' ? shown.html : undefined;
+}
+
+test('FILE-6.1 a save while a session’s tab is still being watched for the first time is shown', async () => {
+    installFakeCore({ files: { [path]: '# Notes' } });
+    const state = new WindowState();
+    setFakeDelay('watch_document', 200);
+    const restoring = state.restore({ folder: null, tabs: [{ path, pinned: false }], active: 0, expanded: [] });
+    await expect.poll(() => state.tabs.length).toBe(1);
+    // Long enough for a read that didn't wait. No watcher is there yet to tell of the save.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await setFakeFilesUnreported({ [path]: '# Saved' });
+    await restoring;
+    await expect.poll(() => html(state)).toContain('Saved</h1>');
+});
+
+test('FILE-6.1 a session’s tab closed while its watching starts isn’t read or left watched', async () => {
+    installFakeCore({ files: { [path]: '# Notes' } });
+    const state = new WindowState();
+    setFakeDelay('watch_document', 100);
+    const restoring = state.restore({ folder: null, tabs: [{ path, pinned: false }], active: 0, expanded: [] });
+    await expect.poll(() => state.tabs.length).toBe(1);
+    const closed = state.document;
+    state.closeTab();
+    await restoring;
+    await expect.poll(() => fakeWatched().has(path)).toBe(false);
+    expect(closed?.reading).toBe(false);
+    expect(closed?.shown).toBeUndefined();
+});
+
+test('FILE-6.1 HOME-3.2 a save as a tab back in reach is first watched is shown', async () => {
+    const share = '\\\\server\\share';
+    const shared = `${share}\\notes.md`;
+    installFakeCore({ files: { [shared]: '# Notes' }, offline: [share] });
+    const state = new WindowState();
+    await state.restore({ folder: null, tabs: [{ path: shared, pinned: false }], active: 0, expanded: [] });
+    await expect.poll(() => state.document?.readError).toBeDefined();
+    setFakeOffline(share, false);
+    setFakeDelay('watch_document', 200);
+    const retrying = state.retry();
+    await expect.poll(() => html(state)).toContain('Notes</h1>');
+    await setFakeFilesUnreported({ [shared]: '# Saved' });
+    await retrying;
+    expect(html(state)).toContain('Saved</h1>');
 });
 
 test('FILE-4.2 replacing a folder saves its session, then closes and unwatches its tabs', async () => {

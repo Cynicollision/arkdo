@@ -361,6 +361,106 @@ fn file_2_2_a_folder_that_isnt_there_says_so() {
 }
 
 #[test]
+fn file_5_2_stop_holds_for_an_opening_still_waiting_for_its_folder() {
+    let core = Core::new(Vec::new());
+    let folder = core.folder("docs", &["a.md"]);
+    let end = |id: u64| loop {
+        let scan = core.scans.recv_timeout(LIMIT).expect("the walk ends");
+        if scan["id"] == id && !scan["end"].is_null() {
+            return scan["end"].clone();
+        }
+    };
+    // The core hasn't noted the opening yet, as while a slow share answers.
+    core.ok::<()>("stop_folder_scan", json!({ "id": 1 }));
+    core.ok::<bool>("open_folder", json!({ "path": folder, "id": 1 }));
+    assert_eq!(end(1), "stopped");
+    // It's still watched, and Rescan walks it.
+    assert_eq!(core.openings_told_of_a_change(&folder, Duration::from_secs(2)), [1]);
+    core.ok::<bool>("open_folder", json!({ "path": folder, "id": 2 }));
+    assert_eq!(end(2), "complete");
+}
+
+#[test]
+fn app_4_4_an_opening_from_before_a_reload_doesnt_open_after_it() {
+    use tauri::Manager;
+    let core = Core::new(Vec::new());
+    let folder = core.folder("docs", &["a.md"]);
+    let _: Value = core.ok("startup", json!({}));
+    // The opening notes the folder among the recents once it's the newest, so holding those holds it there.
+    let sessions = core._app.state::<crate::commands::SessionStore>();
+    let held = sessions.0.lock().expect("the session's lock");
+    let (window, path) = (core.window.clone(), folder.clone());
+    let opening = std::thread::spawn(move || ok::<bool>(&window, "open_folder", json!({ "path": path, "id": 1 })));
+    let started = std::time::Instant::now();
+    while core.stopping().is_none() {
+        assert!(started.elapsed() < LIMIT, "the opening is noted");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let _: Value = core.ok("startup", json!({}));
+    drop(held);
+    opening.join().expect("the opening answers");
+    assert_eq!(core.stopping(), None, "no folder is open");
+    assert!(core.scans.try_recv().is_err(), "nothing is walked");
+    assert!(
+        core.openings_told_of_a_change(&folder, Duration::from_secs(1))
+            .is_empty()
+    );
+    // The window's own first opening, numbered the same, opens.
+    assert_eq!(core.open_folder(&folder, 1), 2);
+}
+
+#[test]
+fn file_6_5_file_6_2_the_open_folder_deleted_and_made_again_is_watched_again() {
+    let core = Core::new(Vec::new());
+    let folder = core.folder("docs", &["a.md"]);
+    core.open_folder(&folder, 1);
+    std::thread::sleep(Duration::from_secs(1));
+    let told = |what: &str, is: &dyn Fn(&Value) -> bool| {
+        let started = std::time::Instant::now();
+        while started.elapsed() < LIMIT {
+            if core.changes.recv_timeout(LIMIT).is_ok_and(|report| is(&report)) {
+                return;
+            }
+        }
+        panic!("not told that {what}");
+    };
+    fs::remove_dir_all(&folder).expect("delete");
+    told("it went", &|report| report["exists"] == false);
+    fs::create_dir(&folder).expect("create");
+    told("it came back", &|report| report["exists"] == true);
+    // The window walks it again then, but the core's own watching comes back without that too.
+    std::thread::sleep(crate::folder::POLL_EVERY + Duration::from_secs(1));
+    assert_eq!(core.openings_told_of_a_change(&folder, Duration::from_secs(2)), [1]);
+}
+
+#[test]
+fn file_6_1_a_document_opened_through_a_link_reports_its_saves_until_it_leads_to_another_computer() {
+    let core = Core::new(Vec::new());
+    let folder = core.folder("docs", &["CLAUDE.md"]);
+    let (document, link) = (folder.join("CLAUDE.md"), folder.join("AGENTS.md"));
+    let lead = |to: &Path| {
+        #[cfg(windows)]
+        std::os::windows::fs::symlink_file(to, &link).expect("link");
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(to, &link).expect("link");
+    };
+    lead(Path::new("CLAUDE.md"));
+    core.ok::<()>("watch_document", json!({ "path": link }));
+    assert!(core.told_of_a_save(&document, LIMIT));
+    while core.documents.recv_timeout(Duration::from_millis(500)).is_ok() {}
+    fs::remove_file(&link).expect("delete");
+    lead(&on_another_computer("a.md"));
+    let mut last = core.documents.recv_timeout(LIMIT).expect("the new link reported");
+    while let Ok(next) = core.documents.recv_timeout(Duration::from_millis(500)) {
+        last = next;
+    }
+    // It isn't looked at, so it counts as there, and reading it says why it isn't shown (APP-5.2).
+    assert_eq!(last, json!({ "path": link, "exists": true }));
+    let read = core.call::<Value>("read_document", json!({ "path": link, "reload": true }));
+    assert!(read.expect_err("refused").to_string().contains(crate::shares::REFUSED));
+}
+
+#[test]
 fn file_6_1_file_6_3_a_watched_document_reports_its_saves_and_its_deletion_until_unwatched() {
     let core = Core::new(Vec::new());
     let folder = core.folder("docs", &["a.md"]);

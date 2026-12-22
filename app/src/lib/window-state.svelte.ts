@@ -293,6 +293,11 @@ export class Tab {
      * watched once its file can be read (HOME-3.2).
      */
     unwatched = false;
+    /**
+     * Its watching while it's being set up, for a tab brought back with a session. It's read only after, so a
+     * save in between isn't missed (FILE-6.1).
+     */
+    watching: Promise<void> | undefined;
 
     constructor(document: OpenDocument, pinned = false) {
         this.document = document;
@@ -877,13 +882,22 @@ export class WindowState {
         if (tab) await this.#read(tab);
     }
 
-    /** Reads a tab's document as it's shown, then watches it if it isn't watched yet and could be read. */
+    /**
+     * Reads a tab's document as it's shown, once its watching is set up. One that isn't watched yet, since it was out
+     * of reach, is watched if it could be read, then read again for what was saved in between (FILE-6.1).
+     */
     async #read(tab: Tab): Promise<void> {
+        // Any other tab is read at once, so what goes to a place in it knows that what's shown is about to change.
+        if (tab.watching) {
+            await tab.watching;
+            if (!this.tabs.includes(tab)) return;
+        }
         // A tab brought back with a session is read for the first time, which isn't a reload (VIEW-5.5).
         await tab.document.load(tab.document.shown !== undefined);
         if (!tab.unwatched || tab.document.readError !== undefined) return;
         tab.unwatched = false;
         await this.#watched(tab);
+        if (this.tabs.includes(tab)) await tab.document.load(true);
     }
 
     /** Watches a tab's document, and stops if the tab closed meanwhile and no other has the file open. */
@@ -1251,10 +1265,14 @@ export class WindowState {
             restored.push(tab);
             if (index === active) activeTab = tab;
         });
+        for (const tab of restored) {
+            if (tab.unwatched) continue;
+            tab.watching = this.#watched(tab).finally(() => (tab.watching = undefined));
+        }
         const shown = activeTab ?? restored[0];
         // Showing a stale tab reads it, so only the one shown is read now.
         if (shown) this.activate(shown);
-        await Promise.all(restored.filter((tab) => !tab.unwatched).map((tab) => this.#watched(tab)));
+        await Promise.all(restored.map((tab) => tab.watching));
     }
 
     /**

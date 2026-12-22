@@ -14,12 +14,12 @@ pub enum PathKind {
     Document,
     /// A folder.
     Folder,
-    /// A file of another kind (FILE-1.5).
+    /// A file of another kind (FILE-1.5), or something that isn't a file, such as a named pipe, whatever its name.
     Other,
     /// Nothing is there.
     Missing,
-    /// The drive, share or volume it's on can't be reached now, as when a share is offline or a drive unplugged, so
-    /// whether it's there can't be told.
+    /// It can't be looked at now, so whether it's there can't be told: the drive, share or volume it's on can't be
+    /// reached, as when a share is offline or a drive unplugged, or its folder can't be read for want of permission.
     Unavailable,
 }
 
@@ -55,7 +55,7 @@ pub fn file_url_paths(urls: &[tauri::Url]) -> Vec<PathBuf> {
 
 /// A path with `.` and `..` folded away by its text alone, as the shell reads them, so links aren't followed. `..`
 /// above the root stays at the root.
-fn normalize(path: &Path) -> PathBuf {
+pub fn normalize(path: &Path) -> PathBuf {
     let mut normal = PathBuf::new();
     for component in path.components() {
         match component {
@@ -80,7 +80,7 @@ pub fn inspect(paths: &[PathBuf]) -> Vec<InspectedPath> {
                 Err(error) if is_missing(path, &error) => PathKind::Missing,
                 Err(_) => PathKind::Unavailable,
                 Ok(meta) if meta.is_dir() => PathKind::Folder,
-                Ok(_) if is_markdown(path) => PathKind::Document,
+                Ok(meta) if meta.is_file() && is_markdown(path) => PathKind::Document,
                 Ok(_) => PathKind::Other,
             };
             InspectedPath {
@@ -91,10 +91,16 @@ pub fn inspect(paths: &[PathBuf]) -> Vec<InspectedPath> {
         .collect()
 }
 
+/// Whether `error`, from looking at a path, says that nothing is at it. Where a file has taken the place of a folder on
+/// the way, the Mac says that it isn't a folder.
+pub fn is_gone(error: &io::Error) -> bool {
+    matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory)
+}
+
 /// Whether `error`, from looking at `path`, means nothing is there: the file isn't found and the drive, share or
 /// volume it's on is there. Otherwise it's out of reach for now, which some systems also report as not found.
 pub fn is_missing(path: &Path, error: &io::Error) -> bool {
-    error.kind() == io::ErrorKind::NotFound && volume_root(path).is_none_or(|root| root.is_dir())
+    is_gone(error) && volume_root(path).is_none_or(|root| root.is_dir())
 }
 
 /// The root of the drive or share a path is on (`C:\`, `\\server\share\`), or of its volume on the Mac
@@ -185,6 +191,35 @@ pub mod tests {
             kinds,
             [PathKind::Document, PathKind::Other, PathKind::Folder, PathKind::Missing]
         );
+    }
+
+    #[test]
+    fn file_6_3_a_path_through_what_is_now_a_file_is_missing() {
+        let dir = tempfile::tempdir().expect("dir");
+        fs::write(dir.path().join("docs"), "a file").expect("write");
+        assert_eq!(
+            inspect(&[dir.path().join("docs").join("a.md")])[0].kind,
+            PathKind::Missing
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn app_4_1_a_named_pipe_isnt_a_document_whatever_its_name() {
+        let dir = tempfile::tempdir().expect("dir");
+        assert_eq!(inspect(&[named_pipe(dir.path())])[0].kind, PathKind::Other);
+    }
+
+    /// A named pipe called `pipe.md` in `folder`, which nothing ever writes to.
+    #[cfg(unix)]
+    pub fn named_pipe(folder: &Path) -> PathBuf {
+        let pipe = folder.join("pipe.md");
+        let made = std::process::Command::new("mkfifo")
+            .arg(&pipe)
+            .status()
+            .expect("mkfifo runs");
+        assert!(made.success());
+        pipe
     }
 
     /// A path on a drive or volume that isn't there: a drive letter not in use, or a volume not mounted.

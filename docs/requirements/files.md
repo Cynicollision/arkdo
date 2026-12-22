@@ -52,11 +52,11 @@ How documents and folders get into Arkdo: double-clicking, the command line, the
 
 | ID | Requirement | Status |
 |---|---|---|
-| FILE-6.1 | Every open document shall be watched, and reloaded when it changes (VIEW-5). | Partial |
+| FILE-6.1 | Every open document shall be watched, and reloaded when it changes (VIEW-5). One opened through a symbolic link is reloaded when the file it leads to changes. | Implemented |
 | FILE-6.2 | The open folder shall be watched. A new document, or a folder that gains its first document, shall appear in the tree within a second. One that's deleted, or a folder left with no documents, shall disappear. | Implemented |
 | FILE-6.3 | When an open document is deleted or moved, its tab shall keep the last content shown, mark the tab, and show **This file was deleted or moved.** with **Close Tab**. If a file appears at that path again, the tab reloads it and the banner goes. | Implemented |
 | FILE-6.4 | A renamed document shall show in the tree as one file gone and one new, since renames can't be tracked reliably on every platform. An open tab of the old name acts as in FILE-6.3. | Implemented |
-| FILE-6.5 | If the open folder itself is deleted or moved, the sidebar shall say **This folder no longer exists** with **Close Folder**. | Partial |
+| FILE-6.5 | If the open folder itself is deleted or moved, the sidebar shall say **This folder no longer exists** with **Close Folder**. So does one whose drive or share went away. It's walked again when it comes back. | Implemented |
 | FILE-6.6 | Where the system can't report changes in a folder or to a document (some network shares), the app shall check for changes every 2 seconds instead (owner, 2026-12-03). | Implemented |
 | FILE-6.7 | Having a document or a folder open in Arkdo shall never stop the user moving or renaming the folders above it in the file manager. | Implemented |
 
@@ -74,12 +74,12 @@ How documents and folders get into Arkdo: double-clicking, the command line, the
 - **A document or folder whose name isn't valid Unicode**, which Windows allows, isn't shown in the tree or opened from the command line or a dialog, since the window can't be sent its path.
 - **A folder checked every 2 seconds** (FILE-6.6) is checked only once its walk has reached every folder: one whose walk was stopped (FILE-5.2), or that's past the 20,000-folder limit (FILE-5.4), shows no changes until a **Rescan**. If its share drops during a check, the tree can empty until the next one.
 - **On the Mac, Reveal in Finder on a symbolic link** selects the file it leads to, not the link (FILE-7.1).
-- **A document opened through a symbolic link** isn't reloaded when the file it leads to is saved (FILE-6.1). M04's T11 fixes this and the next two.
-- **A drive or share opened as the folder on Windows** doesn't say it's gone (FILE-6.5).
-- **What's dropped, or chosen in a dialog, while the window starts** can lose its place in front to the session coming back, and so can a document opened while **Reopen** is waiting on a slow drive (FILE-1.2).
+- **What's dropped, or chosen in a dialog, while the window starts** can lose its place in front to the session coming back, and so can a document opened while **Reopen** is waiting on a slow drive (FILE-1.2). M04's T11 fixes this.
 
 ## Notes
 
+- **Stop** pressed while a slow share hasn't answered yet takes effect once it does, before anything is walked (FILE-5.2).
+- Something named `.md` that isn't a file, such as a named pipe, is never opened: it's refused as any other kind is (FILE-1.5), and an open document it takes the place of is gone (FILE-6.3).
 - The drop overlay also says **Open file** for one document, **Open folder and 2 files** for a folder dropped with documents, and **Only one folder can be open at a time** for two folders or more (FILE-3.5, FILE-3.4).
 - A symbolic link to a document isn't shown in the tree, since links aren't followed (FILE-5.5).
 - Filtering the tree with the folder's `.gitignore` is parked in the backlog (owner, 2026-11-29). Skipping `.git`, `.claude` and `node_modules` (TREE-1.3) covers the common case.
