@@ -15,7 +15,7 @@
     import './diagrams.css';
     import { patchDocument } from './patch.ts';
     import { announce } from '../lib/announce.svelte.ts';
-    import { landOn, unmarkLanded } from './landed.ts';
+    import { forgetLanded, landOn, unmarkLanded } from './landed.ts';
     import { closedAround, type Find } from './find.svelte.ts';
     import type { Outline } from './outline.svelte.ts';
     import { capturePlace, restorePlace, type Place } from './place.ts';
@@ -176,6 +176,12 @@
         untrack(tellChange);
     });
     onDestroy(() => clearTimeout(quiet));
+
+    $effect(() => {
+        if (!article) return;
+        const shown = article;
+        return () => forgetLanded(shown);
+    });
 
     // Which blocks are too wide for the document changes as it's zoomed or resized, or a `<details>` in it opens.
     $effect(() => {

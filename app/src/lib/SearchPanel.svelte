@@ -74,10 +74,14 @@
         if (search.waiting || search.progress || search.query.trim() === '') return undefined;
         const short = search.ended === 'limit' || search.ended === 'stopped' ? ` ${foot}` : '';
         const text = total + (total !== '' && short !== '' ? '.' : '') + short;
-        return text === '' ? undefined : { text, of: `${search.query} ${search.matchCase} ${search.wholeWord}` };
+        return text === ''
+            ? undefined
+            : { text, of: `${search.query} ${search.scope} ${search.matchCase} ${search.wholeWord}` };
     });
     let told = '';
     $effect(() => {
+        // Cleared and typed again, the same is said again.
+        if (search.query.trim() === '') told = '';
         if (!outcome || told === `${outcome.of} ${outcome.text}`) return;
         told = `${outcome.of} ${outcome.text}`;
         const { text } = outcome;

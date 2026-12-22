@@ -126,6 +126,28 @@ test('APP-9.2 the zoom and what a search found are said', async () => {
     await expect.poll(said).toContain('No results');
 });
 
+test('APP-9.2 the same outcome of a search is said again in another scope, and after clearing the box', async () => {
+    const screen = await started();
+    await chooseFakeMenuItem('search-folder');
+    const box = screen.getByRole('textbox', { name: 'Search' });
+    const times = () => said().filter((one) => one === 'No results').length;
+    await box.fill('nowhere to be found');
+    await expect.poll(times).toBe(1);
+    await screen.getByText('Open documents').click();
+    await expect.poll(times).toBe(2);
+    await box.fill('');
+    await box.fill('nowhere to be found');
+    await expect.poll(times).toBe(3);
+});
+
+test('FILE-5 APP-9.2 a scan that’s stopped says so', async () => {
+    const screen = await started({ holdScan: true });
+    await screen.getByRole('button', { name: 'Stop' }).click();
+    await expect
+        .poll(said)
+        .toContainEqual(expect.stringMatching(/^Scan stopped at \d+ files\. The tree is incomplete\.$/));
+});
+
 test('APP-9.2 a block too wide for the document has a name while it’s a stop for Tab, and a table stays one', async () => {
     const wide = `\`\`\`\n${'wide '.repeat(200)}\n\`\`\`\n\n| ${'wide'.repeat(200)} |\n|---|\n| b |`;
     await started({ files: { ...files, [b]: wide } });

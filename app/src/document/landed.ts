@@ -29,13 +29,19 @@ export function landOn(element: HTMLElement): void {
 
 /**
  * Takes the mark off, so a patch compares the document as it was rendered. Returns what puts it back, if the heading is
- * still there.
+ * still there and had the keyboard.
  */
 export function unmarkLanded(): () => void {
     const element = landed;
-    if (!element || document.activeElement !== element) return () => undefined;
+    if (!element) return () => undefined;
+    const focused = document.activeElement === element;
     lift(element);
     return () => {
-        if (element.isConnected) landOn(element);
+        if (focused && element.isConnected) landOn(element);
     };
+}
+
+/** Forgets a heading of a document that's going away, which says nothing of losing the keyboard. */
+export function forgetLanded(article: HTMLElement): void {
+    if (landed && article.contains(landed)) lift(landed);
 }

@@ -68,10 +68,15 @@
     /** A walk that takes longer than this says when it's done, in milliseconds. */
     const LONG_SCAN = 1000;
     let scanningSince: number | undefined;
+    /** The folder that's being walked since then: another can be opened meanwhile. */
+    let scanned: Folder | undefined;
     // A screen reader hears how the walk ended, not each count on the way.
     $effect(() => {
         const state = folder.gone ? undefined : folder.scan.state;
+        const walked = folder;
         untrack(() => {
+            if (scanned !== walked) scanningSince = undefined;
+            scanned = walked;
             if (state === 'scanning') {
                 scanningSince ??= performance.now();
                 return;
