@@ -1,5 +1,13 @@
 import { expect, test } from 'vitest';
-import { asksForMenu, followControl, pinched, shortcutFor, toggleFor, zoomsWebview } from './shortcuts.ts';
+import {
+    asksForMenu,
+    closesSmallWindow,
+    followControl,
+    pinched,
+    shortcutFor,
+    toggleFor,
+    zoomsWebview,
+} from './shortcuts.ts';
 
 function press(key: string, modifiers: KeyboardEventInit = {}): KeyboardEvent {
     return new KeyboardEvent('keydown', { key, ...modifiers });
@@ -162,6 +170,22 @@ test('VIEW-6.3 on Windows, the webview’s own zoom keys are the app’s, whatev
     expect(zoomsWebview(minus, true)).toBe(false);
     expect(zoomsWebview(press('_', { shiftKey: true, keyCode: 189 }), false)).toBe(false);
     expect(zoomsWebview(press('o', { ctrlKey: true, keyCode: 79 }), false)).toBe(false);
+});
+
+test('APP-3.2 on Windows, shortcuts work on a layout without Latin letters, by Windows’ name for the key', () => {
+    // Russian: W's key types ц, and the comma's б. Hebrew: W's types an apostrophe.
+    for (const typed of ['ц', "'"]) {
+        const close = press(typed, { ctrlKey: true, keyCode: 87 });
+        expect(shortcutFor(close, false)).toBe('close-tab');
+        expect(closesSmallWindow(close, false)).toBe(true);
+    }
+    expect(shortcutFor(press('Щ', { ctrlKey: true, shiftKey: true, keyCode: 79 }), false)).toBe('open-folder');
+    expect(shortcutFor(press('б', { ctrlKey: true, keyCode: 188 }), false)).toBe('preferences');
+    // Typing, and keys with no shortcut, are still none.
+    expect(shortcutFor(press('ц', { keyCode: 87 }), false)).toBeUndefined();
+    expect(shortcutFor(press('о', { ctrlKey: true, keyCode: 74 }), false)).toBeUndefined();
+    // By its name, not its place: on a Turkish F keyboard, ğ is where W is on others.
+    expect(shortcutFor(press('ğ', { ctrlKey: true, code: 'KeyW', keyCode: 219 }), false)).toBeUndefined();
 });
 
 test('APP-3.3 on Windows, a wheel with Control is a pinch only while the key is up', () => {

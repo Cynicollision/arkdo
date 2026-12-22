@@ -1,14 +1,21 @@
 import { clearMocks } from '@tauri-apps/api/mocks';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, render } from 'vitest-browser-svelte';
 import App from './App.svelte';
-import { fakeContextMenus, fakeWindowCloses, installFakeCore, type FakeCoreOptions } from './fake/fake-core.ts';
+import {
+    fakeContextMenus,
+    fakeMenuPlaces,
+    fakeWindowCloses,
+    installFakeCore,
+    type FakeCoreOptions,
+} from './fake/fake-core.ts';
 import { isMac } from './lib/shortcuts.ts';
 
 // The app stops listening to the core as it's unmounted, so it goes before the fake core does.
 afterEach(() => {
     cleanup();
     clearMocks();
+    vi.restoreAllMocks();
 });
 
 const folder = 'C:\\repo';
@@ -38,6 +45,19 @@ function key(type: 'keydown' | 'keyup', key: string, init: KeyboardEventInit = {
     window.dispatchEvent(event);
     return event;
 }
+
+test('APP-9.3 a menu opens where it’s asked for when the system makes the page larger', async () => {
+    const screen = await started({ startupPaths: [folder, path] });
+    await expect.element(screen.getByRole('heading', { name: 'Readme' })).toBeVisible();
+    vi.spyOn(window, 'devicePixelRatio', 'get').mockReturnValue(1.5);
+    const tab = screen.getByRole('tab').element();
+    tab.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 100, clientY: 20 }));
+    await expect.poll(() => fakeMenuPlaces().at(-1)).toEqual([150, 30]);
+    const button = screen.getByRole('button', { name: 'All tabs' });
+    await button.click();
+    const { left, bottom } = button.element().getBoundingClientRect();
+    await expect.poll(lastMenu).toMatchObject({ kind: 'tabList', x: left * 1.5, y: bottom * 1.5 });
+});
 
 // The Mac's menus are the system's menu bar, so it has no ☰ button.
 test.skipIf(isMac())('APP-3.5 the ☰ button starts the sidebar header with a folder open', async () => {

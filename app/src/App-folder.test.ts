@@ -426,7 +426,9 @@ test('TREE-2.6 a hidden sidebar stays hidden at the next start, at its remembere
 });
 
 test('TREE-2.6 the sidebar’s edge resizes it, within its limits, and the width is remembered', async () => {
-    await started({ settings: { sidebarWidth: 590 } });
+    const screen = await started({ settings: { sidebarWidth: 590 } });
+    // Room for the sidebar at its widest.
+    screen.container.style.width = '1000px';
     const edge = document.querySelector<HTMLElement>('[role="separator"]');
     edge?.focus();
     await userEvent.keyboard('{ArrowRight}');

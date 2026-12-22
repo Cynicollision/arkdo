@@ -13,7 +13,8 @@ const STOPS: readonly Part[] = ['tree', 'search', 'tabs', 'document', 'outline']
 
 /** What takes the keyboard in a part, the first of these that's there. A part without any only gets back what had it. */
 const ENTRIES: Partial<Record<Part, readonly string[]>> = {
-    tree: ['[role="treeitem"][tabindex="0"]', '.message button', 'button'],
+    // The tree itself while it has no rows, as while its folder is walked again, where no key does anything.
+    tree: ['[role="treeitem"][tabindex="0"]', '[role="tree"]', '.message button', 'button'],
     search: ['input[type="text"]'],
     tabs: ['[role="tab"][aria-selected="true"]'],
     outline: ['[role="treeitem"][tabindex="0"]', '.message'],
@@ -40,7 +41,10 @@ export function partOf(element: Element | null): Part | undefined {
 function give(element: HTMLElement | null | undefined): boolean {
     if (!element || !visible(element)) return false;
     element.focus({ preventScroll: true });
-    return document.activeElement === element;
+    const took = document.activeElement === element;
+    // Noted here too, since `focusin` isn't heard while another app is in front, as when a `git pull` has it walked again.
+    if (took) awaitingRows = emptyTree(element);
+    return took;
 }
 
 /** Gives the keyboard to a part of the window, if it shows. */
@@ -99,11 +103,35 @@ export function preferDocument(opened: Promise<boolean>): void {
     opened.then(done, () => done(false));
 }
 
-/** Gives the tree the keyboard until a document comes: its first stop, or its header's while no row is drawn yet. */
+/** Gives the tree the keyboard until a document comes: its first stop, or itself while no row is drawn yet. */
 function standBy(): void {
     if (!focusPart('tree')) return;
     standIn = document.activeElement ?? undefined;
     been = been.filter(({ part }) => part !== 'tree');
+}
+
+/**
+ * The tree has the keyboard with no rows to have it, as when its folder is walked again, so it's for the row Tab stops
+ * at once there is one. The rows come a batch at a time, so until the one it was on is back that can be another, and
+ * it follows until a key is pressed on one.
+ */
+let awaitingRows = false;
+
+/** Whether this is the folder's tree while it has no rows. */
+function emptyTree(element: Element | null): boolean {
+    return (
+        partOf(element) === 'tree' &&
+        element?.getAttribute('role') === 'tree' &&
+        !element.querySelector('[role="treeitem"]')
+    );
+}
+
+/** Moves the keyboard to the row Tab stops at, while it's awaited. */
+function followRow(): void {
+    if (!awaitingRows) return;
+    const row = partElement('tree')?.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]');
+    if (!row || row === document.activeElement || !give(row)) return;
+    awaitingRows = true;
 }
 
 /** Puts the keyboard back if it's nowhere: where it was, or else in the document, or in the tree with none. */
@@ -170,11 +198,13 @@ export function keepFocus(): () => void {
     const focusin = (event: FocusEvent) => {
         moving = false;
         standIn = tabbing = undefined;
+        awaitingRows = emptyTree(event.target as Element | null);
         note(event.target as Element | null);
     };
     const keydown = (event: KeyboardEvent) => {
         pressed = false;
         standIn = undefined;
+        awaitingRows &&= !document.activeElement?.matches('[role="treeitem"]');
         tabbing = event.key === 'Tab' && !event.ctrlKey && !event.metaKey ? (event.shiftKey ? -1 : 1) : undefined;
     };
     // A press beside every control leaves it nowhere. It's put back once the button is let go, so selecting text goes on.
@@ -187,6 +217,7 @@ export function keepFocus(): () => void {
         // A right-click's menu takes the release.
         pressed = mainPress(event);
         standIn = tabbing = undefined;
+        awaitingRows = false;
     };
     /** Let go of outside the window, say. */
     const away = () => (pressed = false);
@@ -201,6 +232,8 @@ export function keepFocus(): () => void {
     const observer = new MutationObserver((records) => {
         if (moving) return;
         const element = document.activeElement;
+        // What stands in for a document finds its row in `settle`, and goes on standing in.
+        if (element !== standIn) followRow();
         // Asking whether it can be seen lays the page out, so only what can hide it or turn it off does.
         if (
             !element ||
@@ -229,6 +262,7 @@ export function keepFocus(): () => void {
     return () => {
         been = [];
         opening = standIn = undefined;
+        awaitingRows = false;
         clearTimeout(timer);
         observer.disconnect();
         window.removeEventListener('focusin', focusin, true);

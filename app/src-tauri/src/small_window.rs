@@ -77,6 +77,8 @@ pub fn open<R: Runtime>(
         .theme(theme)
         // Shown once it's its size (`show`).
         .visible(false)
+        // Nor does it reload, print or find as a browser does (APP-1.5).
+        .browser_accelerator_keys(false)
         .on_navigation(move |url| links::is_app_page(url, dev_server.as_ref(), &[small.page]))
         .on_new_window(|_, _| NewWindowResponse::Deny)
         .build();

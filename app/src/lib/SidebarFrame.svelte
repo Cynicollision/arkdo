@@ -48,12 +48,15 @@
     let dragFrom = { x: 0, width: 0 };
     const shownWidth = $derived(dragged ?? width);
 
+    /** The width drawn, without the border, which a narrow window can make less than the stored one. */
+    function drawnWidth(edge: EventTarget | null): number {
+        return limited((edge as HTMLElement | null)?.parentElement?.clientWidth ?? width);
+    }
+
     function edgeDown(event: PointerEvent): void {
         if (!mainPress(event)) return;
         event.preventDefault();
-        // A narrow window may draw it narrower than its stored width, so the drag starts from the width drawn.
-        const drawn = (event.currentTarget as HTMLElement).parentElement?.offsetWidth ?? width;
-        dragFrom = { x: event.clientX, width: limited(drawn) };
+        dragFrom = { x: event.clientX, width: drawnWidth(event.currentTarget) };
         dragged = dragFrom.width;
         // Capturing fails for a pointer that's already gone; the drag then ends at the next move's release.
         try {
@@ -74,7 +77,7 @@
         dragged = undefined;
     }
 
-    /** ← and → move the edge 10 pixels at a time. */
+    /** ← and → move the edge 10 pixels at a time, from where it's drawn. */
     const EDGE_STEP = 10;
     function edgeKey(event: KeyboardEvent): void {
         // Alt+← and Alt+→ are Back and Forward, so modified arrows are left to the app's shortcuts.
@@ -82,7 +85,10 @@
         const step = event.key === 'ArrowLeft' ? -EDGE_STEP : event.key === 'ArrowRight' ? EDGE_STEP : 0;
         if (step === 0) return;
         event.preventDefault();
-        const next = limited(width + step * outward);
+        const drawn = drawnWidth(event.currentTarget);
+        // Held back by a narrow window it can't be drawn wider, and its stored width is kept for a wider one.
+        if (step * outward > 0 && drawn < width) return;
+        const next = limited(drawn + step * outward);
         if (next !== width) onresize(next);
     }
 </script>

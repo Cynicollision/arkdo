@@ -10,7 +10,7 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 | APP-1.2 | The app's own interface (menus, tabs, tree, status bar, dialogs) shall use the system's UI font: Segoe UI Variable on Windows, SF Pro on the Mac. | Implemented |
 | APP-1.3 | The app shall follow the system's light or dark mode, switching live when the system does, unless **View → Theme** (or Preferences, PREF-2.3) sets Light or Dark. | Implemented |
 | APP-1.4 | The window shall have the system's own title bar and window controls, including Snap layouts on Windows. It shall reopen at its last size, position and maximized state, and on a visible screen if that monitor is gone. Closed in full screen, it reopens at the size and position it had before. | Implemented |
-| APP-1.5 | Dialogs (open file, open folder) shall be the system's own, and context menus shall be native menus. | Partial |
+| APP-1.5 | Dialogs (open file, open folder) shall be the system's own, and context menus shall be native menus. | Implemented |
 | APP-1.6 | Text and icons shall be sharp at every display scale, and the window shall adjust when moved between monitors with different scales. | Implemented |
 
 ## APP-2 The window says where you are
@@ -87,15 +87,13 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 |---|---|---|
 | APP-9.1 | Text shall meet WCAG AA contrast in both light and dark, in the interface and in documents, code highlighting included. | Implemented |
 | APP-9.2 | Every control shall have a visible focus ring and a name a screen reader can read. The tree and the tabs shall expose their roles (tree, tab list), and a tab shall say its marks in words. What changes by itself shall be said: a bar over the document, **Copied**, the zoom, and what a search or a stopped or long scan came to, but not its counts on the way. A reload isn't said: it comes from saving in another app, and coming back to Arkdo has the screen reader say what has the keyboard (owner, 2026-12-21). | Implemented |
-| APP-9.3 | The app shall respect the system's reduced-motion setting, in the interface and in diagrams, whose edges can be drawn as moving, and Windows' text size setting, with the whole interface usable at 150%. An animated image in a document plays as the system's webview plays it. | Partial |
+| APP-9.3 | The app shall respect the system's reduced-motion setting, in the interface and in diagrams, whose edges can be drawn as moving, and Windows' text size setting, with the whole interface usable at 150%. An animated image in a document plays as the system's webview plays it. | Implemented |
 
 ## Known gaps
 
 - **The menus aren't complete** (APP-3.1). They have **Open File…**, **Open Folder…**, **Open Recent**, **Close Tab**, **Close Folder**, **Reveal in File Explorer** and **Exit**; the zoom, **Width**, **Theme**, **Show Sidebar**, **Expand All** and **Collapse All** and **Show Outline**; **Back**, **Forward**, **Next Tab**, **Previous Tab** and **Reopen Closed Tab**; and **Find…**, **Find Next**, **Find Previous**, **Search Folder…** and **Quick Open…**; and **Preferences…** (the Mac's **Settings…**), **About Arkdo**, **Credits and Licenses** and **Arkdo on GitHub**. **Check for Updates…** arrives with M05.
 - **Installing is the Mac's alone so far.** The Windows installer, its file association and its place on the release come with M05 (APP-7.2, APP-7.5), and the time to open a document has been measured only on the Mac: about half a second with Arkdo closed and 150 ms with it running, on an Apple silicon laptop (APP-1.1).
-- **On Windows, the browser's print dialog and find bar** open from Preferences and About with Ctrl+P and Ctrl+F (APP-1.5). M04's T11 fixes this and the three after the next.
-- **On Windows with larger text, menus open away from what they're for** (APP-9.3), as far as the code says. It's to be tried first (M04, To try on Windows).
-- **A paragraph of thousands of images freezes the window** while they're settled (APP-4.1).
+- **A paragraph of thousands of images freezes the window** while they're settled (APP-4.1). M04's T11 fixes this and the next.
 - **Windows' licenses' file lacks Microsoft's WebView2 loader** (APP-6.2), which the exe carries. The Mac's has all but a few lines of Vite's.
 
 ## Notes

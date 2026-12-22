@@ -359,6 +359,7 @@
         background: var(--ui-hover);
     }
 
+    .tree:focus-visible,
     .row:focus-visible {
         outline: 2px solid var(--focus);
         outline-offset: -2px;

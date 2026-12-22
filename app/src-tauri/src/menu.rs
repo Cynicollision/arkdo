@@ -20,7 +20,7 @@ use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
-use tauri::{AppHandle, Emitter, LogicalPosition, Manager, Runtime, Window};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, Runtime, Window};
 
 /// The ids of the menu items the front end handles, the context menus' included.
 pub const OPEN_FILE: &str = "open-file";
@@ -618,18 +618,18 @@ pub enum ContextMenu {
     /// Right-clicking a row of the tree (TREE-2.5): **Open** only on a document.
     #[serde(rename_all = "camelCase")]
     TreeRow { document: bool },
-    /// The sidebar header's ⋯ menu (TREE-2.7), under the button at `x` and `y`, in logical pixels from the window's
+    /// The sidebar header's ⋯ menu (TREE-2.7), under the button at `x` and `y`, in the screen's pixels from the window's
     /// top left.
     #[serde(rename_all = "camelCase")]
     FolderMenu { x: f64, y: f64 },
     /// Right-clicking a recent on Home (HOME-1.3): **Reveal in File Explorer** only while it exists.
     #[serde(rename_all = "camelCase")]
     Recent { exists: bool },
-    /// The ☰ button's menu at `x` and `y`, in logical pixels from the window's top left (APP-3.5).
+    /// The ☰ button's menu at `x` and `y`, in the screen's pixels from the window's top left (APP-3.5).
     #[serde(rename_all = "camelCase")]
     AppMenu { x: f64, y: f64 },
     /// The ▾ list of the unpinned row's tabs (TAB-1.8), by name, with the active one checked, under the button at
-    /// `x` and `y`, in logical pixels from the window's top left.
+    /// `x` and `y`, in the screen's pixels from the window's top left.
     #[serde(rename_all = "camelCase")]
     TabList {
         names: Vec<String>,
@@ -639,10 +639,33 @@ pub enum ContextMenu {
     },
 }
 
-/// Opens a context menu, at `at` in the window, in logical pixels, or else at the pointer. A button's menu has its own
-/// place. The item chosen comes back as a menu event, as the menu bar's do.
+impl ContextMenu {
+    /// Where a button's menu opens, which has its own place.
+    fn place(&self) -> Option<(f64, f64)> {
+        match *self {
+            Self::AppMenu { x, y } | Self::FolderMenu { x, y } | Self::TabList { x, y, .. } => Some((x, y)),
+            _ => None,
+        }
+    }
+}
+
+/// Opens a context menu, at `at` in the window, in the screen's pixels, or else at the pointer. A button's menu has its
+/// own place. The page works out the screen's pixels, since only it knows what Windows' text size makes of its own
+/// (APP-9.3). The item chosen comes back as a menu event, as the menu bar's do.
 pub fn popup<R: Runtime>(window: &Window<R>, menu: ContextMenu, at: Option<(f64, f64)>) -> tauri::Result<()> {
-    let app = window.app_handle();
+    let at = menu.place().or(at);
+    let Some(menu) = context_menu(window.app_handle(), menu)? else {
+        return Ok(());
+    };
+    match at {
+        Some((x, y)) => window.popup_menu_at(&menu, PhysicalPosition::new(x, y)),
+        None => window.popup_menu(&menu),
+    }
+}
+
+/// Builds a context menu, unless there's nothing to show in it. `&` marks each item's access key on Windows, each its
+/// own in its menu, or pressing it would only go between the two.
+fn context_menu<R: Runtime>(app: &AppHandle<R>, menu: ContextMenu) -> tauri::Result<Option<Menu<R>>> {
     let menu = match menu {
         ContextMenu::Document {
             selection,
@@ -702,22 +725,16 @@ pub fn popup<R: Runtime>(window: &Window<R>, menu: ContextMenu, at: Option<(f64,
             }
             Menu::with_items(app, &items)?
         }
-        ContextMenu::AppMenu { x, y } => {
-            let Some(menus) = app.try_state::<Menus<R>>() else {
-                return Ok(());
-            };
-            return window.popup_menu_at(&menus.app_menu, LogicalPosition::new(x, y));
+        ContextMenu::AppMenu { .. } => {
+            return Ok(app.try_state::<Menus<R>>().map(|menus| menus.app_menu.clone()));
         }
-        ContextMenu::FolderMenu { x, y } => {
-            let menu = Menu::with_items(
-                app,
-                &[
-                    &MenuItem::with_id(app, RESCAN, "&Rescan", true, None::<&str>)?,
-                    &MenuItem::with_id(app, FOLDER_REVEAL, REVEAL_LABEL, true, None::<&str>)?,
-                ],
-            )?;
-            return window.popup_menu_at(&menu, LogicalPosition::new(x, y));
-        }
+        ContextMenu::FolderMenu { .. } => Menu::with_items(
+            app,
+            &[
+                &MenuItem::with_id(app, RESCAN, "&Rescan", true, None::<&str>)?,
+                &MenuItem::with_id(app, FOLDER_REVEAL, REVEAL_LABEL, true, None::<&str>)?,
+            ],
+        )?,
         ContextMenu::Tab {
             pinned,
             others,
@@ -737,7 +754,7 @@ pub fn popup<R: Runtime>(window: &Window<R>, menu: ContextMenu, at: Option<(f64,
             let pin = if pinned {
                 MenuItem::with_id(app, TAB_UNPIN, "&Unpin", true, None::<&str>)?
             } else {
-                MenuItem::with_id(app, TAB_PIN, "&Pin", true, None::<&str>)?
+                MenuItem::with_id(app, TAB_PIN, "P&in", true, None::<&str>)?
             };
             let move_left = MenuItem::with_id(app, TAB_MOVE_LEFT, "&Move Left", move_left, None::<&str>)?;
             let move_right = MenuItem::with_id(app, TAB_MOVE_RIGHT, "Mo&ve Right", move_right, None::<&str>)?;
@@ -763,10 +780,10 @@ pub fn popup<R: Runtime>(window: &Window<R>, menu: ContextMenu, at: Option<(f64,
             items.push(&reveal);
             Menu::with_items(app, &items)?
         }
-        ContextMenu::TabList { names, active, x, y } => {
+        ContextMenu::TabList { names, active, .. } => {
             // With every tab pinned, there's nothing to list.
             if names.is_empty() {
-                return Ok(());
+                return Ok(None);
             }
             let checks = names
                 .iter()
@@ -777,13 +794,36 @@ pub fn popup<R: Runtime>(window: &Window<R>, menu: ContextMenu, at: Option<(f64,
                 })
                 .collect::<tauri::Result<Vec<_>>>()?;
             let items: Vec<&dyn IsMenuItem<R>> = checks.iter().map(|item| item as &dyn IsMenuItem<R>).collect();
-            return window.popup_menu_at(&Menu::with_items(app, &items)?, LogicalPosition::new(x, y));
+            Menu::with_items(app, &items)?
         }
     };
-    match at {
-        Some((x, y)) => window.popup_menu_at(&menu, LogicalPosition::new(x, y)),
-        None => window.popup_menu(&menu),
+    Ok(Some(menu))
+}
+
+/// The labels of a context menu's items, and of each menu inside it, as one list for each. Not on the Mac, whose menus a
+/// test can't make.
+#[cfg(all(test, not(target_os = "macos")))]
+pub fn context_menu_labels<R: Runtime>(app: &AppHandle<R>, menu: ContextMenu) -> Vec<Vec<String>> {
+    use tauri::menu::MenuItemKind;
+    let mut lists = Vec::new();
+    let mut left = vec![context_menu(app, menu).expect("the menu").expect("its items").items()];
+    while let Some(items) = left.pop() {
+        let mut labels = Vec::new();
+        for item in items.expect("its items") {
+            let label = match &item {
+                MenuItemKind::MenuItem(item) => item.text(),
+                MenuItemKind::Check(item) => item.text(),
+                MenuItemKind::Submenu(menu) => {
+                    left.push(menu.items());
+                    menu.text()
+                }
+                _ => continue,
+            };
+            labels.push(label.expect("its label"));
+        }
+        lists.push(labels);
     }
+    lists
 }
 
 pub fn handle<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {

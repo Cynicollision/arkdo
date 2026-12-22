@@ -59,10 +59,10 @@ The commands themselves are tested in `command_tests.rs`, called as the window c
 
 ## End to end
 
-A few smoke tests of the built Windows app (`tests/app/app.test.ts`), for what only the real core, webview and front end together can show: a document with a diagram, a save, a folder's tree, a folder above renamed, and a restart. CI runs them on every PR, after it builds the app. Everything else is tested closer to its code, where a test is faster and says more.
+A few smoke tests of the built Windows app (`tests/app/app.test.ts`), for what only the real core, webview and front end together can show: a document with a diagram, a save, a folder's tree, a folder above renamed, F5 left alone, and a restart. CI runs them on every PR, after it builds the app. Everything else is tested closer to its code, where a test is faster and says more.
 
 - **How they work.** `tests/app/arkdo.ts` starts the release build as the command line would. A policy in the registry has WebView2 open a debugging port, and Playwright attaches to the main window's page through it, so the app tested is the one that ships.
 - **They run only in CI.** Each test changes that policy and starts by deleting Arkdo's settings and session, which Windows gives no way to keep elsewhere, so `npm run test:app` refuses to run anywhere but on GitHub's Windows machines. They aren't part of `npm run check`.
 - **Windows only.** Playwright can't attach to the Mac's webview.
-- **What they can't reach** is the system's own: menus, dialogs and the window's frame. A test pins a tab by dragging it, for one.
+- **What they can't reach** is the system's own: menus, dialogs and the window's frame. A test pins a tab by dragging it, for one. Playwright's keys go to the page alone, so a test of the webview's own keys presses them through Windows (`Arkdo.press`).
 - **When one fails,** the run keeps a screenshot of the window and what the app and its page logged, as its `built-app-tests` artifact.

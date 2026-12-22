@@ -595,7 +595,7 @@
     function mouseup(event: MouseEvent): void {
         if (event.button !== 3 && event.button !== 4) return;
         event.preventDefault();
-        void windowState.goBy(event.button === 3 ? -1 : 1);
+        run(event.button === 3 ? 'back' : 'forward');
     }
 
     /** The webview's own context menu never shows (APP-1.5). What has a menu, such as a tab, opens the app's itself. */
