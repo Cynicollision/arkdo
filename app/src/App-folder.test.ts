@@ -353,11 +353,11 @@ test('TREE-2.5 a row’s menu opens, reveals and copies its path, relative in fo
     const screen = await started();
     await chooseFakeMenuItem('expand-all');
     await screen.getByRole('treeitem', { name: 'docs' }).click({ button: 'right' });
-    expect(fakeContextMenus().at(-1)).toEqual({ kind: 'treeRow', document: false });
+    await expect.poll(() => fakeContextMenus().at(-1)).toEqual({ kind: 'treeRow', document: false });
     await chooseFakeMenuItem('tree-copy-relative-path');
     expect(writeText).toHaveBeenLastCalledWith('docs');
     await screen.getByRole('treeitem', { name: 'guide.md' }).click({ button: 'right' });
-    expect(fakeContextMenus().at(-1)).toEqual({ kind: 'treeRow', document: true });
+    await expect.poll(() => fakeContextMenus().at(-1)).toEqual({ kind: 'treeRow', document: true });
     await chooseFakeMenuItem('tree-copy-relative-path');
     expect(writeText).toHaveBeenLastCalledWith('docs/guide.md');
     await chooseFakeMenuItem('tree-copy-path');
@@ -388,7 +388,7 @@ test('TREE-2.7 the header’s ⋯ menu rescans the folder and reveals it', async
     const screen = await started();
     await expect.poll(rows).toEqual(['docs', 'README.md']);
     await screen.getByRole('button', { name: 'More' }).click();
-    expect(fakeContextMenus().at(-1)).toMatchObject({ kind: 'folderMenu' });
+    await expect.poll(() => fakeContextMenus().at(-1)).toMatchObject({ kind: 'folderMenu' });
     await chooseFakeMenuItem('rescan');
     await expect.poll(fakeFolderOpenings).toBe(2);
     await expect.poll(rows).toEqual(['docs', 'README.md']);
@@ -474,7 +474,7 @@ test('TREE-2.5 a row’s menu still acts after the tree changes while it’s ope
     const screen = await started();
     await expect.poll(rows).toEqual(['docs', 'README.md']);
     await screen.getByRole('treeitem', { name: 'README.md' }).click({ button: 'right' });
-    expect(fakeContextMenus().at(-1)).toEqual({ kind: 'treeRow', document: true });
+    await expect.poll(() => fakeContextMenus().at(-1)).toEqual({ kind: 'treeRow', document: true });
     await setFakeFile(`${repo}\\added.md`, '# Added');
     await expect.poll(rows).toEqual(['docs', 'added.md', 'README.md']);
     await chooseFakeMenuItem('tree-copy-relative-path');
@@ -516,10 +516,12 @@ test('TAB-1.10 a tab outside the open folder has an arrow and its parent folder,
     expect(arrow('guide.md')).toBeNull();
 
     await screen.getByRole('button', { name: 'All tabs' }).click();
-    expect(fakeContextMenus().at(-1)).toMatchObject({
-        kind: 'tabList',
-        names: ['guide.md', 'todo.md ↗ notes', 'loose.md ↗ C:\\'],
-    });
+    await expect
+        .poll(() => fakeContextMenus().at(-1))
+        .toMatchObject({
+            kind: 'tabList',
+            names: ['guide.md', 'todo.md ↗ notes', 'loose.md ↗ C:\\'],
+        });
 
     tabMenu('todo.md');
     await chooseFakeMenuItem('tab-pin');
