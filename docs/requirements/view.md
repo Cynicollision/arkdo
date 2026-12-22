@@ -90,7 +90,7 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
 ## Known gaps
 
 - **A web image at an `http:` address loads over `https:`**, since the Content Security Policy lets only `https:` images in (VIEW-4.6). An image from a server without `https:` stays broken. GitHub shows it, through its own image proxy.
-- **A link or image on another computer** (`//server/a.md`, `file://server/a.png`) goes nowhere, unless the document is on that same share, so a document can't make the app reach the network (APP-5.2).
+- **A link or image on another computer** (`//server/a.md`, `file://server/a.png`) goes nowhere, unless the document is on that same share, so a document can't make the app reach the network (APP-5.2). One to a symbolic link on this computer that leads to another goes nowhere either, unless something was opened from there.
 - **A drive letter mapped to a share** counts as this computer, so a document's link or image there is followed like any other. The share is already connected, so no other computer is reached for it (APP-5.2).
 - **A save that pauses partway**, with nothing written for as long as the file takes to read, is shown half-written until the next change. A file that changes while it's read is read again (VIEW-5.5), but a pause can't be told from a finished save.
 - **Other encodings are guessed only so far** (VIEW-7.2). UTF-32 with a byte-order mark, and UTF-16 without one whose text is mostly ASCII, are decoded as such; anything else not UTF-8, such as Windows-1252, is decoded as UTF-8 with what isn't valid replaced. Each shows the bar.

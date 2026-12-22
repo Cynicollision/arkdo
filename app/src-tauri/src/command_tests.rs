@@ -651,6 +651,38 @@ fn app_5_2_a_path_on_a_computer_nothing_was_opened_from_is_refused_unreached() {
 }
 
 #[test]
+fn app_5_2_a_link_to_a_computer_nothing_was_opened_from_is_refused_unreached() {
+    let core = Core::new(Vec::new());
+    let folder = core.folder("docs", &["b.md"]);
+    let (document, image, linked) = (folder.join("a.md"), folder.join("a.png"), folder.join("more"));
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::{symlink_dir, symlink_file};
+        symlink_file(on_another_computer("a.md"), &document).expect("link");
+        symlink_file(on_another_computer("a.png"), &image).expect("link");
+        symlink_dir(on_another_computer("docs"), &linked).expect("link");
+    }
+    #[cfg(unix)]
+    for (name, link) in [("a.md", &document), ("a.png", &image), ("docs", &linked)] {
+        std::os::unix::fs::symlink(on_another_computer(name), link).expect("link");
+    }
+    let inspected: Value = core.ok("inspect_paths", json!({ "paths": [document, folder.join("b.md")] }));
+    assert_eq!(inspected[0]["kind"], "missing");
+    assert_eq!(inspected[1]["kind"], "document");
+    let refused = |answer: Value| answer.to_string().contains(crate::shares::REFUSED);
+    let read = core.call::<Value>("read_document", json!({ "path": document, "reload": false }));
+    assert!(refused(read.expect_err("refused")));
+    let watched = core.call::<()>("watch_document", json!({ "path": document }));
+    assert!(refused(watched.expect_err("refused")));
+    let opened = core.call::<bool>("open_folder", json!({ "path": linked, "id": 1 }));
+    assert!(refused(opened.expect_err("refused")));
+    let revealed = core.call::<()>("reveal_path", json!({ "path": linked.join("a.txt") }));
+    assert!(refused(revealed.expect_err("refused")));
+    let images: Value = core.ok("allow_images", json!({ "paths": [image, linked.join("a.png")] }));
+    assert_eq!(images, json!(["missing", "missing"]));
+}
+
+#[test]
 fn app_5_2_a_computer_the_app_was_started_with_or_the_session_holds_may_be_reached() {
     use tauri::Manager;
     let started = on_another_computer("a.md");
