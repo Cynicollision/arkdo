@@ -14,13 +14,12 @@
     import { drawDiagrams, drawingOf, sourceOf, type DiagramTheme, type Drawing } from './diagrams.ts';
     import './diagrams.css';
     import { patchDocument } from './patch.ts';
-    import { announce } from '../lib/announce.svelte.ts';
     import { forgetLanded, landOn, unmarkLanded } from './landed.ts';
     import { openAround } from './details.ts';
     import type { Find } from './find.svelte.ts';
     import type { Outline } from './outline.svelte.ts';
     import { capturePlace, holdPlace, restorePlace, type HeldPlace, type Place } from './place.ts';
-    import { hasSelection } from './selection.ts';
+    import { copyWithMath, hasSelection } from './selection.ts';
     import { markWide, unmarkWide } from './wide.ts';
 
     let {
@@ -33,6 +32,7 @@
         onwebimages,
         onreveal,
         onretry,
+        oncopycode,
         zoom,
         width,
         font = 'sans',
@@ -83,6 +83,8 @@
         onreveal: () => void;
         /** **Retry** after the file couldn't be read (VIEW-7.5). Without it, the document is read again here. */
         onretry?: () => void;
+        /** A code block's **Copy** button was pressed, with its code (VIEW-1.4). */
+        oncopycode: (code: string) => void;
     } = $props();
 
     let scroller = $state<HTMLElement>();
@@ -362,7 +364,7 @@
             return;
         }
         const code = target?.closest('.arkdo-copy')?.closest('.arkdo-code')?.querySelector('code');
-        if (code) void navigator.clipboard.writeText(code.textContent).then(() => announce('Copied'));
+        if (code) oncopycode(code.textContent);
         const diagram = target?.closest('.arkdo-expand')?.closest<HTMLElement>('.arkdo-mermaid');
         if (diagram) expanded = diagram;
     }
@@ -434,6 +436,8 @@
         else onfollow(target);
     }
 </script>
+
+<svelte:document oncopy={copyWithMath} />
 
 <div class="area">
     <div class="bars" bind:clientHeight={() => undefined, (height) => onbars?.(height ?? 0)}>

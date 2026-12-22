@@ -16,6 +16,7 @@
  *   its turn comes isn't drawn.
  * - A drawing brought into the document has every address in its CSS and every image it links to removed, other
  *   than those within the drawing itself, so it can't load anything from the document's page either (DIAG-1.7).
+ * - Each drawing put in the page is given ids of its own (`giveOwnIds`), so none takes another's styles or arrowheads.
  * - A placeholder once drawn keeps its drawing through every patch (`keepDrawn`), its source changing underneath it,
  *   until the new source is drawn in its place. So a changed diagram never flashes back to its source.
  */
@@ -339,6 +340,49 @@ export function withoutWebAddresses(svg: string): string {
     return template.innerHTML;
 }
 
+/** How many drawings have been given ids of their own. */
+let owned = 0;
+
+/**
+ * Gives a drawing in the page ids no other has, and has what in it points to them follow (DIAG-1.1). The same drawing
+ * can be there twice, the diagrams' page counts its ids from 1 each time it's opened, and Mermaid numbers some without
+ * the drawing's own id in them, such as a Sankey diagram's gradients. Drawings that shared ids would take each other's
+ * styles, and lose the arrowheads defined in one that isn't shown.
+ */
+export function giveOwnIds(svg: Element): void {
+    const own = `arkdo-diagram-${++owned}`;
+    const was = /^arkdo-diagram-\d+$/.test(svg.id) ? new RegExp(`${svg.id}(?!\\d)`, 'g') : undefined;
+    /** Names made from the drawing's id, which its styles use too. */
+    const renamed = (text: string): string => (was ? text.replace(was, own) : text);
+    const others = new Map<string, string>();
+    for (const element of [svg, ...svg.querySelectorAll('[id]')]) {
+        const id = renamed(element.id);
+        if (!id.includes(own)) others.set(id, `${own}-${id}`);
+    }
+    const idOf = (id: string): string => others.get(id) ?? id;
+    const pointed = (text: string): string =>
+        renamed(text).replace(/(url\(\s*["']?#)([^"')]+)/gi, (_, start: string, id: string) => start + idOf(id));
+    for (const element of [svg, ...svg.querySelectorAll('*')]) {
+        for (const attribute of element.attributes) {
+            const { localName: name, value } = attribute;
+            let next: string;
+            if (name === 'id') next = idOf(renamed(value));
+            else if (name === 'href') {
+                // A link's address is the document's.
+                if (element.localName === 'a' || !value.startsWith('#')) continue;
+                next = `#${idOf(renamed(value.slice(1)))}`;
+            } else if (name === 'aria-labelledby' || name === 'aria-describedby') {
+                next = renamed(value).split(/\s+/).map(idOf).join(' ');
+            } else next = pointed(value);
+            if (next !== value) attribute.value = next;
+        }
+        if (element.localName === 'style') {
+            const css = pointed(element.textContent);
+            if (css !== element.textContent) element.textContent = css;
+        }
+    }
+}
+
 const XLINK = 'http://www.w3.org/1999/xlink';
 
 /**
@@ -454,8 +498,9 @@ export function keepDrawn(from: Element, to: Element): boolean {
 /**
  * Draws every diagram in `article` that doesn't show its source in `theme` yet, in document order, one at a time,
  * so the text is never held up (DIAG-1.6). `show` puts each drawing in its place, and is where the reader's place is
- * kept (DIAG-3.2). A pass stops once `current` says a newer one has started, and a drawing it asked for that no
- * newer pass wants isn't drawn; one already drawing ends within its time limit.
+ * kept (DIAG-3.2). The keyboard stays on a diagram's expand button when it's drawn again. A pass stops once
+ * `current` says a newer one has started, and a drawing it asked for that no newer pass wants isn't drawn; one already
+ * drawing ends within its time limit.
  */
 export async function drawDiagrams(
     article: HTMLElement,
@@ -473,7 +518,9 @@ export async function drawDiagrams(
         if (!drawing || !diagram.isConnected || sourceOf(diagram) !== source) continue;
         const kept = cache.has(key);
         show(() => {
+            const focused = diagram.querySelector('.arkdo-expand:focus') !== null;
             diagram.replaceChildren(drawingElement(drawing, source));
+            if (focused) diagram.querySelector<HTMLElement>('.arkdo-expand')?.focus({ preventScroll: true });
             diagram.dataset.drawn = '';
             placed.set(diagram, { source, shown: { key, drawing, kept } });
         });
@@ -493,6 +540,8 @@ function drawingElement(drawing: Drawing, source: string): HTMLElement {
     if (drawing.kind === 'svg') {
         box.className = 'arkdo-diagram';
         box.innerHTML = drawing.svg;
+        const svg = box.querySelector(':scope > svg');
+        if (svg) giveOwnIds(svg);
         const expand = document.createElement('button');
         expand.type = 'button';
         expand.className = 'arkdo-expand';

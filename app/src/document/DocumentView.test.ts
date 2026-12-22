@@ -1,6 +1,7 @@
 import { render as renderMarkdown } from '@arkdo/render';
 import { tick } from 'svelte';
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import { cleanup, render } from 'vitest-browser-svelte';
 import '../theme.css';
 import type { WebImages, Width } from '../lib/core.ts';
@@ -41,6 +42,7 @@ interface Shown {
     chosen: WebImages[];
     hovered: (string | undefined)[];
     menus: Menu[];
+    copied: string[];
     /** Changes the zoom, width and theme, as the View menu does. */
     view: (change: { zoom?: number; width?: Width; theme?: DiagramTheme }) => Promise<void>;
 }
@@ -57,6 +59,7 @@ async function show(
     const chosen: WebImages[] = [];
     const hovered: (string | undefined)[] = [];
     const menus: Menu[] = [];
+    const copied: string[] = [];
     const props = {
         document: open,
         zoom,
@@ -68,6 +71,7 @@ async function show(
         onheading: (id: string | undefined) => open.goToHeading(id),
         onwebimages: (value: WebImages) => chosen.push(value),
         onreveal: () => undefined,
+        oncopycode: (code: string) => copied.push(code),
         onhover: (address: string | undefined) => hovered.push(address),
         oncontextmenu: (menu: Menu) => menus.push(menu),
     };
@@ -81,7 +85,7 @@ async function show(
     await tick();
     const scroller = screen.container.querySelector<HTMLElement>('.scroller');
     if (!scroller) throw new Error('no scrolling area');
-    return { open, scroller, container: screen.container, followed, chosen, hovered, menus, view };
+    return { open, scroller, container: screen.container, followed, chosen, hovered, menus, copied, view };
 }
 
 async function reload(open: OpenDocument, markdown: string): Promise<void> {
@@ -401,6 +405,7 @@ async function showWithImages(html: string, place?: Place, setup: (open: OpenDoc
         onheading: (id: string | undefined) => open.goToHeading(id),
         onwebimages: () => undefined,
         onreveal: () => undefined,
+        oncopycode: () => undefined,
         onhover: () => undefined,
         oncontextmenu: () => undefined,
     };
@@ -492,10 +497,9 @@ test('VIEW-5.2 a bar appearing over a document read from the top leaves it at th
 });
 
 test('VIEW-1.4 a code block’s Copy button copies its code', async () => {
-    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
-    const { scroller } = await show('```js\nconst a = 1;\n```\n');
+    const { scroller, copied } = await show('```js\nconst a = 1;\n```\n');
     scroller.querySelector<HTMLButtonElement>('.arkdo-copy')?.click();
-    expect(writeText).toHaveBeenCalledWith('const a = 1;\n');
+    expect(copied).toEqual(['const a = 1;\n']);
 });
 
 test('VIEW-5.2 a place in the gap between a list’s items stays with the item below it as items are added above', async () => {
@@ -1069,7 +1073,9 @@ test('DIAG-4.1 dragging pans the expanded diagram, and the wheel zooms it', asyn
     stage.dispatchEvent(
         new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, button: 0, clientX: 100, clientY: 100 }),
     );
-    stage.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 1, clientX: 140, clientY: 130 }));
+    stage.dispatchEvent(
+        new PointerEvent('pointermove', { bubbles: true, pointerId: 1, buttons: 1, clientX: 140, clientY: 130 }),
+    );
     stage.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1, clientX: 140, clientY: 130 }));
     await tick();
     expect((svg()?.left ?? 0) - (start?.left ?? 0)).toBeCloseTo(40, 0);
@@ -1129,7 +1135,7 @@ test('DIAG-4.1 on the Mac, scrolling pans the expanded diagram, pinching or ⌘ 
             new PointerEvent(type, { bubbles: true, pointerId: 1, button: 0, clientX: x, clientY: 100, ...init }),
         );
     at('pointerdown', 100, { ctrlKey: true });
-    at('pointermove', 160);
+    at('pointermove', 160, { buttons: 1 });
     await tick();
     expect(rect().left).toBeCloseTo(before.left, 0);
 });
@@ -1243,6 +1249,121 @@ test('APP-5.5 VIEW-3.1 a link in an expanded diagram is followed by the app, and
     expect(document.querySelector('[role="dialog"]')).toBeNull();
 });
 
+const linked = '```mermaid\nflowchart LR\n    A["<a href=\'other.md\'>Other</a>"] --> B\n```';
+const other = { kind: 'local', path: 'C:\\docs\\other.md', heading: undefined };
+
+/** Expands the document's first diagram, and gives the link in it. */
+async function expandedLink(scroller: HTMLElement): Promise<HTMLElement> {
+    await drawn(scroller, 1);
+    scroller.querySelector<HTMLElement>('.arkdo-expand')?.click();
+    await tick();
+    const link = expandedView().querySelector<HTMLElement>('.canvas a[href]');
+    if (!link) throw new Error('no link');
+    return link;
+}
+
+test('VIEW-3.1 DIAG-4.1 clicking a link in an expanded diagram with the mouse follows it', async () => {
+    const { scroller, followed } = await show(linked);
+    await userEvent.click(await expandedLink(scroller));
+    await expect.poll(() => followed).toEqual([other]);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+});
+
+test('VIEW-3.1 DIAG-4.1 dragging an expanded diagram by a link pans it, and Enter on the link follows it after', async () => {
+    const { scroller, followed } = await show(linked);
+    const link = await expandedLink(scroller);
+    const stage = expandedView().querySelector<HTMLElement>('.stage');
+    if (!stage) throw new Error('no stage');
+    const before = link.getBoundingClientRect();
+    const area = stage.getBoundingClientRect();
+    await userEvent.dragAndDrop(link, stage, {
+        targetPosition: { x: before.x - area.x + before.width / 2 + 60, y: before.y - area.y + before.height / 2 + 40 },
+    });
+    await expect.poll(() => link.getBoundingClientRect().x - before.x).toBeGreaterThan(40);
+    expect(followed).toEqual([]);
+    link.focus();
+    await userEvent.keyboard('{Enter}');
+    await expect.poll(() => followed).toEqual([other]);
+});
+
+test('DIAG-4.1 a press let go outside the diagram before it was a drag doesn’t pan it later', async () => {
+    const { scroller } = await show(flowchart('Start'));
+    await drawn(scroller, 1);
+    scroller.querySelector<HTMLElement>('.arkdo-expand')?.click();
+    await tick();
+    const stage = expandedView().querySelector<HTMLElement>('.stage');
+    const left = () => stage?.querySelector('.canvas > svg')?.getBoundingClientRect().left;
+    const before = left();
+    const at = (type: string, x: number, buttons: number) =>
+        stage?.dispatchEvent(
+            new PointerEvent(type, { bubbles: true, pointerId: 1, button: 0, buttons, clientX: x, clientY: 100 }),
+        );
+    at('pointerdown', 100, 1);
+    at('pointermove', 180, 0);
+    at('pointermove', 200, 0);
+    await tick();
+    expect(left()).toBe(before);
+});
+
+/** Every id in the page, and those that a drawing points to and that aren't in it. */
+function idsIn(drawings: Element[]): { ids: string[]; lost: string[] } {
+    const ids: string[] = [];
+    const lost: string[] = [];
+    for (const svg of drawings) {
+        const own = [svg, ...svg.querySelectorAll('[id]')].map(({ id }) => id);
+        ids.push(...own);
+        const pointed = [...svg.outerHTML.matchAll(/url\((?:&quot;|["'])?#([^"')&]+)/g)].map(([, id]) => id ?? '');
+        lost.push(...pointed.filter((id) => !own.includes(id)));
+    }
+    return { ids, lost };
+}
+
+test('DIAG-1.1 the same diagram twice has ids of its own each time, in the expanded view too', async () => {
+    const sankey = '```mermaid\nsankey-beta\n\nA,B,10\nA,C,5\n```';
+    const { scroller } = await show([flowchart('Twice'), flowchart('Twice'), sankey, sankey].join('\n\n'));
+    await drawn(scroller, 4);
+    scroller.querySelector<HTMLElement>('.arkdo-expand')?.click();
+    await tick();
+    const drawings = [...document.querySelectorAll('.arkdo-diagram > svg, .canvas > svg')];
+    expect(drawings).toHaveLength(5);
+    const { ids, lost } = idsIn(drawings);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(lost).toEqual([]);
+    // Each is still styled by its own stylesheet, whose rules start with its id.
+    for (const svg of drawings.slice(0, 2)) {
+        expect(svg.querySelector('style')?.textContent).toContain(`#${svg.id} `);
+        const shape = svg.querySelector('.node rect');
+        expect(shape && getComputedStyle(shape).fill).toBe('rgb(236, 236, 255)');
+    }
+});
+
+test('DIAG-1.1 diagrams drawn by one page and the next, after one ran out of time, share no ids', async () => {
+    DIAGRAM_TIME_LIMITS.draw = 2000;
+    setFakeDiagrams({ hangs: (source) => source.includes('RunsOut') });
+    // Each that runs out ends the page, so the one after it is the first its new page draws.
+    const labels = ['RunsOut1', 'AfterFirst', 'RunsOut2', 'AfterSecond'];
+    const { scroller } = await show(labels.map(flowchart).join('\n\n'));
+    await drawn(scroller, 4);
+    expect(fakeDiagramsOpened()).toBe(3);
+    const drawings = [...scroller.querySelectorAll('.arkdo-diagram > svg')];
+    expect(drawings).toHaveLength(2);
+    const { ids, lost } = idsIn(drawings);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(lost).toEqual([]);
+});
+
+test('DIAG-3.1 a diagram drawn again keeps the keyboard on its expand button', async () => {
+    const { open, scroller } = await show(flowchart('Focused'));
+    await drawn(scroller, 1);
+    const was = scroller.querySelector<HTMLElement>('.arkdo-expand');
+    was?.focus();
+    await reload(open, flowchart('Focused, edited'));
+    await drawnAs(scroller, ['Focused, edited']);
+    const now = scroller.querySelector('.arkdo-expand');
+    expect(now).not.toBe(was);
+    expect(document.activeElement).toBe(now);
+});
+
 test('APP-5.5 VIEW-3.1 a Mermaid click link is followed by the app, in the document and the expanded view', async () => {
     const { scroller, followed, hovered } = await show(
         '```mermaid\nflowchart LR\n    A[Other] --> B[Web]\n    click A "other.md"\n    click B "https://example.com/" _blank\n```',
@@ -1315,6 +1436,7 @@ test('TAB-1.3 until the document is first shown, the view says the reader is at 
         onheading: () => undefined,
         onwebimages: () => undefined,
         onreveal: () => undefined,
+        oncopycode: () => undefined,
         onhover: () => undefined,
         oncontextmenu: () => undefined,
     });

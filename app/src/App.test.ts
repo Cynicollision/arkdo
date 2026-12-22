@@ -1,6 +1,7 @@
 import { emit } from '@tauri-apps/api/event';
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import { cleanup, render } from 'vitest-browser-svelte';
 import App from './App.svelte';
 import {
@@ -410,6 +411,29 @@ test('VIEW-6.1 Copy keeps the formatting of text selected inside one element', a
     await chooseFakeMenuItem('copy');
     await expect.poll(() => write.mock.calls.length).toBe(2);
     expect(await html()).toBe('<p><a href="https://example.com/">in</a></p>');
+});
+
+test('VIEW-6.1 Ctrl+C with math selected gives the clipboard its TeX source', async () => {
+    await opened('# Notes\n\nThe area is $x^2$ here.');
+    window.getSelection()?.selectAllChildren(document.querySelector('article p') ?? document.body);
+    let text: string | undefined;
+    const heard = (event: ClipboardEvent) => (text = event.clipboardData?.getData('text/plain'));
+    window.addEventListener('copy', heard);
+    onTestFinished(() => window.removeEventListener('copy', heard));
+    await userEvent.keyboard(isMac() ? '{Meta>}c{/Meta}' : '{Control>}c{/Control}');
+    await expect.poll(() => text?.trim()).toBe('The area is $x^2$ here.');
+});
+
+test('VIEW-1.4 a code block’s Copy button copies its code, and says so if it couldn’t', async () => {
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+    const screen = await opened('# Notes\n\n```js\nconst a = 1;\n```');
+    const button = document.querySelector<HTMLElement>('.arkdo-copy');
+    button?.click();
+    expect(writeText).toHaveBeenCalledWith('const a = 1;\n');
+    writeText.mockRejectedValue(new Error('not allowed'));
+    button?.click();
+    await expect.element(screen.getByText("That couldn't be copied: Error: not allowed")).toBeVisible();
+    await expect.element(screen.getByRole('button', { name: 'Reload Window' })).not.toBeInTheDocument();
 });
 
 test('APP-4.4 an unexpected error says so and offers Reload Window', async () => {

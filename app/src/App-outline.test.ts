@@ -77,7 +77,7 @@ const back = () => press(isMac() ? '[' : 'ArrowLeft', isMac() ? { metaKey: true 
 test('VIEW-8.1 the outline lists the headings in order, indented by nesting, and named as they read', async () => {
     await start(
         [
-            '# Title',
+            '# Title[^1]',
             '## Emoji :tada: and `code`',
             '###### Deep',
             '## Math $x^2$',

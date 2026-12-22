@@ -20,7 +20,8 @@ const HEADINGS = 'h1, h2, h3, h4, h5, h6';
 
 /**
  * A heading's name: its text, with an image's alt text in its place and math as its TeX source. KaTeX's drawing is
- * left out, which would read as the expression twice, and so are icons and what's only for screen readers.
+ * left out, which would read as the expression twice, and so are icons, what's only for screen readers and a footnote's
+ * mark.
  */
 export function headingName(heading: Element): string {
     let name = '';
@@ -39,7 +40,7 @@ export function headingName(heading: Element): string {
             name += ` ${(node instanceof HTMLElement ? node.dataset.alt : undefined) ?? node.getAttribute('alt') ?? ''} `;
             return;
         }
-        if (node.tagName.toLowerCase() === 'svg' || node.classList.contains('sr-only')) return;
+        if (node.tagName.toLowerCase() === 'svg' || node.matches('.sr-only, [data-footnote-ref]')) return;
         node.childNodes.forEach(read);
     };
     heading.childNodes.forEach(read);
