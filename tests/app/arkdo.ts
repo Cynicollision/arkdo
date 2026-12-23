@@ -28,8 +28,11 @@ const POLICY = 'HKLM\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalB
 /** What a failed test leaves to look at, which CI keeps. */
 const RESULTS = path.join(REPO, 'test-results/app');
 
-/** How long the app has to start, and to quit. A first start on a busy machine takes several seconds. */
-const START_LIMIT = 30_000;
+/**
+ * How long the app has to start, and to quit. A start takes a second or two, but GitHub's machines stall now and then:
+ * one of 450 restarts in a row took 17 seconds.
+ */
+const START_LIMIT = 60_000;
 const QUIT_LIMIT = 15_000;
 
 /** One Arkdo running, and its main window's page. */
@@ -93,6 +96,7 @@ export class Arkdo {
         started.on('error', (error) => this.#log.push(String(error)));
         const browser = await this.#attach(started, port);
         const page = await mainPage(started, browser).catch(async (error: unknown) => {
+            this.#log.push(`The webview has open: ${await openPages(port)}`);
             await browser.close().catch(() => undefined);
             throw error;
         });
@@ -181,6 +185,16 @@ async function mainPage(started: ChildProcess, browser: Browser): Promise<Page> 
             throw new Error(`Arkdo's window has no page, only ${JSON.stringify(pages.map((page) => page.url()))}.`);
         }
         await wait(100);
+    }
+}
+
+/** What the webview itself says is open, which tells a window that's really blank from one Playwright lost track of. */
+async function openPages(port: number): Promise<string> {
+    try {
+        const list = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(5_000) });
+        return await list.text();
+    } catch (error) {
+        return String(error);
     }
 }
 

@@ -99,6 +99,7 @@ How a document is rendered and read: Markdown as GitHub renders it, typography a
   - An image isn't a link to itself. On GitHub, clicking one opens it in a new tab.
   - A link to a heading that starts `#user-content-`, as GitHub's own page writes them, finds its heading too.
   - Blocks don't get `dir="auto"`, so a right-to-left paragraph in a left-to-right document is aligned left.
+  - A `<picture>` with more than ten images, where HTML allows one, shows them as ordinary images, without its `<source>`s, since thousands would freeze the window (APP-4.1).
   - `accesskey` is removed from the document's HTML, so a document can't take over the app's shortcuts. GitHub keeps it.
   - Windows paths in links and images (`C:\docs\a.md`) work, for VIEW-3.1 and VIEW-3.6. GitHub drops them.
   - An image at a protocol-relative address (`//example.com/a.png`) is a web image (VIEW-4). GitHub drops it.

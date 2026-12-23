@@ -270,6 +270,15 @@ describe('render', () => {
         expect(hasWebImages).toBe(false);
     });
 
+    test('APP-4.1 a picture with many images in it is taken apart, and others are left', async () => {
+        const picture = (images: number) =>
+            `<picture><source srcset="dark.png">${'<img src="a.png">'.repeat(images)}</picture>`;
+        expect((await render(picture(1))).html).toContain('<source srcset="dark.png">');
+        const { html } = await render(picture(11));
+        expect(html).not.toMatch(/<picture|<source/);
+        expect(html.match(/<img /g)).toHaveLength(11);
+    });
+
     test("VIEW-4.2 a picture's web sources are held back too", async () => {
         const { html } = await render(
             '<picture><source srcset="https://example.com/d.png"><img src="l.png"></picture>',
