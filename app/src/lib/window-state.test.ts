@@ -565,6 +565,33 @@ test('FILE-2.3 Close Folder while another folder is opening leaves none open', a
     expect(fakeOpenFolder()).toBeUndefined();
 });
 
+test('FILE-4.1 FILE-6.2 a rescan doesn’t stop another folder that’s being opened', async () => {
+    installFakeCore({ files: folders });
+    const state = new WindowState();
+    await state.openFolder(repo, { how: 'replace' });
+    state.scanned({ id: state.folder?.id ?? 0, found: [], documents: 0, end: 'complete' });
+    // As when a branch is switched while the question about replacing the folder shows.
+    setFakeDelay('confirm_open_folder', 100);
+    const opening = state.openFolder(other);
+    state.folderChanged({ id: state.folder?.id ?? 0, added: [], removed: [], exists: null, rescan: true });
+    await opening;
+    expect(state.folder?.path).toBe(other);
+    expect(fakeOpenFolder()).toBe(other);
+});
+
+test('FILE-2.3 FILE-6.2 a rescan doesn’t stop Close Folder', async () => {
+    installFakeCore({ files: folders });
+    const state = new WindowState();
+    await state.openFolder(repo, { how: 'replace' });
+    state.scanned({ id: state.folder?.id ?? 0, found: [], documents: 0, end: 'complete' });
+    setFakeDelay('save_session', 100);
+    const closing = state.closeFolder();
+    state.folderChanged({ id: state.folder?.id ?? 0, added: [], removed: [], exists: null, rescan: true });
+    await closing;
+    expect(state.folder).toBeUndefined();
+    expect(fakeOpenFolder()).toBeUndefined();
+});
+
 test('HOME-3.2 a folder and tabs that can’t be looked at are kept, not forgotten', async () => {
     installFakeCore({ files: folders });
     setFakeFailing('inspect_paths');

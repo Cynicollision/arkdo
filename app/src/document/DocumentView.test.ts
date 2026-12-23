@@ -52,6 +52,7 @@ async function show(
     markdown: string,
     settings = new Settings(),
     { zoom = 100, width = '80', theme = 'light' }: { zoom?: number; width?: Width; theme?: DiagramTheme } = {},
+    place?: Place,
 ): Promise<Shown> {
     const open = new OpenDocument('C:\\docs\\a.md', settings);
     open.shown = { kind: 'rendered', ...(await renderMarkdown(markdown)) };
@@ -62,6 +63,7 @@ async function show(
     const copied: string[] = [];
     const props = {
         document: open,
+        place,
         zoom,
         width,
         theme,
@@ -75,13 +77,17 @@ async function show(
         onhover: (address: string | undefined) => hovered.push(address),
         oncontextmenu: (menu: Menu) => menus.push(menu),
     };
-    const screen = await render(DocumentView, props);
+    // Sized first, since a view given a place goes there as it's first shown.
+    const sized = document.createElement('div');
+    sized.style.height = '400px';
+    sized.style.width = '600px';
+    document.body.append(sized);
+    onTestFinished(() => sized.remove());
+    const screen = await render(DocumentView, { target: sized, props });
     const view = async (change: { zoom?: number; width?: Width; theme?: DiagramTheme }) => {
         await screen.rerender({ ...props, ...change });
         await tick();
     };
-    screen.container.style.height = '400px';
-    screen.container.style.width = '600px';
     await tick();
     const scroller = screen.container.querySelector<HTMLElement>('.scroller');
     if (!scroller) throw new Error('no scrolling area');
@@ -270,6 +276,26 @@ test('TAB-1.3 a place in a <details> the reader opened opens it again', async ()
     await tick();
     expect(details.open).toBe(true);
     expectNear(topOf(scroller, 'Paragraph 30.'), 10);
+});
+
+test('TAB-1.3 VIEW-5.2 APP-4.2 a place in a <details> holds as slow images come and a save adds text above', async () => {
+    const written = (above: string, image: string) =>
+        `${above}${image}\n\n<details>\n<summary>More</summary>\n\n${paragraphs(1, 30)}\n\n</details>\n\n${paragraphs(40, 60)}`;
+    const waiting = '<p><span>An image that’s waiting</span></p>';
+    const first = await show(written('', waiting));
+    first.scroller.querySelector('details')!.open = true;
+    scrollTo(first.scroller, 'Paragraph 12.', -20);
+    const place = capturePlace(first.scroller, first.scroller.querySelector('article')!);
+    cleanup();
+
+    // Shown again, its `<details>` closed, before the core has said what its images are.
+    const { open, scroller } = await show(written('', waiting), undefined, {}, place);
+    expectNear(topOf(scroller, 'Paragraph 12.'), -20);
+    await reload(open, written('', `<p>${'An image that came<br>'.repeat(20)}</p>`));
+    expectNear(topOf(scroller, 'Paragraph 12.'), -20);
+    await reload(open, written(`# Added\n\n${paragraphs(70, 75)}\n\n`, waiting));
+    expectNear(topOf(scroller, 'Paragraph 12.'), -20);
+    expect(scroller.querySelector('details')?.open).toBe(true);
 });
 
 test('VIEW-5.2 what’s in a closed <details> is never the place', async () => {

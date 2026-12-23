@@ -25,7 +25,7 @@ import { rehypeMermaidPlaceholders, rehypeSourceLines } from './blocks.ts';
 import { rehypeCode } from './code.ts';
 import { remarkFrontMatterTable } from './front-matter.ts';
 import { rehypeHeadingIds, remarkHeadingIds } from './headings.ts';
-import { rehypeImageParagraphs, rehypeImageSizes } from './images.ts';
+import { rehypeCrowdedPictures, rehypeImageParagraphs, rehypeImageSizes } from './images.ts';
 import { rehypeMath, remarkGithubInlineMath } from './math.ts';
 import { rehypeDropForeignClasses, rehypeMarkOwn } from './own-marks.ts';
 import { rehypeDropInputs, remarkTagFilter } from './raw-html.ts';
@@ -61,6 +61,7 @@ const processor = unified()
     .use(rehypeLocalPaths)
     .use(rehypeSanitize, schema)
     .use(rehypeAlertIcons)
+    .use(rehypeCrowdedPictures)
     .use(rehypeImageParagraphs)
     .use(rehypeSourceLines)
     .use(rehypeMermaidPlaceholders)

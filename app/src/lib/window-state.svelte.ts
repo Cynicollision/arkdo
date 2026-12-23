@@ -451,13 +451,14 @@ export class WindowState {
     /** Counts the times the window started again, so what was still arriving before never arrives after (HOME-3.3). */
     #start = 0;
     /**
-     * Numbers each opening of a folder, and each walk of it from scratch, so a folder asked for later wins over one
-     * still being asked about, and the core's events about an older one are told apart.
+     * Numbers what the core is asked of the folder, each walk of it from scratch and each closing, so the core keeps to
+     * the newest and its events about an older one are told apart. A folder can be walked again by itself, so this says
+     * nothing of what was asked for, which `#folderTurn` does.
      */
     #folderOpening = 0;
     /**
      * Turns taken by `open`, `openFolder` and `closeFolder` as each is called, and the turn of the latest that asked
-     * for a folder, or to close it. `open` looks at its paths before it knows whether one is a folder, so a folder it
+     * for a folder, or to close it, so a folder asked for later wins over one still being asked about. `open` looks at its paths before it knows whether one is a folder, so a folder it
      * finds opens only if no folder was asked for since it was called (FILE-4.1).
      */
     #turn = 0;
@@ -580,7 +581,6 @@ export class WindowState {
         this.#opening++;
         this.#asked++;
         this.#folderTurn = ++this.#turn;
-        this.#folderOpening++;
         this.#arriving = 0;
         this.alone = true;
         await saving;
@@ -615,16 +615,16 @@ export class WindowState {
         if (this.folder && withoutTrailing(pathKey(this.folder.path)) === withoutTrailing(pathKey(path))) {
             return;
         }
-        const opening = ++this.#folderOpening;
+        const turn = this.#folderTurn;
         const go =
             how === 'restore' ||
             (await confirmOpenFolder(path, how === 'ask' ? this.folder?.path : undefined).catch((error: unknown) => {
                 this.notice = `The folder couldn't be opened: ${String(error)}`;
                 return false;
             }));
-        if (!go || opening !== this.#folderOpening) return;
+        if (!go || turn !== this.#folderTurn) return;
         const own = how === 'restore' ? null : await folderSession(path).catch(() => null);
-        if (opening !== this.#folderOpening || !(await this.#leaveFolder(opening))) return;
+        if (turn !== this.#folderTurn || !(await this.#leaveFolder(turn))) return;
         const folder = new Folder(path);
         folder.expandSaved(own?.expanded ?? expanded);
         this.folder = folder;
@@ -653,12 +653,12 @@ export class WindowState {
 
     /**
      * Saves the open folder's session, then closes its tabs, pinned ones too (FILE-2.3, FILE-4.2), unless another
-     * opening or closing of a folder has started meanwhile. Says whether it went ahead.
+     * opening or closing of a folder was asked for after `turn`. Says whether it went ahead.
      */
-    async #leaveFolder(opening: number): Promise<boolean> {
+    async #leaveFolder(turn: number): Promise<boolean> {
         if (!this.folder) return true;
         await this.saveSession();
-        if (opening !== this.#folderOpening) return false;
+        if (turn !== this.#folderTurn) return false;
         this.#closeTabsIn(this.folder);
         return true;
     }
@@ -709,12 +709,13 @@ export class WindowState {
      */
     async closeFolder(): Promise<void> {
         // A folder still being asked about, or looked at by `open`, doesn't open after this.
-        this.#folderTurn = ++this.#turn;
-        const opening = ++this.#folderOpening;
+        const turn = ++this.#turn;
+        this.#folderTurn = turn;
         if (!this.folder) return;
-        if (!(await this.#leaveFolder(opening))) return;
+        if (!(await this.#leaveFolder(turn))) return;
         this.folder = undefined;
-        await closeFolder(opening).catch(() => undefined);
+        // Numbered only now, after any walk started meanwhile, or the core would ignore it.
+        await closeFolder(++this.#folderOpening).catch(() => undefined);
     }
 
     /**
