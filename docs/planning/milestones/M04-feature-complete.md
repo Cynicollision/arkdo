@@ -43,7 +43,7 @@ From the planning session of 2026-12-20 (owner). Each is cheap to change before 
 6. **The licenses' file comes from the dependency lists,** npm's and Cargo's for that system, with what neither lists, such as the icons and Rust's own library, added by hand. It may credit a few packages whose code the build leaves out, which does no harm. Until T3 the plan was to go by the modules Vite bundles, for a window that listed them (owner, 2026-12-20).
 7. **The Mac gets a Help menu**, after **Window**, with **Credits and Licenses** and **Arkdo on GitHub**. **About Arkdo** is in the app menu. On Windows' ☰ menu they're in a **Help ▸** submenu above **Preferences…**. T4 words APP-3.4 and APP-3.5 to say so.
 8. **The built app is tested on Windows only,** in CI, with Playwright attached to its webview, which the Mac's doesn't allow. It stands in for some of the trying by hand that Windows no longer gets. Until T9 the plan was `tauri-driver`, which needs a driver matching the machine's WebView2 and starts the app itself, where Playwright is already used here and leaves starting it, and starting it again, to the test (owner, 2026-12-22).
-9. **The Mac comes first, and Windows isn't to break.** The owner tries each task on the Mac and doesn't try Windows regularly. A task that changes something only a person can check there adds it to **To try on Windows**, below. Until T12 what hadn't been tried when the milestone closed was to go to the backlog's M05 section. Now both lists are gone through before v0.4.0 is tagged, so M05 starts with as little as possible (owner, 2026-12-22).
+9. **The Mac comes first, and Windows isn't to break.** The owner tries each task on the Mac and doesn't try Windows regularly. A task that changes something only a person can check there adds it to **To try by hand**, below. Until T12 what hadn't been tried when the milestone closed was to go to the backlog's M05 section. Now what's to be tried on either system is tried before v0.4.0 is tagged, so M05 starts with as little as possible (owner, 2026-12-22).
 10. **A grammar ships only if its license can be carried with it.** Shiki's include six under the GPL or LGPL (Ada, AutoHotkey v2, gnuplot, nginx, Org and Racket) and four with no license to be found (DAX, Dream Maker, GLSL and Tcl). The build leaves all ten out, and code in those languages is shown plain (owner, 2026-12-20).
 11. **It's spelled "license"** everywhere, in the app and in the living docs (owner, 2026-12-20).
 12. **A pinned tab's menu gets Close Unpinned Tabs.** The owner kept reaching for a way to close everything but the pinned tabs from a pinned tab, where TAB-3.2 offers none. **Close Others** and **Close All** stay off a pinned tab's menu, since there it isn't clear whether they'd close the other pinned tabs too. It's T6a, after the outline, since it changes `menu.rs` as T6 does (owner, 2026-12-21).
@@ -53,14 +53,15 @@ From the planning session of 2026-12-20 (owner). Each is cheap to change before 
 16. **Math copies as its TeX source**, with its dollar signs, as it's written in the document (owner, 2026-12-22).
 17. **Folder search and the find bar are held to reading alike by one set of documents** that both sides' tests read. T11b fixes footnote marks and what else turns out easy, and the rest stay known gaps, since they're in text that's rarely searched (owner, 2026-12-22).
 18. **Merging to `main` needs the front end's check and Windows' to pass.** The Mac's stays optional there, since GitHub can cancel it for lack of machines. A release needs those two as well, and runs the Rust checks on its own Mac before it builds. Until T11f the plan was for a release to need all three, but CI's Mac job found a machine in only 9 of 30 runs (owner, 2026-12-22).
-19. **Daily reading comes after the tag.** The owner reads with an installed release, so v0.4.0 is tagged once the two lists below have been gone through, not after a stretch of normal reading. What that reading finds is fixed in M05, or in a v0.4.1 if it can't wait (owner, 2026-12-22).
+19. **Daily reading comes after the tag.** The owner reads with an installed release, so v0.4.0 is tagged once **To try by hand**, below, is done, not after a stretch of normal reading. What that reading finds is fixed in M05, or in a v0.4.1 if it can't wait (owner, 2026-12-22).
+20. **Testing by hand keeps to what can be met and set up.** The rest of the two lists was dropped, not moved to M05. Tests cover non-Latin layouts, shares that don't answer, links that lead to shares, linked documents, and a rescan while another folder opens. Nobody has tried Narrator, a touchscreen's pinch or a USB drive unplugged on Windows (owner, 2026-12-22).
 
 ## How to work on a task
 
 1. Read `CLAUDE.md`, this file, `02-architecture.md`, `M04-design.md` once T3 writes it, and the task's requirements.
 2. Branch `claude/<short-kebab-summary>` from a freshly fetched `origin/main`. One PR per task. Split a task (T5a, T5b) before its first PR if it's more than one session.
 3. Name tests after their requirement IDs.
-4. Try what the task changed in the running app on the Mac (`04-development.md`, Try it). Add what only a person can check on Windows to the list below.
+4. Try what the task changed in the running app on the Mac (`04-development.md`, Try it). Add what only a person can check on Windows to **To try by hand**, below.
 5. In the PR: tick the task, add a *Changed while doing it* note under it, update requirement statuses, credit anything third-party in `CREDITS.md`, and correct `02-architecture.md` where the code proved it wrong.
 6. Let the owner review and merge before starting the next task.
 
@@ -189,38 +190,12 @@ T11 is what T10 found, split by area. In each, *Done when:* each item is fixed, 
   - **Thousands of images in one `<picture>` froze the window** (APP-4.1), from the Inbox. One with more than ten is now taken apart by the renderer.
   - *Changed while doing it:* Nothing was wrong where the fixes for the reader's place meet, and a test now goes through them together. The restart is most likely a slow machine, not proven: 450 restarts on CI's Windows never stuck, though one took 17 seconds, and in the run that failed the first test took three times as long as usual. The built app's tests give a start 60 seconds rather than 30, and one that fails now logs what the webview says it has open.
 
-## To try on the Mac
+## To try by hand
 
-By hand, with a build of `main` under a name of its own (`06-releasing.md`, Building the bundle locally), before v0.4.0 is tagged.
+Before v0.4.0 is tagged, on both systems. The steps are in a private page for the owner, **Arkdo M04 testing**, which keeps the results, and the documents they use are in `tests/by-hand/`. It covers what the owner meets in normal use and can set up without special hardware (decision 20).
 
-- [ ] Quit with a folder and several tabs open, pinned ones too, and start again: all of it comes back, at the place each was left. Then close the window, double-click a document in Finder, which opens alone, close that, and click Arkdo in the Dock: the session is back (T11d).
-- [ ] Open a folder on a USB drive, with a document of its own open, and unplug it: the sidebar says the folder no longer exists and the tab that its file can't be reached. Plug it in again, and both come back (T11c).
-- [ ] With a repository open, drop another folder on the window and, before answering, switch branches in the first. **Open Folder** still opens the new one (T12).
-- [ ] Open `AGENTS.md` where it's a link to `CLAUDE.md`, and save `CLAUDE.md`: the tab reloads (T11c).
-- [ ] In a long document, open a `<details>`, read partway into it, and save a change above it from an editor: the text stays where it is and the `<details>` open. Then the same after going to another tab and back (T11a1).
-- [ ] Search a large folder, type on while it runs, and press **Stop**. Open results in a document with footnotes and in one with front matter: the find bar is at the match (T11b).
-- [ ] Expand a diagram with links, drag it, then click a link in it (T11a2).
-- [ ] In the menu bar: **About Arkdo**, **Credits and Licenses** and **Arkdo on GitHub**, and the credits from About's window (T4, T5). **Show Outline**, and go to headings from it (T6).
-- [ ] With the keyboard alone, with **Keyboard Navigation** on in System Settings and then off: F6 round the window, the tree, the tabs, and a menu opened from each (T7).
-- [ ] Right-click a pinned tab: **Close Unpinned Tabs**, and **Move Left** and **Move Right** greyed out at the ends (T6a, T7).
-
-## To try on Windows
-
-By hand, in one sitting, before v0.4.0 is tagged (decision 9). Tasks add to it.
-
-- [ ] Rename, in File Explorer, a folder above an open document, and one above the open folder. Both work, and the document comes back when the folder does (T2). Then the same with Arkdo started by **Open with** on that document, and with the folder opened from **Open Folder…**.
-- [ ] What M03 built and only tests have tried there: find, folder search, Quick Open and Preferences, with their keys, and ☰'s access keys.
-- [ ] Ctrl+Shift+− zooms out, and on a touchscreen a pinch leaves the window's own zoom alone (PR 54).
-- [ ] About, Credits and Licenses and the outline, from ☰, About following **Theme** while it's open, and whether ☰'s 26 items fit a 1080p screen at 150% (T4 to T6).
-- [ ] With the keyboard alone: F6 and Shift+F6, Ctrl+Shift+PageUp and PageDown, Tab all the way round the window, and Shift+F10 and the menu key on a tab, a tree row, a link and a recent, whose menus open beside it (T7).
-- [ ] The main tasks with Narrator, and with Windows' text size at 150%: the main window at its smallest, and Preferences and About, opened after setting it, whole and without a scroll bar (T8).
-- [ ] A window closed maximized comes back maximized, and at its size before when restored (T10).
-- [ ] A USB drive opened as the folder, with a document of its own open, unplugged: the sidebar says the folder no longer exists and the tab that its file can't be reached. Plugged in again, both come back (T11c).
-- [ ] With a session holding a folder and a tab on a share whose computer is off, Arkdo starts at once: the other tabs show, a document double-clicked opens, and the share's say they can't be reached once Windows gives up on it (T11d).
-- [ ] A folder that's a symbolic link to a share still opens, with its images, and comes back at the next start (PR 66, T11f).
-- [ ] With Windows' text size at 150%, menus open where they're asked for: a right-click's at the pointer, and ☰'s, ▾'s and ⋯'s at their buttons (T10, fixed in T11e without seeing it).
-- [ ] With the browser's keys off: F5 and Ctrl+R do nothing, Ctrl+P and Ctrl+F do nothing in Preferences and About, and a touchpad's pinch and Ctrl + wheel still zoom the document (T11e).
-- [ ] With a Russian layout, Ctrl+W, Ctrl+O, Ctrl+F and Ctrl+, work, and Ctrl+W closes Preferences (T11e).
+- [ ] **On the Mac:** quitting and coming back; a document opened alone and the session after it; the reader's place in a folded section; a diagram's links; search's matches; the outline; the new menu items; a pinned tab's menu; the keyboard; and, if there's time, a disk that goes away.
+- [ ] **On Windows:** pinching, a tab from outside the folder, and renaming folders in use, which the owner's test of v0.3.0 found or knew of; ☰ and About; the outline; F6 and Shift+F10; F5 and the browser's other keys; coming back maximized; a document opened alone; and menus and windows with larger text.
 
 ## Definition of done
 
@@ -228,7 +203,7 @@ By hand, in one sitting, before v0.4.0 is tagged (decision 9). Tasks add to it.
 - [ ] Every area has been reviewed (T10), and each finding is fixed, or deferred or turned down by the owner.
 - [ ] Every bug found during the milestone is fixed, or deferred by the owner with a backlog item.
 - [ ] CI passes on `main`, on both platforms, with the tests of the built app, and no test is known to fail now and then.
-- [ ] The owner has gone through **To try on the Mac** and **To try on Windows**, and nothing they found is left open (decision 19).
+- [ ] The owner has gone through **To try by hand**, and nothing they found is left open (decision 19).
 - [ ] `02-architecture.md`, `03-conventions.md`, `04-development.md` and `05-testing.md` describe the app as built, and what stays true of `M04-design.md` is folded into them.
 - [ ] v0.4.0 is tagged with a GitHub Release note and the Mac's app, the Outcome is filled in, the roadmap says released, and M05's file is written.
 

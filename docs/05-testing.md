@@ -14,6 +14,7 @@ A test is named after the requirement it checks, starting with the ID: `VIEW-5.2
 | The front end | Vitest browser mode, `vitest-browser-svelte` | `app/src/**/*.test.ts` | Chromium and WebKit |
 | The Rust core | `cargo test` | `#[cfg(test)]` modules beside the code in `app/src-tauri/src/` | Windows and the Mac in CI |
 | The built app, end to end | Vitest, with Playwright attached to the app's webview | `tests/app/` | Windows in CI |
+| What only a person can judge | By hand, on each system | `tests/by-hand/` has the documents, the milestone file what to try | The Mac and Windows |
 
 Each project's time limits are wider than Vitest's defaults (30 seconds a test, 5 for `expect.poll` and `expect.element`), set in `vitest.config.ts`, since every project runs at once and a busy machine slows a first render or a click by several seconds. A test that waits on something heavy, such as rendering 1 MB, sets a wider limit of its own. A test that fails now and then is fixed, not retried: find what it waits on before widening a limit.
 
