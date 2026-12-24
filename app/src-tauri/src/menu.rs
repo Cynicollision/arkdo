@@ -236,7 +236,7 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
     let show_sidebar = CheckMenuItem::with_id(app, SHOW_SIDEBAR, "Show Sidebar", false, true, Some("CmdOrCtrl+B"))?;
     let expand_all = MenuItem::with_id(app, EXPAND_ALL, "Expand A&ll", false, None::<&str>)?;
     let collapse_all = MenuItem::with_id(app, COLLAPSE_ALL, "Collapse All", false, None::<&str>)?;
-    // No access key, as no letter in its name is free (M04 design).
+    // No access key, as no letter in its name is free (APP-3.5).
     let show_outline = CheckMenuItem::with_id(
         app,
         SHOW_OUTLINE,

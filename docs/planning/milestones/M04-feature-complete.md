@@ -78,7 +78,7 @@ From the planning session of 2026-12-20 (owner). Each is cheap to change before 
   *Done when:* those tests pass on CI's Windows: the rename succeeds, the document's tab is marked gone, and after the folder is put back a save shows. FILE's known gap goes.
   - *Changed while doing it:* The lock works on folders, beside `notify`'s own watching. The six tests failed on CI's Windows before it, and passed there 15 times over with it. Two things Microsoft's pages don't say: a change to a folder's contents ends the lock in a way that must be answered, or the next rename waits for ever, and a lock must be given up by closing its handle, not by cancelling it, or a rename can fail in between. Arkdo leaves its working folder a little later than planned, once the single-instance plugin has sent it to an Arkdo already running, which needs it for relative paths, and again after a file or folder dialog, which can change it. Windows gives no such locks on network shares, so a smaller known gap is left in FILE for those.
 - [x] **T3 — Design pass.** Mockups in light and dark, as a private page for review: the outline and how it's opened (VIEW-Q3), with its menu item and key; the About window; and Credits and Licenses, with a few hundred entries to look through. *Done when:* the owner has approved them, `M04-design.md` holds what they decided, VIEW-Q3 is a requirement, and APP-3.1 has the outline's item.
-  - *Changed while doing it:* As in M01 and M03, the mockups were a private page for review, not files in the repository, and their outcome is in [M04-design.md](M04-design.md). The owner chose the outline as a panel over the box that was VIEW-Q3's default, and it took on the sidebar's ways: remembered, resizable (VIEW-8.5) and with the tree's keys. The Credits window was drawn and turned down as far more than the licenses ask for, so APP-6.2 is now a file inside the app and a link, and T5 and decision 6 are smaller. About gained a link to the credits. **T4 makes ☰'s Help item and takes Show Sidebar's access key for it, as the design says. T6 stores the outline's two settings beside the sidebar's.**
+  - *Changed while doing it:* As in M01 and M03, the mockups were a private page for review, not files in the repository, and their outcome is in `M04-design.md`. The owner chose the outline as a panel over the box that was VIEW-Q3's default, and it took on the sidebar's ways: remembered, resizable (VIEW-8.5) and with the tree's keys. The Credits window was drawn and turned down as far more than the licenses ask for, so APP-6.2 is now a file inside the app and a link, and T5 and decision 6 are smaller. About gained a link to the credits. **T4 makes ☰'s Help item and takes Show Sidebar's access key for it, as the design says. T6 stores the outline's two settings beside the sidebar's.**
 - [x] **T4 — About, and the Help menu.** APP-6.1, APP-3.1, APP-3.4 and APP-3.5, decision 7, `M04-design.md`. A window of its own, made as Preferences' is (`preferences.rs`), with its own capability. *Done when:* **About Arkdo** opens from the Mac's app menu and from ☰, shows everything APP-6.1 lists with the running version, and its link and **Arkdo on GitHub** open the repository in the browser. **Credits and Licenses** comes with T5, in both places.
   - *Changed while doing it:* Preferences and About share their window's code, so `preferences.rs` is now `small_window.rs`. About opens the repository with a command that takes no address (`open_repository`), rather than `open_link`, which would have let its page open any. With About in front the Mac's menus act as with Settings (APP-3.4), and its Help menu has the system's search field. **T5 adds Credits and Licenses to both menus (`menu.rs`) and to About, beside the link there, makes APP-6.1 `Implemented`, and opens `CREDITS.md` the same way, with no address from the page.**
 - [x] **T5 — Credits and Licenses.** APP-6.2, decision 6, `M04-design.md`. A build step that writes the licenses' file, for the system the app is built for, and bundles it as a resource; and **Credits and Licenses**, in the Help menu and on About, which opens `CREDITS.md` on GitHub. No window.
@@ -185,7 +185,7 @@ T11 is what T10 found, split by area. In each, *Done when:* each item is fixed, 
   - **Comments that are no longer true.** `storage::write` (Windows' rename isn't written through), `release.yml`'s on its locked dependencies, and `CREDITS.md`'s `windows-sys` row (it reads the text size too). `--sidebar-width` in `theme.css` isn't used. (review 2026-12-22, every area)
   - *Changed while doing it:* What was left was small enough to go in T11f's PR.
 
-- [x] **T12 — The fixes, looked at together.** T11's six PRs were each reviewed alone. Read where they meet: starting, restoring and closing (`window-state.svelte.ts`, `App.svelte`, `lib.rs`), and keeping the reader's place (`place.ts`, `patch.ts`, `images.ts`). Find out why a restarted Arkdo once stayed on `about:blank` for 30 seconds in CI (HOME-3.2, PR 66's first run). *Done when:* what's found is fixed, with a test, and the restart is explained.
+- [x] **T12 — The fixes, looked at together.** T11's seven PRs were each reviewed alone. Read where they meet: starting, restoring and closing (`window-state.svelte.ts`, `App.svelte`, `lib.rs`), and keeping the reader's place (`place.ts`, `patch.ts`, `images.ts`). Find out why a restarted Arkdo once stayed on `about:blank` for 30 seconds in CI (HOME-3.2, PR 66's first run). *Done when:* what's found is fixed, with a test, and the restart is explained.
   - **A folder that's walked again by itself stopped another being opened.** While **Open "new" instead of "current"?** showed, or **Close Folder** was saving the session, a rescan of the open folder, as after a `git checkout`, counted as a newer opening, so the answer did nothing (FILE-4.1, FILE-2.3). What was asked for and what the core is asked are now numbered apart.
   - **Thousands of images in one `<picture>` froze the window** (APP-4.1), from the Inbox. One with more than ten is now taken apart by the renderer.
   - *Changed while doing it:* Nothing was wrong where the fixes for the reader's place meet, and a test now goes through them together. The restart is most likely a slow machine, not proven: 450 restarts on CI's Windows never stuck, though one took 17 seconds, and in the run that failed the first test took three times as long as usual. The built app's tests give a start 60 seconds rather than 30, and one that fails now logs what the webview says it has open.
@@ -194,29 +194,62 @@ T11 is what T10 found, split by area. In each, *Done when:* each item is fixed, 
 
 Before v0.4.0 is tagged, on both systems. The steps are in a private page for the owner, **Arkdo M04 testing**, which keeps the results, and the documents they use are in `tests/by-hand/`. It covers what the owner meets in normal use and can set up without special hardware (decision 20).
 
-- [ ] **On the Mac:** quitting and coming back; a document opened alone and the session after it; the reader's place in a folded section; a diagram's links; search's matches; the outline; the new menu items; a pinned tab's menu; the keyboard; and, if there's time, a disk that goes away.
-- [ ] **On Windows:** pinching, a tab from outside the folder, and renaming folders in use, which the owner's test of v0.3.0 found or knew of; ☰ and About; the outline; F6 and Shift+F10; F5 and the browser's other keys; coming back maximized; a document opened alone; and menus and windows with larger text.
+- [x] **On the Mac:** quitting and coming back; a document opened alone and the session after it; the reader's place in a folded section; a diagram's links; search's matches; the outline; the new menu items; a pinned tab's menu; the keyboard; and, if there's time, a disk that goes away.
+- [x] **On Windows:** pinching, a tab from outside the folder, and renaming folders in use, which the owner's test of v0.3.0 found or knew of; ☰ and About; the outline; F6 and Shift+F10; F5 and the browser's other keys; coming back maximized; a document opened alone; and menus and windows with larger text.
 
 ## Definition of done
 
-- [ ] Every sub-requirement in scope is `Implemented`, or `Retired` or moved to a later milestone or the backlog, with the reason in its row and in Changes to the plan. APP-3.1 stays `Partial`, for **Check for Updates…** alone.
-- [ ] Every area has been reviewed (T10), and each finding is fixed, or deferred or turned down by the owner.
-- [ ] Every bug found during the milestone is fixed, or deferred by the owner with a backlog item.
-- [ ] CI passes on `main`, on both platforms, with the tests of the built app, and no test is known to fail now and then.
-- [ ] The owner has gone through **To try by hand**, and nothing they found is left open (decision 19).
-- [ ] `02-architecture.md`, `03-conventions.md`, `04-development.md` and `05-testing.md` describe the app as built, and what stays true of `M04-design.md` is folded into them.
+- [x] Every sub-requirement in scope is `Implemented`, or `Retired` or moved to a later milestone or the backlog, with the reason in its row and in Changes to the plan. APP-3.1 stays `Partial`, for **Check for Updates…** alone.
+- [x] Every area has been reviewed (T10), and each finding is fixed, or deferred or turned down by the owner.
+- [x] Every bug found during the milestone is fixed, or deferred by the owner with a backlog item.
+- [x] CI passes on `main`, on both platforms, with the tests of the built app, and no test is known to fail now and then.
+- [x] The owner has gone through **To try by hand**, and nothing they found is left open (decision 19).
+- [x] `02-architecture.md`, `03-conventions.md`, `04-development.md` and `05-testing.md` describe the app as built, and what stays true of `M04-design.md` is folded into them.
 - [ ] v0.4.0 is tagged with a GitHub Release note and the Mac's app, the Outcome is filled in, the roadmap says released, and M05's file is written.
 
 # Outcome
 
-Written when the milestone closes.
+Written on 2026-12-24.
 
 ## Answer
 
+Yes. Everything but installing, updating and publishing is built, on both systems. The owner went through ten checks on the Mac and ten on Windows and reported no problems, the two found in v0.3.0 on Windows included (pinch zoom, and no sign that a tab is outside the folder). VoiceOver reads the app well.
+
+What stands behind it less firmly:
+
+- **Nobody has tried** Narrator, a touchscreen's pinch, or a USB drive unplugged on Windows (decision 20).
+- **Nobody has read with it daily yet.** That starts with the tag (decision 19).
+- **CI's Mac often has no machine.** The last change to the app passed on `main` on both systems. The commit after it, which changed only docs and test documents, found no Mac.
+
 ## What was built
+
+- **Tabs outside the folder** are marked, with the folder they're in.
+- **Windows' folder renames:** the folders above what's open can be renamed.
+- **The outline:** a panel of the document's headings that follows the reading.
+- **About, the Help menu, and the licenses** of everything that ships, in a file inside the app. The build fails when one is missing.
+- **The keyboard and screen readers:** everything can be done without a mouse, F6 goes between the window's parts, and VoiceOver says what each thing is. Larger text and reduced motion are followed.
+- **Tests of the built Windows app** in CI, on every PR.
+- **Reviews of every area,** and the fixes for what they found.
 
 ## What we learned
 
+- **Fresh eyes find what tests don't.** The reviews kept 67 findings in code whose tests all passed, two of them security holes. The first hid in what Mermaid draws, the other behind a symbolic link.
+- **Fixes need a look together.** T11's seven PRs were each reviewed alone. T12 read them where they meet, and found that scanning a folder again could stop another from opening.
+- **The system's documentation leaves things out.** T2's lock ends in ways Microsoft's pages don't mention, and only tests on a real Windows showed them.
+- **An announcement nobody hears is noise.** **Document updated** passed its test and was never heard with VoiceOver, so it was taken out. How a thing sounds has to be tried.
+- **A list to try by hand has to be one a person can do.** The first one asked for shares, layouts and drives the owner doesn't have. Ten checks a system, with their documents beside them, were done in a day.
+
 ## Changes to the plan
 
+- **Not in the plan:** **Close Unpinned Tabs** (T6a, decision 12), moving a tab from the keyboard, F6 and the tree taking the keyboard (T7, decisions 13 to 15), copying math as its source (decision 16), and T12.
+- **Smaller than planned:** Credits and Licenses is a file and a link, not a window (decision 6).
+- **Done otherwise:** Playwright drives the built app, not `tauri-driver` (decision 8), and a release no longer waits for CI's Mac (decision 18).
+- **Left out:** ten grammars whose licenses can't be carried, so code in those languages is plain (decision 10).
+- **In scope and not finished here:** APP-3.1 stays `Partial`, for **Check for Updates…** in M05.
+- **Not proven:** why a restarted Arkdo once stayed blank in CI. 450 more restarts didn't repeat it, and a slow machine is the likely cause (T12).
+
 ## Follow-ups
+
+- **M05:** the Windows installer, which must take the licenses' file (T5), updates, signing the Mac's app or not, and the public release. They're in the backlog until its planning session.
+- **Daily reading with v0.4.0:** what it finds is fixed in M05, or in a v0.4.1 if it can't wait.
+- **Kept for later:** what the reviews found and the owner deferred is in the backlog's Parked and Anytime sections, and what stays as it is under each domain's Known gaps.
