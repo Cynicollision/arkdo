@@ -39,9 +39,9 @@ Every requirement and design decision is checked against these. When two pull ag
 
 ## What "version 1" means
 
-Everything in [requirements/](requirements/README.md) that's marked for v1: opening, watching, the tree, tabs and pinning, rendering with Mermaid, Home and recents, search across the folder, an outline of a long document, preferences, About and credits, and a Windows installer and a Mac app that update themselves. It's installed as the owner's default Markdown viewer on Windows and the Mac and published on GitHub Releases.
+Everything in [requirements/](requirements/README.md) that's marked for v1: opening, watching, the tree, tabs and pinning, rendering with Mermaid, Home and recents, search across the folder, an outline of a long document, preferences, About and credits, and a Windows installer and a Mac app that say when there's a newer version. It's installed as the owner's default Markdown viewer on Windows and the Mac and published on GitHub Releases.
 
-It's built in five milestones, each one ending in a release: the foundation ([M01](planning/milestones/M01-foundation.md), v0.1.0), then the Mac ([M02](planning/milestones/M02-mac-native.md), v0.2.0), then search and preferences, used as the owner's daily viewer ([M03](planning/milestones/M03-daily-viewer.md), v0.3.0), then the rest of its features and hardening ([M04](planning/milestones/M04-feature-complete.md), v0.4.0), then the Windows installer, updates and the public release on both platforms (M05, v1.0.0).
+It's built in five milestones, each one ending in a release: the foundation ([M01](planning/milestones/M01-foundation.md), v0.1.0), then the Mac ([M02](planning/milestones/M02-mac-native.md), v0.2.0), then search and preferences, used as the owner's daily viewer ([M03](planning/milestones/M03-daily-viewer.md), v0.3.0), then the rest of its features and hardening ([M04](planning/milestones/M04-feature-complete.md), v0.4.0), then the Windows installer, word of new versions and the public release on both platforms ([M05](planning/milestones/M05-version-one.md), v1.0.0).
 
 ## Later, not never
 
@@ -49,6 +49,6 @@ The design leaves room for these without building them in v1:
 
 - One window per folder, for reading several folders at once.
 - Respecting `.gitignore` in the tree.
-- Signed installers.
+- Signed installers, and updates that install themselves.
 - Line numbers from the source beside the rendered blocks.
 - A native Android viewer that reuses the renderer package in a WebView.
