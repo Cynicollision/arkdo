@@ -67,9 +67,9 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 | ID | Requirement | Status |
 |---|---|---|
 | APP-7.1 | A Windows installer shall install Arkdo for the current user, without needing admin rights, and add it to the Start menu. Uninstalling shall remove the app, and offer to remove its settings too. | Planned |
-| APP-7.2 | The Windows installer and the Mac's app shall register `.md` and `.markdown` so Arkdo appears in **Open with** and can be chosen as their default app. The system asks the user to choose. Arkdo doesn't take the default by itself. | Partial |
+| APP-7.2 | The Windows installer and the Mac's app shall register `.md` and `.markdown` so Arkdo appears in **Open with** and can be chosen as their default app. The system asks the user to choose. Arkdo never replaces a default the user has chosen. Where none was, the system may take Arkdo (owner, 2026-12-24). | Partial |
 | APP-7.3 | On a Windows without the WebView2 runtime (some Windows 10 installs), the installer shall install it. | Planned |
-| APP-7.4 | At launch, at most once a day, the app shall check GitHub Releases for a newer version. If there is one, it shall say so without interrupting and offer **Install and Restart** or **Later**. Installing checks the update's signature, restarts Arkdo and brings the session back. **Check for Updates…** works whether or not automatic checks are on (PREF-2.6). | Planned |
+| APP-7.4 | At launch, at most once a day, the app shall ask GitHub Releases for the latest version, unless that's off (PREF-2.6). If it's newer, a notice shall say so without interrupting, with **Download**, which opens its page in the browser, and a way to dismiss it, after which that version isn't mentioned again by itself. **Check for Updates…** shall work whether or not the automatic check is on, and say so when Arkdo is up to date or the check failed. The app doesn't install the new version (owner, 2026-12-24). | Planned |
 | APP-7.5 | Installers are built and attached to a GitHub Release for every version tag. Until they're code-signed (see the backlog), the README explains the SmartScreen warning and how to get past it. | Partial |
 
 ## APP-8 It runs where the owner works

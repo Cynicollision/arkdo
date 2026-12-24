@@ -1,6 +1,6 @@
 # M04 — Feature complete
 
-Status: in progress
+Status: released 2026-12-24 as v0.4.0
 
 # Plan
 
@@ -205,7 +205,7 @@ Before v0.4.0 is tagged, on both systems. The steps are in a private page for th
 - [x] CI passes on `main`, on both platforms, with the tests of the built app, and no test is known to fail now and then.
 - [x] The owner has gone through **To try by hand**, and nothing they found is left open (decision 19).
 - [x] `02-architecture.md`, `03-conventions.md`, `04-development.md` and `05-testing.md` describe the app as built, and what stays true of `M04-design.md` is folded into them.
-- [ ] v0.4.0 is tagged with a GitHub Release note and the Mac's app, the Outcome is filled in, the roadmap says released, and M05's file is written.
+- [x] v0.4.0 is tagged with a GitHub Release note and the Mac's app, the Outcome is filled in, the roadmap says released, and M05's file is written.
 
 # Outcome
 

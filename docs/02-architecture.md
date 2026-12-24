@@ -2,7 +2,7 @@
 
 Arkdo is a Tauri 2 desktop app. A small Rust core reads, scans, watches and searches files, and a Svelte 5 front end, running in the system's webview, draws the window and shows documents. Turning Markdown into HTML is the job of a framework-free package, `@arkdo/render`, so it can be tested on its own and reused by a later Android app.
 
-This file describes the app as it's built. The little that's designed ahead names the milestone that builds it: updates and the Windows installer (M05). When code proves part of this wrong, fix it in the same PR.
+This file describes the app as it's built. The little that's designed ahead names the milestone that builds it: the check for a newer version and the Windows installer (M05). When code proves part of this wrong, fix it in the same PR.
 
 ## Layers
 
@@ -10,7 +10,7 @@ This file describes the app as it's built. The little that's designed ahead name
  Rust core (app/src-tauri)        files: read, scan folder, watch, search folder
    │ commands ▲ │ events            platform: single instance, file-open events,
    │          │ ▼                    reveal in Explorer/Finder, menus, dialogs,
-   │                                 settings and session store, updater
+   │                                 settings and session store
    ▼
  Front end (app/src, Svelte 5)    the window: menus' handlers, tabs, tree, Home,
    │ Markdown text                  status bar, find bar, search panel, quick open
@@ -58,7 +58,7 @@ The front end is plain Svelte with Vite, not SvelteKit. A single window has no r
 
 | Part | Choice | Why |
 |---|---|---|
-| Shell | Tauri 2 | Small installer (about 10 MB), fast start and low memory, which suit a double-click viewer (vision principle 2). File associations, single instance, dialogs and updater are official plugins or built in. |
+| Shell | Tauri 2 | Small installer (about 10 MB), fast start and low memory, which suit a double-click viewer (vision principle 2). File associations, single instance and dialogs are official plugins or built in. |
 | Webview | WebView2 (Chromium) on Windows, WKWebView (Safari's engine) on the Mac | Provided by the system, so nothing to ship. On the Mac the page renders in a different engine, so the renderer's tests also run in WebKit. |
 | Front end | Svelte 5, strict TypeScript, Vite | Compiles to small, fast code with no framework runtime to load, which keeps start-up quick. TypeScript stays at 6.0 until the linter and Svelte's checker support 7. |
 | Markdown | unified: `remark-parse`, `remark-gfm`, `remark-frontmatter` with `yaml`, `remark-gemoji`, `remark-math`, `remark-rehype`, `rehype-raw`, `rehype-sanitize`, and `github-slugger` for anchors. Alerts, the front matter's table, GFM's tag filter, removing the classes of the document's own HTML, images' layout, math, code and the marks described under How a document is shown are the renderer's own small plugins | `rehype-sanitize`'s default schema is GitHub's sanitization, which matches principle 3. Every node keeps its source position, for scroll anchoring now and line numbers later. |
@@ -195,4 +195,4 @@ The front end keeps the window's state (folder, tabs, tree) in one Svelte store 
 
 ## Builds and releases
 
-GitHub Actions (`.github/workflows/ci.yml`) runs the checks on each PR and builds the app on Windows and the Mac (M01, decision 8). Bundling is on for the Mac alone (`tauri.macos.conf.json`), so on Windows the build is the app without an installer, until M05. Pushing a version tag runs `release.yml`, which builds the Mac's app, unsigned, and attaches its `.dmg` to a GitHub Release. The job that builds can only read the repository, and the one that publishes runs none of its code. M05 adds the Windows installer, and from then the release also publishes the updater's manifest, signed with the updater's own key. That key is free and isn't code signing (APP-7). How to cut a release is in [06-releasing.md](06-releasing.md).
+GitHub Actions (`.github/workflows/ci.yml`) runs the checks on each PR and builds the app on Windows and the Mac (M01, decision 8). Bundling is on for the Mac alone (`tauri.macos.conf.json`), so on Windows the build is the app without an installer, until M05. Pushing a version tag runs `release.yml`, which builds the Mac's app, unsigned, and attaches its `.dmg` to a GitHub Release. The job that builds can only read the repository, and the one that publishes runs none of its code. M05 adds the Windows installer (APP-7). How to cut a release is in [06-releasing.md](06-releasing.md).
