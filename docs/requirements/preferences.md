@@ -19,7 +19,7 @@ The Preferences window and the settings it gathers. Each setting's behavior is s
 | PREF-2.3 | **Theme**: **System** (the default), **Light** or **Dark** (APP-1.3). | Implemented |
 | PREF-2.4 | **Document font**: **Sans-serif** (the default) or **Serif**, for body text and headings (VIEW-2.1). | Implemented |
 | PREF-2.5 | **Web images**: **Ask** (the default), **Always load** or **Never load** (VIEW-4). | Implemented |
-| PREF-2.6 | **Check for updates automatically**: on (the default) or off (APP-7.4). | Planned |
+| PREF-2.6 | **Check for updates automatically**: on (the default) or off (APP-7.4). | Implemented |
 | PREF-2.7 | On the Mac, **Smooth scrolling with a mouse wheel**: on (the default) or off (APP-3.6). Windows has no such setting. | Implemented |
 
 ## PREF-3 Settings are never the reason it won't start
@@ -31,4 +31,4 @@ The Preferences window and the settings it gathers. Each setting's behavior is s
 
 ## Notes
 
-- Zoom isn't a setting, and nor are the sidebar and its width. They're remembered as they're used (VIEW-6.3, TREE-2.6).
+- Zoom isn't a setting, and nor are the sidebar and its width. They're remembered as they're used (VIEW-6.3, TREE-2.6). Nor is when Arkdo last looked for a newer version, or the one dismissed (APP-7.4), so **Restore Defaults** leaves them.

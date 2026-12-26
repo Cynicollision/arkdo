@@ -67,6 +67,13 @@ export class Settings {
     /** **Smooth scrolling with a mouse wheel**, on the Mac, which the core does (PREF-2.7). */
     smoothScrolling = $state(true);
 
+    /** **Check for updates automatically** (PREF-2.6). */
+    checkForUpdates = $state(true);
+    /** When Arkdo last looked for a newer version by itself, in milliseconds since 1970 (APP-7.4). */
+    updatesCheckedAt = $state<number | null>(null);
+    /** The newer version whose notice was dismissed (APP-7.4). */
+    updateDismissed = $state<string | null>(null);
+
     /** What the other window changed while the settings are being read, which can be older than it. */
     #changedMeanwhile: Partial<Stored> | undefined;
 
@@ -100,6 +107,9 @@ export class Settings {
         if (change.outlineWidth !== undefined) this.outlineWidth = change.outlineWidth;
         if (change.reopenSession !== undefined) this.reopenSession = change.reopenSession;
         if (change.smoothScrolling !== undefined) this.smoothScrolling = change.smoothScrolling;
+        if (change.checkForUpdates !== undefined) this.checkForUpdates = change.checkForUpdates;
+        if (change.updatesCheckedAt !== undefined) this.updatesCheckedAt = change.updatesCheckedAt;
+        if (change.updateDismissed !== undefined) this.updateDismissed = change.updateDismissed;
     }
 
     /** Changes **Web images** (VIEW-4.4). Rejects if it couldn't be stored, though it holds anyway. */
@@ -136,6 +146,24 @@ export class Settings {
     async setSmoothScrolling(value: boolean): Promise<void> {
         this.smoothScrolling = value;
         await this.#store({ smoothScrolling: value });
+    }
+
+    /** **Check for updates automatically** (PREF-2.6). */
+    async setCheckForUpdates(value: boolean): Promise<void> {
+        this.checkForUpdates = value;
+        await this.#store({ checkForUpdates: value });
+    }
+
+    /** Notes when Arkdo looked for a newer version by itself (APP-7.4). */
+    async setUpdatesCheckedAt(time: number): Promise<void> {
+        this.updatesCheckedAt = time;
+        await this.#store({ updatesCheckedAt: time });
+    }
+
+    /** Notes the newer version whose notice was dismissed (APP-7.4). */
+    async setUpdateDismissed(version: string): Promise<void> {
+        this.updateDismissed = version;
+        await this.#store({ updateDismissed: version });
     }
 
     /** **View → Show Sidebar** (TREE-2.6). */

@@ -35,6 +35,7 @@ const changed = {
     font: 'serif',
     reopenSession: false,
     smoothScrolling: false,
+    checkForUpdates: false,
 } as const;
 
 const SMOOTH = 'Smooth scrolling with a mouse wheel';
@@ -61,6 +62,16 @@ test('PREF-1.2 each setting is stored as it’s changed', async () => {
     await expect.poll(() => fakeSettings().webImages).toBe('always');
     await screen.getByRole('checkbox', { name: 'Reopen last session at startup' }).click();
     await expect.poll(() => fakeSettings().reopenSession).toBe(false);
+});
+
+test('PREF-2.6 checking for updates is on until it’s turned off', async () => {
+    const screen = await opened();
+    const check = screen.getByRole('checkbox', { name: 'Check for updates automatically' });
+    await expect.element(check).toBeChecked();
+    await check.click();
+    await expect.poll(() => fakeSettings().checkForUpdates).toBe(false);
+    await screen.getByRole('button', { name: 'Restore Defaults…' }).click();
+    await expect.element(check).toBeChecked();
 });
 
 test.runIf(isMac())('PREF-2.7 smooth scrolling is a setting on the Mac', async () => {

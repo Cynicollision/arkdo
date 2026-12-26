@@ -1743,8 +1743,11 @@ mod tests {
         let config: serde_json::Value =
             serde_json::from_str(include_str!("../tauri.conf.json")).expect("tauri.conf.json is JSON");
         let security = &config["app"]["security"];
-        // No inline or evaluated scripts, web images only over https, and nothing else from the web. Diagrams are drawn
-        // in a window of their own, so no page of the app needs a frame (DIAG-1.8).
+        // No inline or evaluated scripts, web images only over https, and nothing else from the web but the project's
+        // latest release, for the check for a newer version (APP-7.4). Diagrams are drawn in a window of their own, so
+        // no page of the app needs a frame (DIAG-1.8).
+        let repository = links::REPOSITORY.replace("https://github.com/", "https://api.github.com/repos/");
+        let latest = format!("{repository}/releases/latest");
         let mut policy = serde_json::json!({
             "default-src": "'self'",
             "script-src": "'self'",
@@ -1753,7 +1756,7 @@ mod tests {
             "style-src-attr": "'unsafe-inline'",
             "img-src": "'self' data: asset: http://asset.localhost https:",
             "font-src": "'self'",
-            "connect-src": "ipc: http://ipc.localhost",
+            "connect-src": format!("ipc: http://ipc.localhost {latest}"),
             "object-src": "'none'",
             "frame-src": "'none'",
             "base-uri": "'none'",
@@ -1762,7 +1765,7 @@ mod tests {
         assert_eq!(security["csp"], policy);
         // The dev server adds its styles to the page, and reloads it over a socket.
         policy["style-src"] = "'self' 'unsafe-inline'".into();
-        policy["connect-src"] = "'self' ipc: http://ipc.localhost ws://localhost:5173".into();
+        policy["connect-src"] = format!("'self' ipc: http://ipc.localhost ws://localhost:5173 {latest}").into();
         assert_eq!(security["devCsp"], policy);
         assert_eq!(
             security["assetProtocol"]["scope"],
@@ -1775,6 +1778,7 @@ mod tests {
         assert_eq!(
             capabilities["permissions"],
             serde_json::json!([
+                "allow-app-info",
                 "allow-startup",
                 "allow-inspect-paths",
                 "allow-read-document",

@@ -90,6 +90,8 @@ const PREFERENCES: &str = "preferences";
 const ABOUT: &str = "about";
 const CREDITS: &str = "credits";
 const REPOSITORY: &str = "repository";
+/// **Check for Updates…**, which the front end does, so the window comes back first if it's closed (APP-7.4, APP-8.4).
+const CHECK_FOR_UPDATES: &str = "check-for-updates";
 const EXIT: &str = "exit";
 
 /// FILE-7.1's name for the system's file manager.
@@ -264,6 +266,7 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
 
     let about = MenuItem::with_id(app, ABOUT, "&About Arkdo", true, None::<&str>)?;
     let credits = MenuItem::with_id(app, CREDITS, "&Credits and Licenses", true, None::<&str>)?;
+    let updates = MenuItem::with_id(app, CHECK_FOR_UPDATES, "Check for &Updates…", true, None::<&str>)?;
     let repository = MenuItem::with_id(app, REPOSITORY, "Arkdo on &GitHub", true, None::<&str>)?;
 
     // The groups of items, in order, each group a menu's share of them, with a line between groups.
@@ -290,7 +293,7 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
         let hide_others = PredefinedMenuItem::hide_others(app, None)?;
         let show_all = PredefinedMenuItem::show_all(app, None)?;
         let arkdo: [&[&dyn IsMenuItem<R>]; 5] = [
-            &[&about],
+            &[&about, &updates],
             &[&preferences],
             &[&services],
             &[&hide, &hide_others, &show_all],
@@ -335,7 +338,7 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> tauri::Re
         // The ☰ button's menu: File's items first, with Find and Quick Open after the ones that open something, then
         // View's and Go's, with Help, Preferences and Exit last. Show Sidebar, Collapse All and Show Outline have no
         // access key, since the letters run out: two have a shortcut, and the sidebar has a button for the other.
-        let help = Submenu::with_items(app, "&Help", true, &[&about, &credits, &repository])?;
+        let help = Submenu::with_items(app, "&Help", true, &[&about, &credits, &updates, &repository])?;
         let last: [&[&dyn IsMenuItem<R>]; 1] = [&[&help, &preferences, &exit]];
         let find: [&[&dyn IsMenuItem<R>]; 1] = [&[&find, &search_folder, &quick_open]];
         let go: [&[&dyn IsMenuItem<R>]; 3] = [&[&back, &forward], &[&next_tab, &previous_tab], &[&reopen_tab]];
@@ -903,8 +906,8 @@ pub fn handle<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
             });
         }
         id => {
-            // The dialogs belong to the window, so it comes back first if it's closed (APP-8.4).
-            if id == OPEN_FILE || id == OPEN_FOLDER {
+            // The dialogs and what the check finds belong to the window, so it comes back first if it's closed (APP-8.4).
+            if id == OPEN_FILE || id == OPEN_FOLDER || id == CHECK_FOR_UPDATES {
                 let id = id.to_owned();
                 crate::show_main_window_with(app, Vec::new(), |app| {
                     let _ = app.emit_to(crate::MAIN_WINDOW, crate::events::MENU, id);

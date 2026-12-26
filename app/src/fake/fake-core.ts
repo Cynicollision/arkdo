@@ -8,6 +8,7 @@ import { emit } from '@tauri-apps/api/event';
 import { mockConvertFileSrc, mockIPC, mockWindows } from '@tauri-apps/api/mocks';
 import { forgetDiagramsPage } from '../document/diagrams.ts';
 import { assumeSystem } from '../lib/tabs.ts';
+import { LATEST_RELEASE } from '../lib/updates.svelte.ts';
 import type {
     AppInfo,
     DiagramTheme,
@@ -77,7 +78,13 @@ const defaultSettings: Settings = {
     outlineWidth: 240,
     reopenSession: true,
     smoothScrolling: true,
+    checkForUpdates: true,
+    updatesCheckedAt: null,
+    updateDismissed: null,
 };
+/** What GitHub answers when it's asked for the latest release, and how many times it was (APP-7.4). */
+let release: FakeRelease = '';
+let releasesAsked = 0;
 let settings: Settings = { ...defaultSettings };
 let settingsNote: string | undefined;
 let settingsFail: string | undefined;
@@ -149,7 +156,12 @@ let diagramsAsked: string[] = [];
 /** Counts installs, so what the diagrams' page says for an earlier one is never heard by a later one. */
 let installs = 0;
 
+/** GitHub's latest release by its tag, the error it answers with instead, or that it can't be reached. */
+export type FakeRelease = string | number | 'offline';
+
 export interface FakeCoreOptions {
+    /** What GitHub answers when it's asked for the latest release (APP-7.4). By default, the version that's running. */
+    release?: FakeRelease;
     /** The files on the fake disk, by path. */
     files?: Record<string, string | FakeFile>;
     /** What the app was started with (FILE-1.3). */
@@ -214,6 +226,9 @@ export function installFakeCore(options: FakeCoreOptions = {}): void {
     settings = { ...defaultSettings, ...options.settings };
     settingsNote = options.settingsNote;
     settingsFail = options.settingsFail;
+    release = options.release ?? `v${fakeAppInfo.version}`;
+    releasesAsked = 0;
+    answerForGitHub();
     preferencesOpened = 0;
     defaultsQuestions = 0;
     opened = [];
@@ -262,6 +277,32 @@ export function installFakeCore(options: FakeCoreOptions = {}): void {
     mockWindows('main');
     mockConvertFileSrc('windows');
     mockIPC(answerLater, { shouldMockEvents: true });
+}
+
+let answersForGitHub = false;
+
+/** Answers in GitHub's place from now on, so nothing that runs on the fake core ever asks it (APP-7.4). */
+function answerForGitHub(): void {
+    if (answersForGitHub) return;
+    answersForGitHub = true;
+    const fetch = globalThis.fetch.bind(globalThis);
+    globalThis.fetch = (input, init) => {
+        if (input !== LATEST_RELEASE) return fetch(input, init);
+        releasesAsked++;
+        if (release === 'offline') return Promise.reject(new TypeError('Failed to fetch'));
+        if (typeof release === 'number') return Promise.resolve(new Response('{}', { status: release }));
+        return Promise.resolve(Response.json({ tag_name: release }));
+    };
+}
+
+/** Changes what GitHub answers when it's asked for the latest release. */
+export function setFakeRelease(answer: FakeRelease): void {
+    release = answer;
+}
+
+/** How many times GitHub was asked for the latest release. */
+export function fakeReleasesAsked(): number {
+    return releasesAsked;
 }
 
 /** The last session as the fake core keeps it, and whether the window was emptied since (HOME-3.2). */
@@ -893,10 +934,9 @@ function answer(command: string, args: unknown): unknown {
         case 'restore_defaults': {
             defaultsQuestions++;
             if (!confirmDefaults) return null;
-            const { webImages, width, theme, font, reopenSession, smoothScrolling } = defaultSettings;
-            void changeFakeSettings({ webImages, width, theme, font, reopenSession, smoothScrolling }).catch(
-                () => undefined,
-            );
+            const { webImages, width, theme, font, reopenSession, smoothScrolling, checkForUpdates } = defaultSettings;
+            const defaults = { webImages, width, theme, font, reopenSession, smoothScrolling, checkForUpdates };
+            void changeFakeSettings(defaults).catch(() => undefined);
             if (settingsFail !== undefined) throw settingsFail;
             return null;
         }

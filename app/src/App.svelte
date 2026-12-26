@@ -35,6 +35,7 @@
         onSwipe,
         onWindowClosed,
         pickDocuments,
+        openLink,
         openPreferences,
         pickFolder,
         removeRecent,
@@ -70,6 +71,7 @@
     import TabRows from './lib/TabRows.svelte';
     import { labelText, tabLabels } from './lib/tabs.ts';
     import type { TreeRow } from './lib/tree.ts';
+    import { CHECK_EVERY, Updates } from './lib/updates.svelte.ts';
     import { ANSWER_WAIT, inTime, WindowState, type Tab } from './lib/window-state.svelte.ts';
 
     const windowState = new WindowState(new Settings());
@@ -79,6 +81,8 @@
     const search = new Search();
     /** The shown document's outline, which the window keeps as its tabs change (VIEW-8). */
     const outline = new Outline();
+    /** What's known of a newer version of Arkdo, and what looking for one came to (APP-7.4). */
+    const updates = new Updates(windowState.settings);
     let outlinePanel = $state<OutlinePanel>();
     /** The height of the bars over the document, which the find bar is under. */
     let barsHeight = $state(0);
@@ -109,6 +113,13 @@
         } finally {
             picking = false;
         }
+    }
+
+    /** Opens a newer version's page in the browser (APP-7.4). */
+    function openDownload(address: string): void {
+        void openLink(address).catch((error: unknown) => {
+            windowState.notice = `The page couldn't be opened: ${String(error)}`;
+        });
     }
 
     /** Copies text, saying so if it couldn't. */
@@ -190,6 +201,9 @@
                 void openPreferences().catch((error: unknown) => {
                     windowState.notice = `The settings couldn't be opened: ${String(error)}`;
                 });
+                return;
+            case 'check-for-updates':
+                void updates.checkNow();
                 return;
             case 'close-folder':
                 void windowState.closeFolder();
@@ -816,6 +830,7 @@
         let unmounted = false;
         let stops: (() => void)[] = [];
         let saving: ReturnType<typeof setInterval> | undefined;
+        let checking: ReturnType<typeof setInterval> | undefined;
         Promise.all([
             onDocumentChanged((change) => void windowState.changed(change)),
             onMenu(run),
@@ -862,7 +877,11 @@
                     return;
                 }
                 await begin();
-                if (!unmounted) saving = setInterval(() => void windowState.saveSession(), SAVE_EVERY);
+                if (unmounted) return;
+                saving = setInterval(() => void windowState.saveSession(), SAVE_EVERY);
+                // Again while it runs, since on the Mac it can go on for weeks (APP-8.4).
+                void updates.checkIfDue();
+                checking = setInterval(() => void updates.checkIfDue(), CHECK_EVERY);
             })
             .catch((error: unknown) => (coreFailed = String(error)));
         return () => {
@@ -873,6 +892,7 @@
             window.removeEventListener('unhandledrejection', unhandledRejection);
             unmounted = true;
             clearInterval(saving);
+            clearInterval(checking);
             stops.forEach((stop) => stop());
         };
     });
@@ -938,6 +958,15 @@
         {/if}
         {#if windowState.notice !== undefined}
             <Bar kind="info" message={windowState.notice} dismiss={() => (windowState.notice = undefined)} />
+        {/if}
+        {#if updates.notice}
+            {@const { kind, message, download } = updates.notice}
+            <Bar
+                {kind}
+                {message}
+                actions={download === undefined ? [] : [{ label: 'Download', run: () => openDownload(download) }]}
+                dismiss={() => updates.dismiss()}
+            />
         {/if}
         {#if windowState.folder || windowState.active}
             <div class="main">
