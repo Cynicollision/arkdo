@@ -1,5 +1,5 @@
 <!--
-    The About window (APP-6.1): what Arkdo is, its version and license, and where its project is. Its light or dark is
+    The About window (APP-6.1): what Arkdo is, its version and license, who made it, and where its project is. Its light or dark is
     its window's own, which the core sets. Esc, and Ctrl+W or ⌘W, close it.
 -->
 <script lang="ts">
@@ -48,6 +48,7 @@
         <p class="version">{info ? `Version ${info.version}` : '\u00a0'}</p>
         <p class="what">A viewer for Markdown files.</p>
         <p>Open source, under the MIT license.</p>
+        <p>Made by Sean Normoyle.</p>
         <div class="links">
             <button tabindex="0" type="button" role="link" onclick={() => show(openRepository)}>Arkdo on GitHub</button>
             <button tabindex="0" type="button" role="link" onclick={() => show(openCredits)}>

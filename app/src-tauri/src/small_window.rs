@@ -31,7 +31,7 @@ const PREFERENCES_SIZE: (f64, f64) = (520.0, 534.0);
 const PREFERENCES_SIZE: (f64, f64) = (520.0, 487.0);
 
 /// The size of About's page, the same on each system, with a little to spare as well.
-const ABOUT_SIZE: (f64, f64) = (380.0, 300.0);
+const ABOUT_SIZE: (f64, f64) = (380.0, 320.0);
 
 pub const PREFERENCES: SmallWindow = SmallWindow {
     label: "preferences",

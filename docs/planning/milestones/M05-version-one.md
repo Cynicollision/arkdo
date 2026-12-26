@@ -65,7 +65,8 @@ From the planning session of 2026-12-24 (owner). Each is cheap to change before 
     - It also looks while Arkdo runs, once a day has passed (owner, 2026-12-26), since on the Mac Arkdo can go weeks without a launch.
     - A failed check counts as the day's, and a pre-release installed is told of the release it led to, so 1.0.0-beta.1 will say when 1.0.0 is out.
     - What **Check for Updates…** finds, and why it couldn't look, is said in the same bar, which brings a closed window back on the Mac.
-- [ ] **T3 — The owner's name in About.** APP-6.1, decision 6. A line such as **Made by Sean Normoyle**, and the name as author in `app/package.json` and `Cargo.toml`. The installer already shows it as the publisher (T1). *Done when:* About shows it, and APP-6.1 says so.
+- [x] **T3 — The owner's name in About.** APP-6.1, decision 6. A line such as **Made by Sean Normoyle**, and the name as author in `app/package.json` and `Cargo.toml`. The installer already shows it as the publisher (T1). *Done when:* About shows it, and APP-6.1 says so.
+  - *Changed while doing it:* Nothing of note. The line is a sentence, **Made by Sean Normoyle.**, as the two above it are.
 - [ ] **T4 — The repository's public face.** Decisions 2 and 5.
   - **The README**, for someone who has never seen Arkdo: what it is and why, screenshots in light and dark, installing on each system with its warning, what it does and doesn't do, that it renders GitHub-flavored Markdown with GitHub as the reference, building it, and where to report a problem. Not "early work", and no list of milestones.
   - **GitHub said less** in `CLAUDE.md`, `docs/01-vision.md` and `packages/render/package.json`, by decision 5.

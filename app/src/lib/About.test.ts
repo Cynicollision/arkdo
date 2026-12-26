@@ -26,11 +26,12 @@ async function opened() {
     return screen;
 }
 
-test('APP-6.1 About says what Arkdo is, its version and its license', async () => {
+test('APP-6.1 About says what Arkdo is, its version, its license and who made it', async () => {
     const screen = await opened();
     await expect.element(screen.getByRole('heading', { name: 'Arkdo' })).toBeVisible();
     await expect.element(screen.getByText('A viewer for Markdown files.')).toBeVisible();
     await expect.element(screen.getByText('Open source, under the MIT license.')).toBeVisible();
+    await expect.element(screen.getByText('Made by Sean Normoyle.')).toBeVisible();
     const icon = screen.container.querySelector('img');
     await expect.poll(() => icon?.naturalWidth).toBeGreaterThan(0);
 });

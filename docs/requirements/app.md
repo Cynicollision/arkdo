@@ -59,7 +59,7 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 
 | ID | Requirement | Status |
 |---|---|---|
-| APP-6.1 | **About Arkdo** shall show the icon, the name, the version, one line on what Arkdo is, that it's open source under the MIT license, and links to its repository on GitHub and to **Credits and Licenses** (APP-6.2). It names no one. Opening it again shall bring it to the front. Esc, and Ctrl+W or ⌘W, close it, and on Windows it closes with the main window. | Implemented |
+| APP-6.1 | **About Arkdo** shall show the icon, the name, the version, one line on what Arkdo is, that it's open source under the MIT license, that Sean Normoyle made it, and links to its repository on GitHub and to **Credits and Licenses** (APP-6.2). Opening it again shall bring it to the front. Esc, and Ctrl+W or ⌘W, close it, and on Windows it closes with the main window. | Implemented |
 | APP-6.2 | The app shall carry a text file with the name, version, source and license of every third-party library, font, image and code-highlighting grammar that ships in it, and the text of each one's license. It's written from the project's dependencies when the app is built, and the build fails, naming it, if one has no license text or is under a license Arkdo can't ship, such as the GPL. What has no license that can be carried is left out (VIEW-1.4; owner, 2026-12-20). **Credits and Licenses** shall open the project's `CREDITS.md` on GitHub, in the browser (owner, 2026-12-20, was a window listing them all). | Implemented |
 
 ## APP-7 It installs and keeps itself up to date
