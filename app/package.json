@@ -4,6 +4,7 @@
     "private": true,
     "type": "module",
     "license": "MIT",
+    "author": "Sean Normoyle",
     "scripts": {
         "dev": "tauri dev --config src-tauri/tauri.dev.conf.json",
         "dev:web": "vite --mode web",
