@@ -14,7 +14,8 @@ import {
     setFakeRelease,
     type FakeCoreOptions,
 } from './fake/fake-core.ts';
-import { CHECK_EVERY, DAY, isNewer, LATEST_RELEASE } from './lib/updates.svelte.ts';
+import { Settings } from './lib/settings.svelte.ts';
+import { CHECK_EVERY, DAY, isNewer, LATEST_RELEASE, Updates } from './lib/updates.svelte.ts';
 
 // The app stops listening to the core as it's unmounted, so it goes before the fake core does.
 afterEach(() => {
@@ -46,6 +47,7 @@ test('APP-7.4 a newer version is one whose numbers are higher, or the release a 
     }
     expect(isNewer('1.0.0', '1.0.0')).toBe(false);
     expect(isNewer('nightly', '1.0.0')).toBe(false);
+    expect(isNewer('2.0.0-beta.1', '1.0.0'), 'a pre-release is never offered').toBe(false);
 });
 
 test('APP-5.2 the window may reach the latest release’s address, by the name it asks for', () => {
@@ -139,6 +141,22 @@ test('PREF-2.6 turned off while it looks, it says nothing', async () => {
     fetched.mockRestore();
 });
 
+test('APP-7.4 a check that falls due while Check for Updates… looks doesn’t take its answer away', async () => {
+    let answer: (response: Response) => void = () => undefined;
+    installFakeCore();
+    const fetched = vi
+        .spyOn(globalThis, 'fetch')
+        .mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    const updates = new Updates(new Settings());
+    const asked = updates.checkNow();
+    await updates.checkIfDue();
+    expect(fetched).toHaveBeenCalledTimes(1);
+    answer(Response.json({ tag_name: 'v0.0.0-fake' }));
+    await asked;
+    expect(updates.notice?.message).toBe(upToDate);
+    fetched.mockRestore();
+});
+
 test('APP-7.4 by itself it says nothing when there’s no newer version or it can’t look', async () => {
     for (const release of ['v0.0.0-fake', 'offline', 403, 'nightly'] as const) {
         const screen = await started({ release });
@@ -156,6 +174,7 @@ test('APP-7.4 Check for Updates… says when Arkdo is up to date, and why it cou
         ['offline', "Arkdo couldn't check for updates. GitHub couldn't be reached."],
         [403, "Arkdo couldn't check for updates. GitHub answered with an error (403)."],
         ['nightly', "Arkdo couldn't check for updates. GitHub's answer couldn't be read."],
+        ['9.1.0', "Arkdo couldn't check for updates. GitHub's answer couldn't be read."],
     ] as const) {
         setFakeRelease(release);
         await chooseFakeMenuItem('check-for-updates');

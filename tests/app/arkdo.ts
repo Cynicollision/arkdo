@@ -63,13 +63,19 @@ export class Arkdo {
         this.folder = folder;
     }
 
-    /** Arkdo as if just installed: no settings and no session. It isn't started yet. */
+    /**
+     * Arkdo as if just installed, with no session, but for one setting: it doesn't look for updates, so no test asks
+     * GitHub or has a notice move what it clicks (PREF-2.6). It isn't started yet.
+     */
     static async fresh(): Promise<Arkdo> {
         onlyInCi();
         if (!existsSync(PROGRAM)) throw new Error(`Build the app first (npm run build): ${PROGRAM} isn't there.`);
         const roaming = process.env['APPDATA'];
         if (!roaming) throw new Error('APPDATA is not set.');
-        await rm(path.join(roaming, IDENTIFIER), { recursive: true, force: true });
+        const kept = path.join(roaming, IDENTIFIER);
+        await rm(kept, { recursive: true, force: true });
+        await mkdir(kept, { recursive: true });
+        await writeFile(path.join(kept, 'settings.json'), JSON.stringify({ version: 1, checkForUpdates: false }));
         return new Arkdo(await temporaryFolder('arkdo-documents-'));
     }
 

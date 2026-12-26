@@ -31,15 +31,18 @@ export interface UpdateNotice {
 
 const VERSION = /^v?(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?$/;
 
-/** Whether `latest`, a release, comes after `installed`. A pre-release comes before the release it leads to. */
+/**
+ * Whether `latest` is a release that comes after `installed`. A pre-release comes before the release it leads to, and is
+ * never offered itself.
+ */
 export function isNewer(latest: string, installed: string): boolean {
     const [ours, theirs] = [VERSION.exec(installed), VERSION.exec(latest)];
-    if (!ours || !theirs) return false;
+    if (!ours || !theirs || theirs[4] !== undefined) return false;
     for (const part of [1, 2, 3]) {
         const by = Number(theirs[part]) - Number(ours[part]);
         if (by !== 0) return by > 0;
     }
-    return ours[4] !== undefined && theirs[4] === undefined;
+    return ours[4] !== undefined;
 }
 
 /** The latest release's version, without its tag's `v`. Rejects with a sentence that says why there's none. */
@@ -61,9 +64,10 @@ async function latestVersion(): Promise<string> {
     }
     if (!answer.ok) throw new Error(`GitHub answered with an error (${answer.status}).`);
     const tag = release?.tag_name;
-    // It becomes part of the address Download opens, so nothing but a version will do.
-    if (typeof tag !== 'string' || !VERSION.test(tag)) throw new Error("GitHub's answer couldn't be read.");
-    return tag.replace(/^v/, '');
+    // It becomes part of the address Download opens, so nothing but a version will do, tagged as Arkdo's are.
+    if (typeof tag !== 'string' || !tag.startsWith('v') || !VERSION.test(tag))
+        throw new Error("GitHub's answer couldn't be read.");
+    return tag.slice(1);
 }
 
 export class Updates {
@@ -83,6 +87,8 @@ export class Updates {
      * that wasn't dismissed, never that there's none or that it couldn't look.
      */
     async checkIfDue(): Promise<void> {
+        // **Check for Updates…** is looking, and says what it finds.
+        if (this.notice?.checking) return;
         const settings = this.#settings;
         const now = Date.now();
         const last = settings.updatesCheckedAt;
