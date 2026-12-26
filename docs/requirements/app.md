@@ -6,7 +6,7 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 
 | ID | Requirement | Status |
 |---|---|---|
-| APP-1.1 | Double-clicking a document while Arkdo isn't running shall show it rendered within 1 second on a typical laptop. Opening one while Arkdo is running shall take under 300 ms. | Partial |
+| APP-1.1 | Double-clicking a document while Arkdo isn't running shall show it rendered within 1 second on a typical laptop. Opening one while Arkdo is running shall take under 300 ms. | Implemented |
 | APP-1.2 | The app's own interface (menus, tabs, tree, status bar, dialogs) shall use the system's UI font: Segoe UI Variable on Windows, SF Pro on the Mac. | Implemented |
 | APP-1.3 | The app shall follow the system's light or dark mode, switching live when the system does, unless **View → Theme** (or Preferences, PREF-2.3) sets Light or Dark. | Implemented |
 | APP-1.4 | The window shall have the system's own title bar and window controls, including Snap layouts on Windows. It shall reopen at its last size, position and maximized state, and on a visible screen if that monitor is gone. Closed in full screen, it reopens at the size and position it had before. | Implemented |
@@ -66,9 +66,9 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 
 | ID | Requirement | Status |
 |---|---|---|
-| APP-7.1 | A Windows installer shall install Arkdo for the current user, without needing admin rights, and add it to the Start menu. Uninstalling shall remove the app, and offer to remove its settings too. | Planned |
-| APP-7.2 | The Windows installer and the Mac's app shall register `.md` and `.markdown` so Arkdo appears in **Open with** and can be chosen as their default app. The system asks the user to choose. Arkdo never replaces a default the user has chosen. Where none was, the system may take Arkdo (owner, 2026-12-24). | Partial |
-| APP-7.3 | On a Windows without the WebView2 runtime (some Windows 10 installs), the installer shall install it. | Planned |
+| APP-7.1 | A Windows installer shall install Arkdo for the current user, without needing admin rights, and add it to the Start menu. Uninstalling shall remove the app, and offer to remove its settings too. | Implemented |
+| APP-7.2 | The Windows installer and the Mac's app shall register `.md` and `.markdown` so Arkdo appears in **Open with** and can be chosen as their default app. The system asks the user to choose. Arkdo never replaces a default the user has chosen. Where none was, the system may take Arkdo (owner, 2026-12-24). | Implemented |
+| APP-7.3 | On a Windows without the WebView2 runtime (some Windows 10 installs), the installer shall install it. | Implemented |
 | APP-7.4 | At launch, at most once a day, the app shall ask GitHub Releases for the latest version, unless that's off (PREF-2.6). If it's newer, a notice shall say so without interrupting, with **Download**, which opens its page in the browser, and a way to dismiss it, after which that version isn't mentioned again by itself. **Check for Updates…** shall work whether or not the automatic check is on, and say so when Arkdo is up to date or the check failed. The app doesn't install the new version (owner, 2026-12-24). | Planned |
 | APP-7.5 | Installers are built and attached to a GitHub Release for every version tag. Until they're code-signed (see the backlog), the README explains the SmartScreen warning and how to get past it. | Partial |
 
@@ -76,7 +76,7 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 
 | ID | Requirement | Status |
 |---|---|---|
-| APP-8.1 | Arkdo shall be supported on Windows 11, and work on Windows 10 as a convenience: fixed when found broken, not tested for each release. | Planned |
+| APP-8.1 | Arkdo shall be supported on Windows 11, and work on Windows 10 as a convenience: fixed when found broken, not tested for each release. | Implemented |
 | APP-8.2 | From M02, Arkdo shall be supported on the current and previous macOS release on Apple silicon (the bundle asks for macOS 15 or later), with the Mac's conventions (APP-3.4) and its file-open events (FILE-1.1). | Implemented |
 | APP-8.3 | Linux isn't a target, but nothing in the design shall rule it out. | Implemented |
 | APP-8.4 | On the Mac, closing the window shall leave Arkdo running, with its session saved. Clicking Arkdo in the Dock, opening a folder, or choosing **Open File…**, **Open Folder…** or one of **Open Recent**'s items shall bring the window back as it was, whatever **Reopen last session at startup** says. A document opened from outside shall open alone in it instead, and a window opened for a document and closed shall come back with the last session, as if Arkdo were starting (HOME-3.3, owner, 2026-12-19). While it's closed, the menu items that act on a document, a tab or the folder are greyed out. Elsewhere, closing the window quits (owner, 2026-12-18). | Implemented |
@@ -92,9 +92,12 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 ## Known gaps
 
 - **The menus aren't complete** (APP-3.1). They have **Open File…**, **Open Folder…**, **Open Recent**, **Close Tab**, **Close Folder**, **Reveal in File Explorer** and **Exit**; the zoom, **Width**, **Theme**, **Show Sidebar**, **Expand All** and **Collapse All** and **Show Outline**; **Back**, **Forward**, **Next Tab**, **Previous Tab** and **Reopen Closed Tab**; and **Find…**, **Find Next**, **Find Previous**, **Search Folder…** and **Quick Open…**; and **Preferences…** (the Mac's **Settings…**), **About Arkdo**, **Credits and Licenses** and **Arkdo on GitHub**. **Check for Updates…** arrives with M05.
-- **Installing is the Mac's alone so far.** The Windows installer, its file association and its place on the release come with M05 (APP-7.2, APP-7.5), and the time to open a document has been measured only on the Mac: about half a second with Arkdo closed and 150 ms with it running, on an Apple silicon laptop (APP-1.1).
+- **The README doesn't explain SmartScreen's warning yet** (APP-7.5). [06-releasing.md](../06-releasing.md) does, until M05 T4.
 
 ## Notes
 
 - **Reload Window** (APP-4.4) is offered in a bar when the window hits an error it didn't expect, and in place of the window when the interface itself can't be drawn. It isn't in the menus.
 - **A closed window on the Mac** (APP-8.4) is hidden, so its history, closed tabs, size and place come back with it (only the size and place, once a document has opened alone in it), and its documents and folder go on being watched meanwhile. One closed in full screen leaves full screen first, and comes back out of it.
+- **The installer downloads WebView2** (APP-7.3) from Microsoft where it's missing, so installing needs the internet there. It's Tauri's own step, and hasn't been tried on a Windows without WebView2.
+- **The Windows app is x64.** Windows on ARM is meant to run it by emulation, and hasn't been tried.
+- **How long a document takes to open** (APP-1.1) was measured on an Apple silicon laptop: about half a second with Arkdo closed and 150 ms with it running. On Windows 11 the owner tried it by hand, from File Explorer (2026-12-26).

@@ -52,9 +52,16 @@ From the planning session of 2026-12-24 (owner). Each is cheap to change before 
 
 ## Tasks
 
-- [ ] **T1 — The Windows installer.** APP-7.1 to APP-7.3, APP-7.5, APP-8.1, FILE-1.1, decisions 1, 2 and 4. A `tauri.windows.conf.json` with the NSIS installer, for the current user, with the file association and the licenses' file (APP-6.2). A Windows job in `release.yml` beside the Mac's, and `06-releasing.md`. CI installs what it built, silently, checks the program, the association and the licenses' file are there, and uninstalls it. *Done when:* a pre-release tag puts the installer and the `.dmg` on GitHub Releases, and the owner installs it on Windows without admin rights, chooses Arkdo for `.md`, and double-clicking a document shows it within a second.
+- [x] **T1 — The Windows installer.** APP-7.1 to APP-7.3, APP-7.5, APP-8.1, FILE-1.1, decisions 1, 2 and 4. A `tauri.windows.conf.json` with the NSIS installer, for the current user, with the file association and the licenses' file (APP-6.2). A Windows job in `release.yml` beside the Mac's, and `06-releasing.md`. CI installs what it built, silently, checks the program, the association and the licenses' file are there, and uninstalls it. *Done when:* a pre-release tag puts the installer and the `.dmg` on GitHub Releases, and the owner installs it on Windows without admin rights, chooses Arkdo for `.md`, and double-clicking a document shows it within a second.
+  - *Changed while doing it:*
+    - It took one thing beyond settings, which the owner agreed to (2026-12-26): `installer.nsh`, two short hooks that tell File Explorer the app for `.md` changed. Tauri's template doesn't, so Explorer might not offer Arkdo until the next sign-in.
+    - The publisher the installer shows was T3's, and is set here, since the installer keeps the folder it installed to under that name. **T3 only adds the author in the package files and About's line.**
+    - The installer is compressed with zlib, since NSIS's LZMA is under a license Arkdo doesn't ship (APP-6.2). NSIS, Tauri's plugin for it and that plugin's library are credited, since the uninstaller has them. **Updating Tauri's CLI means looking their versions up again**, which a test asks for.
+    - The install test also uninstalls, with and without the settings, and the release runs it on the installer it publishes.
+    - `06-releasing.md` has the steps for installing on Windows, SmartScreen's included. **T4 takes the README's from there**, which finishes APP-7.5.
+    - The version is 1.0.0-beta.1, the pre-release the owner tried on Windows (2026-12-26): it all worked, uninstalling included.
 - [ ] **T2 — Saying there's a new version.** APP-7.4, APP-3.1, APP-3.4, APP-3.5, PREF-2.6, decision 3. The main window asks GitHub's API for the latest release, and the Content Security Policy lets it reach that one address and no other. Defaults: the notice is a bar like the others, on Home too; when it last asked and the version dismissed are kept with the settings; and the check on its own says nothing when it fails. **Check for Updates…** is in **Help** on Windows, and in the app menu on the Mac, after **About Arkdo**. *Done when:* tests show an older Arkdo saying there's a newer one, once a day at most, not again once dismissed, and never with the setting off; **Check for Updates…** answers in each case, offline too; and a dev build set to an old version finds the real release.
-- [ ] **T3 — The owner's name in About.** APP-6.1, decision 6. A line such as **Made by Sean Normoyle**, and the name as author in `app/package.json` and `Cargo.toml`, and as the publisher the installer shows. *Done when:* About shows it, and APP-6.1 says so.
+- [ ] **T3 — The owner's name in About.** APP-6.1, decision 6. A line such as **Made by Sean Normoyle**, and the name as author in `app/package.json` and `Cargo.toml`. The installer already shows it as the publisher (T1). *Done when:* About shows it, and APP-6.1 says so.
 - [ ] **T4 — The repository's public face.** Decisions 2 and 5.
   - **The README**, for someone who has never seen Arkdo: what it is and why, screenshots in light and dark, installing on each system with its warning, what it does and doesn't do, that it renders GitHub-flavored Markdown with GitHub as the reference, building it, and where to report a problem. Not "early work", and no list of milestones.
   - **GitHub said less** in `CLAUDE.md`, `docs/01-vision.md` and `packages/render/package.json`, by decision 5.
@@ -65,7 +72,8 @@ From the planning session of 2026-12-24 (owner). Each is cheap to change before 
 
 ## To try by hand
 
-- [ ] **On Windows:** T1's *Done when*, the SmartScreen steps as the README has them, and uninstalling.
+- [x] **On Windows:** T1's *Done when*, and uninstalling (2026-12-26, with v1.0.0-beta.1).
+- [ ] **On Windows:** the SmartScreen steps as the README has them (T4).
 - [ ] **On the Mac:** the release's `.dmg`, installed by the README's steps.
 
 ## Definition of done

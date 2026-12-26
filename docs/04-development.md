@@ -39,7 +39,7 @@ The second line downloads the browsers the tests run in.
 |---|---|
 | `npm run dev` | The app's dev build: Vite serves the front end with hot reload, and Tauri builds the core and opens the window. Changes to the core rebuild and restart it. |
 | `npm run dev:web` | The front end alone at http://localhost:5173, in any browser, with the fake core (`app/src/fake/fake-core.ts`) answering the core's commands. The quickest way to look at the interface. |
-| `npm run build` | The release build of the app: `target/release/arkdo.exe` on Windows, whose installer comes with M05, and `Arkdo.app` and its `.dmg` in `target/release/bundle/` on the Mac ([06-releasing.md](06-releasing.md)). `npm run build -w app -- --no-bundle` leaves out the bundle. |
+| `npm run build` | The release build of the app: `target/release/arkdo.exe` and its installer in `target/release/bundle/nsis/` on Windows, and `Arkdo.app` and its `.dmg` in `target/release/bundle/` on the Mac ([06-releasing.md](06-releasing.md)). `npm run build -w app -- --no-bundle` leaves out the bundle. |
 
 Both dev commands use port 5173, so only one runs at a time.
 
@@ -71,7 +71,7 @@ Run before opening a PR. CI runs the same on every PR.
 
 `cargo test --release -- --ignored --nocapture srch_2_6` times a search of 2,000 documents (SRCH-2.6). It isn't one of the checks.
 
-CI (`.github/workflows/ci.yml`) runs the format, lint, type and test checks on Linux, and the Rust checks and the app's release build, which checks the licenses, on Windows and the Mac, with the Mac's bundle. On Windows it then tests the built app (`npm run test:app`), which runs nowhere else ([05-testing.md](05-testing.md), End to end).
+CI (`.github/workflows/ci.yml`) runs the format, lint, type and test checks on Linux, and the Rust checks and the app's release build, which checks the licenses, on Windows and the Mac, with the installer and the Mac's bundle. On Windows it then tests the built app and the installer (`npm run test:app`), which runs nowhere else ([05-testing.md](05-testing.md), End to end).
 
 ## Where things are
 
@@ -82,10 +82,11 @@ The folders are in [02-architecture.md](02-architecture.md), Repository layout. 
 | `Cargo.toml` | The Rust workspace, so `cargo` runs from the root. Builds go to `target/`. |
 | `tsconfig.base.json` | The TypeScript settings both packages extend |
 | `vitest.config.ts` | The test projects: which files run in Node and which in which browser |
-| `vitest.app.config.ts` | The tests of the built Windows app, apart from the rest |
+| `vitest.app.config.ts` | The tests of the built Windows app and its installer, apart from the rest |
 | `eslint.config.js`, `.prettierrc.json` | Lint and format rules |
 | `app/src-tauri/tauri.conf.json` | The window, the Content Security Policy, the asset protocol, and bundling. The main window is made by the core (`open_main_window` in `lib.rs`), from this file's settings, so `create` is off |
 | `app/src-tauri/tauri.macos.conf.json`, `Info.plist` | What the Mac adds to it: bundling, the document types and signing, and what a Markdown file is for a Mac where no other app says |
+| `app/src-tauri/tauri.windows.conf.json`, `installer.nsh` | What Windows adds to it: the installer, the document types and the publisher, and the installer's step besides Tauri's own |
 | `app/src-tauri/tauri.build.conf.json` | What `npm run build` adds to it: writing the licenses' file and bundling it. It's apart, since Tauri fails even a `cargo test` when a file it's to bundle isn't there |
 | `app/src-tauri/capabilities/` | Which commands each window may call |
 | `app/src-tauri/icons/` | The app's icons, made from `icon.svg` with `npx tauri icon src-tauri/icons/icon.svg` (run in `app/`). It also writes Android, iOS and Windows Store icons, which aren't kept: keep only the files `bundle.icon` in `tauri.conf.json` lists |

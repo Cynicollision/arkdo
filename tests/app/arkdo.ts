@@ -16,10 +16,10 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { chromium, type Browser, type Page } from 'playwright';
 import { test as base } from 'vitest';
 
-const REPO = path.resolve(import.meta.dirname, '../..');
+export const REPO = path.resolve(import.meta.dirname, '../..');
 const PROGRAM = path.join(REPO, 'target/release/arkdo.exe');
 /** The app's identifier (`tauri.conf.json`), which its settings' folder is named after. */
-const IDENTIFIER = 'net.seannormoyle.arkdo';
+export const IDENTIFIER = 'net.seannormoyle.arkdo';
 /**
  * The policy that gives a program's webview more arguments. The machine's, since WebView2 ignores the user's, and the
  * environment variable for the same, in a program run as administrator, as everything on GitHub's machines is.
@@ -42,6 +42,13 @@ interface Running {
     page: Page;
 }
 
+/** Fails anywhere but on GitHub's Windows machines, since these tests change what an installed Arkdo keeps. */
+export function onlyInCi(): void {
+    if (process.platform !== 'win32' || !process.env['GITHUB_ACTIONS']) {
+        throw new Error("These tests delete Arkdo's settings and session, so they run only in CI, on Windows.");
+    }
+}
+
 export class Arkdo {
     /** A folder of the test's own, for its documents. */
     readonly folder: string;
@@ -58,9 +65,7 @@ export class Arkdo {
 
     /** Arkdo as if just installed: no settings and no session. It isn't started yet. */
     static async fresh(): Promise<Arkdo> {
-        if (process.platform !== 'win32' || !process.env['GITHUB_ACTIONS']) {
-            throw new Error("These tests delete Arkdo's settings and session, so they run only in CI, on Windows.");
-        }
+        onlyInCi();
         if (!existsSync(PROGRAM)) throw new Error(`Build the app first (npm run build): ${PROGRAM} isn't there.`);
         const roaming = process.env['APPDATA'];
         if (!roaming) throw new Error('APPDATA is not set.');

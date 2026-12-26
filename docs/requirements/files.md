@@ -6,7 +6,7 @@ How documents and folders get into Arkdo: double-clicking, the command line, the
 
 | ID | Requirement | Status |
 |---|---|---|
-| FILE-1.1 | Opening a document from the file manager (double-click, **Open with**) shall open it in a tab, starting Arkdo if it isn't running. | Partial |
+| FILE-1.1 | Opening a document from the file manager (double-click, **Open with**) shall open it in a tab, starting Arkdo if it isn't running. | Implemented |
 | FILE-1.2 | Arkdo shall run once. Opening a document while it's running shall open a tab in the existing window and bring the window to the front, or open alone if the window was closed (HOME-3.3). What's opened while the window is starting, dropped on it or chosen in a dialog included, opens once it has, after the last session comes back if it does, so the session never takes its place. Whatever was opened or shown last stays in front: what a slow drive or share answers about later opens behind it. | Implemented |
 | FILE-1.3 | `arkdo <path> …` on the command line shall open each file as a tab and a folder as the open folder, by the same rules as dropping them (FILE-3). | Implemented |
 | FILE-1.4 | Opening a document that's already in a tab, from outside the app or by a link (TAB-5.1), shall switch to that tab rather than open a second one. Paths are compared without case on Windows and the Mac, as their file systems compare names, and on the Mac an accented letter is the same however it's written (one character, or a letter and its accent). | Implemented |
@@ -68,7 +68,6 @@ How documents and folders get into Arkdo: double-clicking, the command line, the
 
 ## Known gaps
 
-- **Opening from File Explorer** waits for the Windows installer, in M05 (FILE-1.1). Finder works.
 - **A folder whose system takes the watch but never reports changes** (some network shares) isn't checked every 2 seconds, since only a watch the system refuses is noticed (FILE-6.6). **Rescan** brings its tree up to date (M01 T7b).
 - **On a network share, Windows may still refuse to rename the folders above** an open document or the open folder, since it gives the lock that lets a rename through only on the computer's own drives (FILE-6.7, M04 T2).
 - **A document or folder whose name isn't valid Unicode**, which Windows allows, isn't shown in the tree or opened from the command line or a dialog, since the window can't be sent its path.

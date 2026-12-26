@@ -1,0 +1,28 @@
+{
+    "$schema": "https://schema.tauri.app/config/2",
+    "bundle": {
+        "active": true,
+        "targets": ["nsis"],
+        "publisher": "Sean Normoyle",
+        "homepage": "https://github.com/Cynicollision/arkdo",
+        "fileAssociations": [
+            {
+                "name": "Arkdo.Markdown",
+                "description": "Markdown document",
+                "ext": ["md", "markdown"],
+                "role": "Viewer"
+            }
+        ],
+        "windows": {
+            "webviewInstallMode": {
+                "type": "downloadBootstrapper",
+                "silent": true
+            },
+            "nsis": {
+                "installMode": "currentUser",
+                "installerHooks": "installer.nsh",
+                "compression": "zlib"
+            }
+        }
+    }
+}

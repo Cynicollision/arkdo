@@ -54,6 +54,8 @@ The libraries below are the ones Arkdo uses directly. Each brings in libraries o
 | objc2, objc2-app-kit, objc2-core-graphics, objc2-foundation and block2 | 0.6.5, 0.3.2, 0.3.2, 0.3.2 and 0.6.2 | MIT (objc2-app-kit and objc2-core-graphics are Zlib, Apache-2.0 or MIT, used under MIT) | https://github.com/madsmtm/objc2 | The Mac's app only: hearing when the window has left full screen, and of swipes on the trackpad, easing the mouse wheel, and comparing accented file names |
 | windows-sys | 0.61.2 | MIT or Apache-2.0, used under MIT | https://github.com/microsoft/windows-rs | Calls Windows for the locks that let the folders above a watched one be renamed, and to read the text size set there |
 | Microsoft's WebView2 loader | Not given | BSD-3-Clause | https://www.nuget.org/packages/Microsoft.Web.WebView2 | Windows' app only: finds the system's WebView2. It comes with `webview2-com-sys`, which wry uses |
+| NSIS | 3.13 | Zlib | https://github.com/kichik/nsis | Windows only: the installer, and the uninstaller it leaves |
+| `nsis_tauri_utils` | 0.6.1 | MIT or Apache-2.0, used under MIT | https://github.com/tauri-apps/nsis-tauri-utils | Windows only: Tauri's plugin for the installer, which compares versions and starts Arkdo |
 | serde_json | 1.0.154 | MIT or Apache-2.0, used under MIT | https://github.com/serde-rs/json | Reads and writes the settings and session files |
 
 The app's icon was drawn for Arkdo, and is under Arkdo's MIT license.
@@ -62,10 +64,11 @@ The app's icon was drawn for Arkdo, and is under Arkdo's MIT license.
 
 ### MIT
 
-Tauri, wry, `@tauri-apps/api`, `tauri-plugin-dialog`, `tauri-plugin-opener`, `tauri-plugin-single-instance`, open, Svelte, serde, serde_json, Octicons, Mermaid, morphdom, notify-debouncer-full, windows-sys, ignore, rfd, objc2 and its crates, Shiki, oniguruma-to-es, KaTeX, and unified with the remark, rehype and syntax-tree libraries above, are used under the MIT license, with these copyright notices:
+Tauri, wry, `@tauri-apps/api`, `tauri-plugin-dialog`, `tauri-plugin-opener`, `tauri-plugin-single-instance`, `nsis_tauri_utils`, open, Svelte, serde, serde_json, Octicons, Mermaid, morphdom, notify-debouncer-full, windows-sys, ignore, rfd, objc2 and its crates, Shiki, oniguruma-to-es, KaTeX, and unified with the remark, rehype and syntax-tree libraries above, are used under the MIT license, with these copyright notices:
 
 - Tauri, `@tauri-apps/api`, `tauri-plugin-dialog`, `tauri-plugin-opener` and `tauri-plugin-single-instance`: Copyright (c) 2017 - Present Tauri Apps Contributors
 - wry: Copyright (c) 2020-2023 Ngo Iok Ui & Tauri Programme within The Commons Conservancy
+- `nsis_tauri_utils`: Copyright (c) 2019 - 2022 Tauri Programme within The Commons Conservancy
 - Svelte: Copyright (c) 2016-2026 Svelte Contributors
 - serde and serde_json: the serde authors (their license files name no holder)
 - open: Copyright (c) 2015 Sebastian Thiel
@@ -110,6 +113,10 @@ SOFTWARE.
 ### Apache-2.0
 
 tao is used under the Apache License, Version 2.0, whose full text is at https://www.apache.org/licenses/LICENSE-2.0. It has no NOTICE file. The text file in the app has the license's full text.
+
+### Zlib
+
+NSIS is used under the zlib/libpng license, whose full text is in the text file in the app. Copyright (C) 1999-2026 Contributors.
 
 ### BSD-3-Clause
 

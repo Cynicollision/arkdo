@@ -18,5 +18,6 @@ test('APP-7.5 a release asks for the front end’s and Windows’ checks by the 
     expect(names).toEqual(expect.arrayContaining(asked ?? []));
     // Everything that builds or publishes waits for them.
     expect(release).toMatch(/^ {4}mac:\n(?: {8}.*\n)*? {8}needs: checked$/m);
-    expect(release).toMatch(/^ {4}release:\n(?: {8}.*\n)*? {8}needs: mac$/m);
+    expect(release).toMatch(/^ {4}windows:\n(?: {8}.*\n)*? {8}needs: checked$/m);
+    expect(release).toMatch(/^ {4}release:\n(?: {8}.*\n)*? {8}needs: \[mac, windows\]$/m);
 });

@@ -104,8 +104,13 @@ export const GRAMMARS: Readonly<Record<string, Settled>> = {
 };
 
 /**
- * What Windows' exe has beside its crates: `webview2-com-sys` links in Microsoft's own loader, and names only its own
- * license. The text is from Microsoft's package. Its version is left out, since the crate doesn't say it.
+ * What Windows' app has beside its crates. `webview2-com-sys` links Microsoft's own loader into the exe, and names only
+ * its own license. The text is from Microsoft's package. Its version is left out, since the crate doesn't say it.
+ *
+ * The rest is what the installer and the uninstaller it leaves are made of: NSIS, and Tauri's plugin for it, with the
+ * library that's written with. The versions are those Tauri's CLI downloads (`bundle/windows/nsis/mod.rs` in its
+ * tauri-bundler), so a new CLI's are looked up again (`tests/licenses.test.ts`). NSIS is under Zlib only without its
+ * LZMA compression, which `tauri.windows.conf.json` leaves out.
  */
 export const WINDOWS: readonly Found[] = [
     {
@@ -113,6 +118,27 @@ export const WINDOWS: readonly Found[] = [
         source: 'https://www.nuget.org/packages/Microsoft.Web.WebView2',
         license: 'BSD-3-Clause',
         files: [{ name: 'LICENSE', text: text('webview2-loader') }],
+    },
+    {
+        name: 'NSIS',
+        version: '3.13',
+        source: 'https://github.com/kichik/nsis',
+        license: 'Zlib',
+        files: [{ name: 'COPYING', text: text('nsis') }],
+    },
+    {
+        name: 'nsis_tauri_utils',
+        version: '0.6.1',
+        source: 'https://github.com/tauri-apps/nsis-tauri-utils',
+        license: 'MIT OR Apache-2.0',
+        files: [{ name: 'LICENSE_MIT', text: text('nsis-tauri-utils') }],
+    },
+    {
+        name: 'nsis-plugin',
+        version: '0.1.2',
+        source: 'https://github.com/idleberg/nsis-plugin',
+        license: 'MIT OR Apache-2.0',
+        files: [{ name: 'LICENSE-MIT', text: text('nsis-plugin') }],
     },
 ];
 
