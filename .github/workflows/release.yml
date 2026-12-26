@@ -1,6 +1,7 @@
 name: Release
 
-# Pushing a version tag builds the Mac's app and puts it on a GitHub Release (docs/06-releasing.md).
+# Pushing a version tag builds the Windows installer and the Mac's app, and puts both on a GitHub Release
+# (docs/06-releasing.md).
 on:
     push:
         tags: ['v*']
@@ -14,10 +15,11 @@ jobs:
     # The front end's checks and Windows' have to have passed on the tagged commit. CI's Mac job isn't asked for, since
     # GitHub often has no Mac to run it on: the job below runs its Rust checks before building.
     checked:
-        name: CI passed on this commit
+        name: CI passed on this commit, tagged with its version
         runs-on: ubuntu-latest
         permissions:
             checks: read
+            contents: read
         steps:
             - name: Check that CI passed on this commit
               env:
@@ -34,6 +36,18 @@ jobs:
                       fi
                   done
                   exit "${failed:-0}"
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            # Both files, since the bundles take their version from the first and the core its own from the second.
+            - name: Check that the tag is the app's version
+              run: |
+                  app="$(node -p "require('./app/package.json').version")"
+                  core="$(sed -n 's/^version = "\(.*\)"$/\1/p' app/src-tauri/Cargo.toml | head -n 1)"
+                  if [ "v$app" != "$GITHUB_REF_NAME" ] || [ "v$core" != "$GITHUB_REF_NAME" ]; then
+                      echo "::error::The tag is $GITHUB_REF_NAME, but app/package.json has $app and Cargo.toml $core."
+                      exit 1
+                  fi
 
     mac:
         name: Mac app (Apple silicon)
@@ -45,15 +59,6 @@ jobs:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
-            # Both files, since the bundle takes its version from the first and the core its own from the second.
-            - name: Check that the tag is the app's version
-              run: |
-                  app="$(node -p "require('./app/package.json').version")"
-                  core="$(sed -n 's/^version = "\(.*\)"$/\1/p' app/src-tauri/Cargo.toml | head -n 1)"
-                  if [ "v$app" != "$GITHUB_REF_NAME" ] || [ "v$core" != "$GITHUB_REF_NAME" ]; then
-                      echo "::error::The tag is $GITHUB_REF_NAME, but app/package.json has $app and Cargo.toml $core."
-                      exit 1
-                  fi
             # No caches here: what's released is built only from the tagged commit and its locked dependencies, with the
             # stable Rust of the day, which the Rust checks below try first.
             - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -75,17 +80,49 @@ jobs:
                   path: target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
                   if-no-files-found: error
 
+    windows:
+        name: Windows installer (x64)
+        needs: checked
+        runs-on: windows-latest
+        permissions:
+            contents: read
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            # No caches, as for the Mac's. CI's Windows job has run the Rust checks on this commit.
+            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              with:
+                  node-version-file: .nvmrc
+                  package-manager-cache: false
+            - name: Install the Rust toolchain in rust-toolchain.toml
+              run: rustup toolchain install
+            - run: npm ci
+            # In Bash, since PowerShell takes the first `--` for itself.
+            - name: Build the app
+              shell: bash
+              run: npm run build -w app -- -- --locked
+            # Uploaded before it's tried, so what's released is what was built.
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: windows
+                  path: target/release/bundle/nsis/*-setup.exe
+                  if-no-files-found: error
+            - name: Install it, check what it installed, and uninstall it
+              shell: bash
+              run: npm run test:app -- tests/app/installer.test.ts
+
     release:
         name: GitHub Release
-        needs: mac
+        needs: [mac, windows]
         runs-on: ubuntu-latest
         permissions:
             contents: write
         steps:
             - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
               with:
-                  name: mac
                   path: dist
+                  merge-multiple: true
             # A version with a suffix (v0.2.0-beta.1) is a pre-release, so it's never shown as the latest.
             - name: Publish the release
               env:
@@ -94,4 +131,4 @@ jobs:
               run: |
                   options=(--verify-tag --generate-notes --title "Arkdo ${GITHUB_REF_NAME#v}")
                   case "$GITHUB_REF_NAME" in *-*) options+=(--prerelease) ;; esac
-                  gh release create "$GITHUB_REF_NAME" "${options[@]}" dist/*.dmg
+                  gh release create "$GITHUB_REF_NAME" "${options[@]}" dist/*.dmg dist/*-setup.exe

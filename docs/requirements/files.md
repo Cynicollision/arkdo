@@ -68,7 +68,7 @@ How documents and folders get into Arkdo: double-clicking, the command line, the
 
 ## Known gaps
 
-- **Opening from File Explorer** waits for the Windows installer, in M05 (FILE-1.1). Finder works.
+- **Opening from File Explorer** hasn't been tried by hand yet: CI checks that the Windows installer registers Arkdo for Markdown, not a double-click (FILE-1.1, M05 T1). Finder works.
 - **A folder whose system takes the watch but never reports changes** (some network shares) isn't checked every 2 seconds, since only a watch the system refuses is noticed (FILE-6.6). **Rescan** brings its tree up to date (M01 T7b).
 - **On a network share, Windows may still refuse to rename the folders above** an open document or the open folder, since it gives the lock that lets a rename through only on the computer's own drives (FILE-6.7, M04 T2).
 - **A document or folder whose name isn't valid Unicode**, which Windows allows, isn't shown in the tree or opened from the command line or a dialog, since the window can't be sent its path.

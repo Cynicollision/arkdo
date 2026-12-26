@@ -56,10 +56,11 @@ jobs:
             - run: npm run rust:fmt
             - run: npm run rust:lint
             - run: npm run rust:test
-            # With its bundle on the Mac (tauri.macos.conf.json). Windows has none until its installer.
+            # With its installer on Windows (tauri.windows.conf.json) and its bundle on the Mac (tauri.macos.conf.json).
             - name: Build the app
               run: npm run build
-            # Where its installer, or the Mac's bundle, has it (APP-6.2).
+            # Beside the exe on Windows, where the installer's tests below look for the installed one, and in the Mac's
+            # bundle (APP-6.2).
             - name: Check that the app carries the licenses' file
               shell: bash
               run: |
@@ -68,7 +69,7 @@ jobs:
                       test -s target/release/bundle/macos/Arkdo.app/Contents/Resources/THIRD-PARTY-LICENSES.txt
                   fi
             # Windows only: Playwright can't attach to the Mac's webview (docs/05-testing.md, End to end).
-            - name: Test the built app
+            - name: Test the built app and its installer
               if: runner.os == 'Windows'
               run: npm run test:app
             - name: Keep what the built app's failed tests show

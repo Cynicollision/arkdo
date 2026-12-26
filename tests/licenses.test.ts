@@ -206,12 +206,22 @@ describe('APP-6.2 what ships', () => {
         expect(a).toMatchObject({ source: 'https://github.com/me/a', files: [{ name: 'LICENSE.md', text: MIT }] });
     });
 
-    test('what a build adds that no list has: Microsoft’s loader on Windows, and the build tools’ helpers', () => {
-        expect(WINDOWS.map((one) => settled(one).uses)).toEqual([['BSD-3-Clause']]);
+    test('what a build adds that no list has: Microsoft’s loader and the installer on Windows, and the build tools’ helpers', () => {
+        expect(WINDOWS.map((one) => settled(one).uses)).toEqual([['BSD-3-Clause'], ['Zlib'], ['MIT'], ['MIT']]);
         const helpers = buildHelpers('.').map((one) => settled(one));
         expect(helpers.map(({ uses }) => uses)).toEqual([['MIT'], ['MIT']]);
         expect(helpers[0]?.texts.join()).toContain('Vite contributors');
         expect(helpers[0]?.texts.join()).not.toContain('jridgewell');
+    });
+
+    test('the installer’s parts are those of the Tauri CLI in use', () => {
+        const cli = JSON.parse(readFileSync('node_modules/@tauri-apps/cli/package.json', 'utf8')) as {
+            version: string;
+        };
+        // A new CLI may download others: look them up, as settled.ts says, then change this.
+        expect(cli.version).toBe('2.13.0');
+        // NSIS's other compressions are under licenses Arkdo doesn't ship.
+        expect(readFileSync('app/src-tauri/tauri.windows.conf.json', 'utf8')).toContain('"compression": "zlib"');
     });
 
     test('repositories are written as web addresses', () => {
