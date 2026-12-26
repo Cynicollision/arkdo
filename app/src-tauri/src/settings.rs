@@ -131,6 +131,13 @@ pub struct Settings {
     pub reopen_session: bool,
     /// **Smooth scrolling with a mouse wheel**, on the Mac (PREF-2.7, APP-3.6).
     pub smooth_scrolling: bool,
+    /// **Check for updates automatically** (PREF-2.6, APP-7.4).
+    pub check_for_updates: bool,
+    /// When Arkdo last asked for the newest version by itself, in milliseconds since 1970, so it asks at most once a
+    /// day. Not a setting in Preferences, and nor is the next.
+    pub updates_checked_at: Option<u64>,
+    /// The newer version whose notice was dismissed, which isn't mentioned again by itself.
+    pub update_dismissed: Option<String>,
 }
 
 impl Default for Settings {
@@ -147,6 +154,9 @@ impl Default for Settings {
             outline_width: OUTLINE_DEFAULT,
             reopen_session: true,
             smooth_scrolling: true,
+            check_for_updates: true,
+            updates_checked_at: None,
+            update_dismissed: None,
         }
     }
 }
@@ -179,11 +189,17 @@ pub struct SettingsChange {
     pub reopen_session: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub smooth_scrolling: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub check_for_updates: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub updates_checked_at: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub update_dismissed: Option<String>,
 }
 
 impl SettingsChange {
-    /// **Restore Defaults** (PREF-1.3): every setting in Preferences back to its default. The zoom, the sidebar and
-    /// the outline aren't settings there, so they stay.
+    /// **Restore Defaults** (PREF-1.3): every setting in Preferences back to its default. The zoom, the sidebar,
+    /// the outline and what's known of newer versions aren't settings there, so they stay.
     pub fn defaults() -> SettingsChange {
         let defaults = Settings::default();
         SettingsChange {
@@ -193,6 +209,7 @@ impl SettingsChange {
             font: Some(defaults.font),
             reopen_session: Some(defaults.reopen_session),
             smooth_scrolling: Some(defaults.smooth_scrolling),
+            check_for_updates: Some(defaults.check_for_updates),
             ..SettingsChange::default()
         }
     }
@@ -342,6 +359,13 @@ impl Store {
                 .get("smoothScrolling")
                 .and_then(Value::as_bool)
                 .unwrap_or(true),
+            check_for_updates: self
+                .stored
+                .get("checkForUpdates")
+                .and_then(Value::as_bool)
+                .unwrap_or(true),
+            updates_checked_at: self.read("updatesCheckedAt"),
+            update_dismissed: self.read("updateDismissed"),
         }
     }
 
@@ -385,6 +409,15 @@ impl Store {
         }
         if let Some(smooth) = change.smooth_scrolling {
             self.stored.insert("smoothScrolling".into(), smooth.into());
+        }
+        if let Some(check) = change.check_for_updates {
+            self.stored.insert("checkForUpdates".into(), check.into());
+        }
+        if let Some(at) = change.updates_checked_at {
+            self.stored.insert("updatesCheckedAt".into(), at.into());
+        }
+        if let Some(version) = change.update_dismissed {
+            self.stored.insert("updateDismissed".into(), version.into());
         }
         // A newer Arkdo's version number stays, since its other fields are still there.
         let version = self
@@ -512,6 +545,26 @@ mod tests {
     }
 
     #[test]
+    fn pref_2_6_app_7_4_checking_for_updates_is_on_by_default_and_what_it_knows_is_stored() {
+        let dir = tempfile::tempdir().expect("dir");
+        let mut store = Store::load(file(&dir));
+        assert!(store.settings().check_for_updates);
+        assert_eq!(store.settings().updates_checked_at, None);
+        assert_eq!(store.settings().update_dismissed, None);
+        let change = SettingsChange {
+            check_for_updates: Some(false),
+            updates_checked_at: Some(1_798_000_000_000),
+            update_dismissed: Some("1.2.0".into()),
+            ..Default::default()
+        };
+        store.update(change).expect("written");
+        let settings = Store::load(file(&dir)).settings();
+        assert!(!settings.check_for_updates);
+        assert_eq!(settings.updates_checked_at, Some(1_798_000_000_000));
+        assert_eq!(settings.update_dismissed.as_deref(), Some("1.2.0"));
+    }
+
+    #[test]
     fn pref_2_4_the_font_is_sans_serif_by_default_and_stored() {
         let dir = tempfile::tempdir().expect("dir");
         let mut store = Store::load(file(&dir));
@@ -543,6 +596,9 @@ mod tests {
                 outline_width: Some(320),
                 reopen_session: Some(false),
                 smooth_scrolling: Some(false),
+                check_for_updates: Some(false),
+                updates_checked_at: Some(1),
+                update_dismissed: Some("1.2.0".into()),
             })
             .expect("written");
         store.update(SettingsChange::defaults()).expect("written");
@@ -554,6 +610,8 @@ mod tests {
                 sidebar_width: 300,
                 outline: true,
                 outline_width: 320,
+                updates_checked_at: Some(1),
+                update_dismissed: Some("1.2.0".into()),
                 ..Settings::default()
             }
         );

@@ -17,7 +17,8 @@ async function start(): Promise<void> {
         // For changing the fake's files from the browser's console, as an editor would.
         // `fakeCore.menu('theme-dark')` chooses a menu item, since the fake core shows no menus, and
         // `fakeCore.open([path, …])` opens files as a drop on the window would. `fakeCore.drag([path, …])` drags files
-        // over the window, showing the drop overlay, and `fakeCore.drag()` takes them away again.
+        // over the window, showing the drop overlay, and `fakeCore.drag()` takes them away again. `fakeCore.release('v9.0.0')`
+        // is what GitHub then answers `fakeCore.menu('check-for-updates')`.
         const { emit } = await import('@tauri-apps/api/event');
         const open = (paths: string[]) => emit('tauri://drag-drop', { paths, position: { x: 0, y: 0 } });
         const drag = (paths?: string[]) =>
@@ -30,6 +31,7 @@ async function start(): Promise<void> {
                 menu: fake.chooseFakeMenuItem,
                 open,
                 drag,
+                release: fake.setFakeRelease,
             },
         });
         // Real files dropped on the page go on the fake disk and open, as a drop on the app's window would.

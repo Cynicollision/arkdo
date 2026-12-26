@@ -201,6 +201,15 @@
                             onchange={(event) => saving(settings.setReopenSession(event.currentTarget.checked))}
                         />
                     </label>
+                    <label class="row">
+                        <span class="label">Check for updates automatically</span>
+                        <input
+                            tabindex="0"
+                            type="checkbox"
+                            checked={settings.checkForUpdates}
+                            onchange={(event) => saving(settings.setCheckForUpdates(event.currentTarget.checked))}
+                        />
+                    </label>
                 </div>
             </section>
             <button tabindex="0" type="button" class="restore" disabled={asking} onclick={restore}>

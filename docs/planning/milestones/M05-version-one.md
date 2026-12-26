@@ -60,7 +60,11 @@ From the planning session of 2026-12-24 (owner). Each is cheap to change before 
     - The install test also uninstalls, with and without the settings, and the release runs it on the installer it publishes.
     - `06-releasing.md` has the steps for installing on Windows, SmartScreen's included. **T4 takes the README's from there**, which finishes APP-7.5.
     - The version is 1.0.0-beta.1, the pre-release the owner tried on Windows (2026-12-26): it all worked, uninstalling included.
-- [ ] **T2 — Saying there's a new version.** APP-7.4, APP-3.1, APP-3.4, APP-3.5, PREF-2.6, decision 3. The main window asks GitHub's API for the latest release, and the Content Security Policy lets it reach that one address and no other. Defaults: the notice is a bar like the others, on Home too; when it last asked and the version dismissed are kept with the settings; and the check on its own says nothing when it fails. **Check for Updates…** is in **Help** on Windows, and in the app menu on the Mac, after **About Arkdo**. *Done when:* tests show an older Arkdo saying there's a newer one, once a day at most, not again once dismissed, and never with the setting off; **Check for Updates…** answers in each case, offline too; and a dev build set to an old version finds the real release.
+- [x] **T2 — Saying there's a new version.** APP-7.4, APP-3.1, APP-3.4, APP-3.5, PREF-2.6, decision 3. The main window asks GitHub's API for the latest release, and the Content Security Policy lets it reach that one address and no other. Defaults: the notice is a bar like the others, on Home too; when it last asked and the version dismissed are kept with the settings; and the check on its own says nothing when it fails. **Check for Updates…** is in **Help** on Windows, and in the app menu on the Mac, after **About Arkdo**. *Done when:* tests show an older Arkdo saying there's a newer one, once a day at most, not again once dismissed, and never with the setting off; **Check for Updates…** answers in each case, offline too; and a dev build set to an old version finds the real release.
+  - *Changed while doing it:*
+    - It also looks while Arkdo runs, once a day has passed (owner, 2026-12-26), since on the Mac Arkdo can go weeks without a launch.
+    - A failed check counts as the day's, and a pre-release installed is told of the release it led to, so 1.0.0-beta.1 will say when 1.0.0 is out.
+    - What **Check for Updates…** finds, and why it couldn't look, is said in the same bar, which brings a closed window back on the Mac.
 - [ ] **T3 — The owner's name in About.** APP-6.1, decision 6. A line such as **Made by Sean Normoyle**, and the name as author in `app/package.json` and `Cargo.toml`. The installer already shows it as the publisher (T1). *Done when:* About shows it, and APP-6.1 says so.
 - [ ] **T4 — The repository's public face.** Decisions 2 and 5.
   - **The README**, for someone who has never seen Arkdo: what it is and why, screenshots in light and dark, installing on each system with its warning, what it does and doesn't do, that it renders GitHub-flavored Markdown with GitHub as the reference, building it, and where to report a problem. Not "early work", and no list of milestones.
@@ -73,6 +77,7 @@ From the planning session of 2026-12-24 (owner). Each is cheap to change before 
 ## To try by hand
 
 - [x] **On Windows:** T1's *Done when*, and uninstalling (2026-12-26, with v1.0.0-beta.1).
+- [ ] **On Windows:** **Check for Updates…** in ☰'s **Help**, and the notice of a newer version (T2).
 - [ ] **On Windows:** the SmartScreen steps as the README has them (T4).
 - [ ] **On the Mac:** the release's `.dmg`, installed by the README's steps.
 

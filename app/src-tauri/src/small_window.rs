@@ -26,9 +26,9 @@ const PREFERENCES_TITLE: &str = "Preferences";
 /// The size of the Preferences window's page, with a little to spare at the bottom, so rounding at a screen's scale
 /// never gives it a scroll bar. The Mac's has a row more, **Smooth scrolling with a mouse wheel** (PREF-2.7).
 #[cfg(target_os = "macos")]
-const PREFERENCES_SIZE: (f64, f64) = (520.0, 487.0);
+const PREFERENCES_SIZE: (f64, f64) = (520.0, 534.0);
 #[cfg(not(target_os = "macos"))]
-const PREFERENCES_SIZE: (f64, f64) = (520.0, 440.0);
+const PREFERENCES_SIZE: (f64, f64) = (520.0, 487.0);
 
 /// The size of About's page, the same on each system, with a little to spare as well.
 const ABOUT_SIZE: (f64, f64) = (380.0, 300.0);

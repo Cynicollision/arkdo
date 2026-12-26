@@ -362,6 +362,12 @@ export interface Settings {
     reopenSession: boolean;
     /** **Smooth scrolling with a mouse wheel**, on the Mac (PREF-2.7). */
     smoothScrolling: boolean;
+    /** **Check for updates automatically** (PREF-2.6). */
+    checkForUpdates: boolean;
+    /** When Arkdo last looked for a newer version by itself, in milliseconds since 1970 (APP-7.4). */
+    updatesCheckedAt: number | null;
+    /** The newer version whose notice was dismissed (APP-7.4). */
+    updateDismissed: string | null;
 }
 
 /** The stored settings, and a note if the file couldn't be read, given the first time they're asked for (PREF-3.1). */
@@ -475,6 +481,7 @@ export type MenuItem =
     | 'copy-relative-path'
     | 'show-sidebar'
     | 'show-outline'
+    | 'check-for-updates'
     | 'expand-all'
     | 'collapse-all'
     | 'rescan'
