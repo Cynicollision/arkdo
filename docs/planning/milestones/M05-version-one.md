@@ -67,13 +67,18 @@ From the planning session of 2026-12-24 (owner). Each is cheap to change before 
     - What **Check for Updates…** finds, and why it couldn't look, is said in the same bar, which brings a closed window back on the Mac.
 - [x] **T3 — The owner's name in About.** APP-6.1, decision 6. A line such as **Made by Sean Normoyle**, and the name as author in `app/package.json` and `Cargo.toml`. The installer already shows it as the publisher (T1). *Done when:* About shows it, and APP-6.1 says so.
   - *Changed while doing it:* Nothing of note. The line is a sentence, **Made by Sean Normoyle.**, as the two above it are.
-- [ ] **T4 — The repository's public face.** Decisions 2 and 5.
+- [x] **T4 — The repository's public face.** Decisions 2 and 5.
   - **The README**, for someone who has never seen Arkdo: what it is and why, screenshots in light and dark, installing on each system with its warning, what it does and doesn't do, that it renders GitHub-flavored Markdown with GitHub as the reference, building it, and where to report a problem. Not "early work", and no list of milestones.
   - **GitHub said less** in `CLAUDE.md`, `docs/01-vision.md` and `packages/render/package.json`, by decision 5.
   - **GitHub's page:** the description without "renders like GitHub", topics, and the picture shown when it's linked to. The owner approves these before they're changed.
   - **The docs read as a finished project's**, with the roadmap saying that it rests after v1.0.0.
 
   *Done when:* the owner has read the README as a stranger would and approves it, and its install steps have been followed on both systems.
+  - *Changed while doing it:*
+    - The owner took the screenshots (2026-12-26), of a made-up project kept in `docs/images/trail-map/`, so they can be taken again.
+    - The README has the install steps, and `06-releasing.md` only what goes beyond them.
+    - The README says Mac, not the Mac (owner, 2026-12-26). The other docs keep their wording.
+    - Following the README's steps on each system is left to **To try by hand**. **Its download link is to the latest release, which has no Windows installer until v1.0.0 is out.**
 
 ## To try by hand
 

@@ -1,6 +1,6 @@
 # Vision
 
-Arkdo is a desktop viewer for Markdown, and only a viewer. You double-click a `.md` file and see it rendered, the way GitHub would show it, Mermaid diagrams included. It updates the moment the file changes on disk. Open a folder to get a tree of its Markdown files and a tab for each document you're reading.
+Arkdo is a desktop viewer for Markdown, and only a viewer. You double-click a `.md` file and see it rendered, Mermaid diagrams included. It updates the moment the file changes on disk. Open a folder to get a tree of its Markdown files and a tab for each document you're reading.
 
 Windows can't render Markdown on its own, and neither can the Mac: Quick Look and TextEdit show the raw text. The usual fallback is a code editor's preview, which is an editor first and a viewer second, and slow to reach for when all you want is to read a document that was just written. Arkdo fills that gap. It's built for one person first, the owner, and published as open source (MIT) on GitHub for anyone who wants it.
 
@@ -13,7 +13,7 @@ Someone who works with folders full of Markdown documents (specs, plans, READMEs
 1. **The default app for `.md` files.** Double-click a file and it opens rendered, quickly, in a window that feels like it belongs on the system.
 2. **Always current.** A document on screen re-renders when its file is saved, diagrams included, without losing your place. A watched folder's tree shows new Markdown files as they appear.
 3. **A folder at a glance.** A tree of the folder's Markdown files, tabs for the documents being read, pinned tabs for the ones you keep coming back to, and search across the whole folder.
-4. **Renders like GitHub.** What GitHub shows for a document is what Arkdo shows, including Mermaid diagrams, alerts, math and tables.
+4. **Faithful rendering.** A document looks as its writer meant it to, with its tables, alerts, math, highlighted code and Mermaid diagrams (principle 3 says what decides).
 5. **Cross-platform.** Windows and the Mac, from one codebase.
 6. **Open source and properly credited.** An About window, the MIT license, credits, and the license text of everything that ships, inside the app.
 
@@ -22,7 +22,7 @@ Someone who works with folders full of Markdown documents (specs, plans, READMEs
 - Editing of any kind. Arkdo never writes to the user's files.
 - Converting, exporting or printing.
 - Highlighting, comments or other markup on documents.
-- File types other than Markdown, and Markdown dialects beyond what GitHub renders (MDX, wiki links, Obsidian syntax).
+- File types other than Markdown, and other dialects of Markdown (MDX, wiki links, Obsidian syntax).
 - Accounts, sync, telemetry, or any server of its own.
 - A phone app. If one comes later it will be a native Android app, which could reuse the renderer package (see "Later, not never").
 
@@ -39,9 +39,9 @@ Every requirement and design decision is checked against these. When two pull ag
 
 ## What "version 1" means
 
-Everything in [requirements/](requirements/README.md) that's marked for v1: opening, watching, the tree, tabs and pinning, rendering with Mermaid, Home and recents, search across the folder, an outline of a long document, preferences, About and credits, and a Windows installer and a Mac app that say when there's a newer version. It's installed as the owner's default Markdown viewer on Windows and the Mac and published on GitHub Releases.
+What's in [requirements/](requirements/README.md): opening, watching, the tree, tabs and pinning, rendering with Mermaid, Home and recents, search across the folder, an outline of a long document, preferences, About and credits, and a Windows installer and a Mac app that say when there's a newer version. It's installed as the owner's default Markdown viewer on Windows and the Mac and published on GitHub Releases.
 
-It's built in five milestones, each one ending in a release: the foundation ([M01](planning/milestones/M01-foundation.md), v0.1.0), then the Mac ([M02](planning/milestones/M02-mac-native.md), v0.2.0), then search and preferences, used as the owner's daily viewer ([M03](planning/milestones/M03-daily-viewer.md), v0.3.0), then the rest of its features and hardening ([M04](planning/milestones/M04-feature-complete.md), v0.4.0), then the Windows installer, word of new versions and the public release on both platforms ([M05](planning/milestones/M05-version-one.md), v1.0.0).
+It was built in five milestones, each one ending in a release: the foundation ([M01](planning/milestones/M01-foundation.md), v0.1.0), then the Mac ([M02](planning/milestones/M02-mac-native.md), v0.2.0), then search and preferences, used as the owner's daily viewer ([M03](planning/milestones/M03-daily-viewer.md), v0.3.0), then the rest of its features and hardening ([M04](planning/milestones/M04-feature-complete.md), v0.4.0), then the Windows installer, word of new versions and the public release on both platforms ([M05](planning/milestones/M05-version-one.md), v1.0.0). After that the project rests: work starts again when the owner finds something wrong, or wants something from the [backlog](planning/backlog.md).
 
 ## Later, not never
 
