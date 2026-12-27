@@ -1,6 +1,8 @@
 # Roadmap
 
-The milestones, one line each. Each milestone ends in a release (M01 is v0.1.0), and version 1 is the release that finishes M05. Releases before version 1 are a tag and a GitHub Release note; from M02 they carry the Mac's app, unsigned, and no Windows installer.
+The milestones, one line each. Each milestone ends in a release (M01 is v0.1.0), and version 1 is the release that finishes M05. Releases before version 1 are a tag and a GitHub Release note; from M02 they carry the Mac's app, unsigned, and from version 1's pre-releases a Windows installer too.
+
+**After v1.0.0 the project rests.** No milestone follows M05. Work starts again when the owner finds something wrong, or wants something from the [backlog](backlog.md), and a new milestone is planned only if there's enough of it.
 
 | Milestone | Release | What it adds | Status |
 |---|---|---|---|
@@ -10,7 +12,7 @@ The milestones, one line each. Each milestone ends in a release (M01 is v0.1.0),
 | [M04 Feature complete](milestones/M04-feature-complete.md) | v0.4.0 | Tabs that say they're outside the folder; Windows' folder renames; About, the licenses inside the app, and the Help menu; an outline of the document; the keyboard and screen-reader pass; tests of the built app; fresh-eyes reviews and their fixes | Released 2026-12-24 |
 | [M05 Version one](milestones/M05-version-one.md) | v1.0.0 | The Windows installer and file association; saying when there's a newer version; the owner's name in About; the README and the repository made for strangers; the public release on both platforms, unsigned | In progress |
 
-Each milestone being built has a file in [milestones/](milestones/), numbered in order (`M02-mac-native.md`) and named by milestone, not version. It holds the plan, the tasks and what was learned building it. The next milestone's file is written in a planning session, at the latest when the one before it closes. Until then, anything known about it is a section in [backlog.md](backlog.md).
+Each milestone being built has a file in [milestones/](milestones/), numbered in order (`M02-mac-native.md`) and named by milestone, not version. It holds the plan, the tasks and what was learned building it. A milestone's file is written in a planning session, before its first task. Until then, anything known about it is a section in [backlog.md](backlog.md).
 
 ## How a milestone file works
 

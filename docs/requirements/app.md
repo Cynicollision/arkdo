@@ -70,7 +70,7 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 | APP-7.2 | The Windows installer and the Mac's app shall register `.md` and `.markdown` so Arkdo appears in **Open with** and can be chosen as their default app. The system asks the user to choose. Arkdo never replaces a default the user has chosen. Where none was, the system may take Arkdo (owner, 2026-12-24). | Implemented |
 | APP-7.3 | On a Windows without the WebView2 runtime (some Windows 10 installs), the installer shall install it. | Implemented |
 | APP-7.4 | At launch, and while it runs once a day has passed since it last did, the app shall ask GitHub Releases for the latest version, at most once a day and never with that off (PREF-2.6; owner, 2026-12-26, was at launch alone). By itself it says nothing when there's none or it can't look. If it's newer, a notice shall say so without interrupting, with **Download**, which opens its page in the browser, and a way to dismiss it, after which that version isn't mentioned again by itself. **Check for Updates…** shall work whether or not the automatic check is on, and say so when Arkdo is up to date or the check failed. The app doesn't install the new version (owner, 2026-12-24). | Implemented |
-| APP-7.5 | Installers are built and attached to a GitHub Release for every version tag. Until they're code-signed (see the backlog), the README explains the SmartScreen warning and how to get past it. | Partial |
+| APP-7.5 | Installers are built and attached to a GitHub Release for every version tag. Until they're code-signed (see the backlog), the README explains the SmartScreen warning and how to get past it. | Implemented |
 
 ## APP-8 It runs where the owner works
 
@@ -88,10 +88,6 @@ Behavior that applies to the whole app: how it fits in on the system, what the w
 | APP-9.1 | Text shall meet WCAG AA contrast in both light and dark, in the interface and in documents, code highlighting included. | Implemented |
 | APP-9.2 | Every control shall have a visible focus ring and a name a screen reader can read. The tree and the tabs shall expose their roles (tree, tab list), and a tab shall say its marks in words. What changes by itself shall be said: a bar over the document, **Copied**, the zoom, and what a search or a stopped or long scan came to, but not its counts on the way. A reload isn't said: it comes from saving in another app, and coming back to Arkdo has the screen reader say what has the keyboard (owner, 2026-12-21). | Implemented |
 | APP-9.3 | The app shall respect the system's reduced-motion setting, in the interface and in diagrams, whose edges can be drawn as moving, and Windows' text size setting, with the whole interface usable at 150%. An animated image in a document plays as the system's webview plays it. | Implemented |
-
-## Known gaps
-
-- **The README doesn't explain SmartScreen's warning yet** (APP-7.5). [06-releasing.md](../06-releasing.md) does, until M05 T4.
 
 ## Notes
 
