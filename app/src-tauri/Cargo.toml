@@ -1,6 +1,6 @@
 [package]
 name = "arkdo"
-version = "1.0.0-beta.1"
+version = "1.0.0"
 description = "A desktop Markdown viewer"
 authors = ["Sean Normoyle"]
 edition = "2024"
