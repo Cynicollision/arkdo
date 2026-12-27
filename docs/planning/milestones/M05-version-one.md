@@ -1,6 +1,6 @@
 # M05 — Version one
 
-Status: in progress
+Status: released 2026-12-26 as v1.0.0
 
 # Plan
 
@@ -83,29 +83,54 @@ From the planning session of 2026-12-24 (owner). Each is cheap to change before 
 ## To try by hand
 
 - [x] **On Windows:** T1's *Done when*, and uninstalling (2026-12-26, with v1.0.0-beta.1).
-- [ ] **On Windows:** **Check for Updates…** in ☰'s **Help**, and the notice of a newer version (T2).
-- [ ] **On Windows:** the SmartScreen steps as the README has them (T4).
-- [ ] **On the Mac:** the release's `.dmg`, installed by the README's steps.
+- [x] **On Windows:** **Check for Updates…** in ☰'s **Help**, and the notice of a newer version (T2). (2026-12-27, with v1.0.0: the check works. The notice needs a release after it, so it was seen on the Mac only, by a build set to 0.3.0.)
+- [x] **On Windows:** the SmartScreen steps as the README has them (T4). (2026-12-27)
+- [x] **On the Mac:** the release's `.dmg`, installed by the README's steps. (2026-12-27)
 
 ## Definition of done
 
-- [ ] Every requirement is `Implemented` or `Retired`, or its Known gap says why it stays `Partial`.
-- [ ] Every bug found in daily reading is fixed, or deferred by the owner with a backlog item.
-- [ ] The backlog holds only what could be picked up later, each item with when.
-- [ ] CI passes on `main`, on both platforms.
-- [ ] The owner has gone through **To try by hand**.
-- [ ] v1.0.0 is tagged, with the installer and the Mac's app on its release and a note written for people, not the list of PRs. The Outcome is filled in, and the roadmap says released.
+- [x] Every requirement is `Implemented` or `Retired`, or its Known gap says why it stays `Partial`.
+- [x] Every bug found in daily reading is fixed, or deferred by the owner with a backlog item.
+- [x] The backlog holds only what could be picked up later, each item with when.
+- [x] CI passes on `main`, on both platforms.
+- [x] The owner has gone through **To try by hand**.
+- [x] v1.0.0 is tagged, with the installer and the Mac's app on its release and a note written for people, not the list of PRs. The Outcome is filled in, and the roadmap says released.
 
 # Outcome
 
-Written when the milestone closes.
+Written on 2026-12-27.
 
 ## Answer
 
+Yes, as far as the owner can tell alone. They installed v1.0.0 from the README's steps on Windows and the Mac, and it all worked. Arkdo can be left alone: every requirement is `Implemented` or `Retired`, and what isn't built is in the backlog.
+
+What stands behind it less firmly:
+
+- **No stranger has tried it.** The owner read the README as one would, which isn't the same.
+- **The notice of a newer version hasn't been seen on Windows.** The first release after v1.0.0 will show it. Tests cover it, and the Mac found a real release.
+- **Nobody has tried** Windows on ARM, or a Windows without WebView2.
+
 ## What was built
+
+- **The Windows installer:** for the current user, without admin rights, offering Arkdo for Markdown. CI installs and uninstalls it on every PR.
+- **Word of a newer version:** once a day, and from **Check for Updates…**, with a link to download it.
+- **The owner's name** in About.
+- **The public face:** a README for people new to Arkdo, with screenshots in light and dark, and GitHub's description, topics and link picture.
 
 ## What we learned
 
+- **"A few lines of settings" was nearly right.** The installer took one thing more, telling File Explorer that the app for `.md` changed.
+- **A second model's review earns its place on small changes too.** T2's found four real faults, one of them that Arkdo could have offered a pre-release.
+- **A feature that looks for the next release can't be fully tried on the newest one.** A build set to an old version is the way to see it.
+- **What a stranger does can only be tried after publishing,** since the README leads to the latest release. So v1.0.0 was tagged before this outcome was written.
+
 ## Changes to the plan
 
+- **Not in the plan:** Arkdo also looks for a new version while it runs (T2), since on the Mac it can go weeks without a launch.
+- **Moved:** the installer's publisher was set in T1, not T3.
+- **No bugs were reported** from daily reading with v0.4.0, so there was none to fix.
+
 ## Follow-ups
+
+- **None planned.** The project rests (decision 7). Work starts again when the owner finds something, or wants something from the backlog.
+- **Signing**, on either system, is to be looked at again when people other than the owner start using Arkdo.
